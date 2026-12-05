@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nền widget kiểu Liquid Glass: bo tròn lớn, dải màu rất nhẹ từ trên xuống, viền mảnh sáng ở mép trên. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="26dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="@color/widget_bg_top"
+        android:endColor="@color/widget_bg_bottom" />
+    <stroke android:width="0.75dp" android:color="@color/widget_edge_lo" />
+</shape>

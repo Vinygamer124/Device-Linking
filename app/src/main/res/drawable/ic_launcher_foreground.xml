@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Biểu tượng kiểu iOS 26 "Liquid Glass": ổ cứng là một tấm kính mờ nổi lên, ghim vị trí (cam→đỏ san hô) nằm sau lớp kính
+     nên đuôi ghim thấy mờ xuyên qua, hai cung sóng định vị hai bên. Mọi thứ nằm trong vùng an toàn 66dp của adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bóng đổ mềm dưới tấm kính -->
+    <path android:pathData="M12,66h84v42h-84z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="88"
+                android:gradientRadius="36"
+                android:type="radial">
+                <item android:offset="0" android:color="#4D001A4D" />
+                <item android:offset="1" android:color="#00001A4D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sóng định vị hai bên -->
+    <path
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M74.4,31.76 A22,22 0 0 1 74.4,48.24" />
+    <path
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M33.6,48.24 A22,22 0 0 1 33.6,31.76" />
+
+    <!-- Ghim vị trí, lỗ tròn ở giữa khoét xuyên -->
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M54,67 C54,67 39,54 39,40 A15,15 0 0 1 69,40 C69,54 54,67 54,67 z M54,40 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="25"
+                android:endX="54"
+                android:endY="67"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFC24A" />
+                <item android:offset="1" android:color="#FFFF4D3A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Vệt sáng trên ghim -->
+    <path
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M43.8,35 A11,11 0 0 1 51.5,28.4" />
+
+    <!-- Bóng sát đáy tấm kính -->
+    <path
+        android:fillColor="#38001A4D"
+        android:pathData="M36,61 h36 a12,12 0 0 1 12,12 v3 a12,12 0 0 1 -12,12 h-36 a12,12 0 0 1 -12,-12 v-3 a12,12 0 0 1 12,-12 z" />
+
+    <!-- Tấm kính ổ cứng -->
+    <path
+        android:strokeWidth="1.1"
+        android:pathData="M36,58 h36 a12,12 0 0 1 12,12 v4 a12,12 0 0 1 -12,12 h-36 a12,12 0 0 1 -12,-12 v-4 a12,12 0 0 1 12,-12 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="58"
+                android:endX="54"
+                android:endY="86"
+                android:type="linear">
+                <item android:offset="0" android:color="#F2FFFFFF" />
+                <item android:offset="1" android:color="#A8FFFFFF" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="24"
+                android:startY="58"
+                android:endX="84"
+                android:endY="86"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.55" android:color="#33FFFFFF" />
+                <item android:offset="1" android:color="#590A3C8C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Vệt sáng mép trên của kính -->
+    <path
+        android:pathData="M36,60.2 h36 a9.8,9.8 0 0 1 9.4,7 h-54.8 a9.8,9.8 0 0 1 9.4,-7 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="60"
+                android:endX="54"
+                android:endY="68"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Đèn LED xanh có quầng sáng -->
+    <path android:pathData="M35,74 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="35"
+                android:centerY="74"
+                android:gradientRadius="6"
+                android:type="radial">
+                <item android:offset="0" android:color="#6630D158" />
+                <item android:offset="1" android:color="#0030D158" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M35,74 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35"
+                android:startY="71.4"
+                android:endX="35"
+                android:endY="76.6"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF7CF0A0" />
+                <item android:offset="1" android:color="#FF30D158" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Khe cắm -->
+    <path
+        android:fillColor="#590A3C8C"
+        android:pathData="M45.4,72.6 h27.2 a1.4,1.4 0 0 1 0,2.8 h-27.2 a1.4,1.4 0 0 1 0,-2.8 z" />
+</vector>

@@ -1,0 +1,56 @@
+name: Giải nén zip vào repo
+
+# Chạy thủ công: tab Actions -> "Giải nén zip vào repo" -> Run workflow.
+# Dùng khi Codespace đầy: tải file .zip lên thư mục gốc repo (nút Add file -> Upload files), rồi chạy workflow này.
+on:
+  workflow_dispatch:
+    inputs:
+      zip_name:
+        description: 'Tên file zip ở thư mục gốc (để trống = tự lấy file .zip duy nhất)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: unpack-zip
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    env:
+      # Có secret PAT_TOKEN (PAT với quyền repo + workflow) thì mới được cập nhật .github/workflows.
+      HAS_PAT: ${{ secrets.PAT_TOKEN != '' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Xóa file cũ, giải nén zip, xóa zip
+        env:
+          ZIP_NAME: ${{ inputs.zip_name }}
+          UPDATE_WORKFLOWS: ${{ env.HAS_PAT }}
+        run: bash unpack.sh "$ZIP_NAME"
+
+      - name: Commit và push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Không có thay đổi để commit."
+            exit 0
+          fi
+          git commit -m "Giải nén zip vào repo"
+          git push
+
+      # Push bằng GITHUB_TOKEN không tự kích hoạt workflow khác, nên gọi build thủ công.
+      # (Với PAT thì push đã tự kích hoạt build-apk.yml, không cần bước này.)
+      - name: Chạy build-apk.yml
+        if: env.HAS_PAT != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-apk.yml --ref "$GITHUB_REF_NAME" || echo "Không chạy được build-apk.yml (chưa có hoặc thiếu workflow_dispatch)."

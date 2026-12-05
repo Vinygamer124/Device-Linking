@@ -1,0 +1,857 @@
+package com.wds.storage.ui.common
+
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
+import com.wds.storage.ui.theme.Ios
+import com.wds.storage.ui.theme.ensureContrast
+
+/**
+ * Bộ thành phần dùng chung theo phong cách iOS 26 "Liquid Glass": nền Grouped một màu, thẻ bo rất tròn không viền,
+ * kính blur (Haze) cho tab bar nổi, mini player, nút tròn nổi, thanh tiêu đề nhỏ; công tắc xanh lá; nhấn = co nhẹ
+ * bằng spring, không ripple.
+ *
+ * Tên hàm/lớp "Glass*" và [WdsSwitch] được giữ nguyên để các màn hình đang gọi không phải đổi; các trường cũ của
+ * [GlassPalette] (ink, inkSoft, line, card, cardHigh, accent, ok...) vẫn còn và ánh xạ sang màu iOS.
+ */
+@Immutable
+class GlassPalette(
+    val dark: Boolean,
+    val bg: Color,
+    val card: Color,
+    val cardHigh: Color,
+    val line: Color,
+    val ink: Color,
+    val inkSoft: Color,
+    val onInk: Color,
+    val accent: Color,
+    val accentSoft: Color,
+    val ok: Color,
+    // Màu hệ thống iOS
+    val blue: Color,
+    val green: Color,
+    val orange: Color,
+    val red: Color,
+    val purple: Color,
+    val teal: Color,
+    val pink: Color,
+    val indigo: Color,
+    val yellow: Color,
+    val cardElevated: Color,
+    val inkTertiary: Color,
+    /** Nền nút "primary": xanh đủ đậm để chữ trắng đạt 4.5:1. */
+    val blueFill: Color,
+) {
+    /**
+     * Màu chữ cùng tông với [c] nhưng đủ 4.5:1 (WCAG AA) trên nền thẻ, hoặc trên nền thẻ pha [c] ở [tintAlpha].
+     * Dùng cho chữ/icon màu hệ thống đặt trên nền sáng, nơi xanh/cam/xanh lá gốc của iOS không đủ tương phản.
+     */
+    fun readable(c: Color, tintAlpha: Float = 0f): Color {
+        val base = if (dark) card else bg
+        val over = if (tintAlpha > 0f) c.copy(alpha = tintAlpha).compositeOver(base) else base
+        return c.ensureContrast(over)
+    }
+
+    /** Nền ô icon tô màu (kiểu Cài đặt iOS): đủ đậm để glyph trắng đạt 3:1. */
+    fun iconFill(c: Color): Color = c.ensureContrast(onInk, 3f)
+}
+
+@Composable
+fun rememberGlassPalette(): GlassPalette {
+    val c = Ios.colors
+    return remember(c) {
+        GlassPalette(
+            dark = c.dark,
+            bg = c.background,
+            card = c.card,
+            cardHigh = c.fill,
+            line = c.separator,
+            ink = c.label,
+            inkSoft = c.secondaryLabel,
+            onInk = c.onAccent,
+            accent = c.blue,
+            accentSoft = c.blue.copy(alpha = if (c.dark) 0.22f else 0.14f),
+            ok = c.green,
+            blue = c.blue,
+            green = c.green,
+            orange = c.orange,
+            red = c.red,
+            purple = c.purple,
+            teal = c.teal,
+            pink = c.pink,
+            indigo = c.indigo,
+            yellow = c.yellow,
+            cardElevated = c.cardElevated,
+            inkTertiary = c.tertiaryLabel,
+            blueFill = c.blue.ensureContrast(c.onAccent),
+        )
+    }
+}
+
+/** Haze của màn hình đang vẽ: các lớp phủ nổi (tab bar, nút tròn, thanh tiêu đề...) lấy nền blur từ đây. */
+val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/** Khoảng đệm cuối danh sách = chiều cao tab bar nổi (+ mini player nếu có) + inset thanh điều hướng. */
+val LocalBottomBarPadding = compositionLocalOf { 0.dp }
+
+private val TITLE_BAR_HEIGHT = 52.dp
+private val NAV_HEIGHT = 64.dp
+
+/** Khoảng đệm đầu danh sách: thanh trạng thái + thanh tiêu đề nhỏ (tiêu đề lớn nằm ngay dưới). */
+@Composable
+fun glassTopInset(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + TITLE_BAR_HEIGHT
+
+/** Nền Grouped một màu. Mọi màn hình nằm trên nó. */
+@Composable
+fun GlassBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val p = rememberGlassPalette()
+    Box(modifier.fillMaxSize().background(p.bg)) { content() }
+}
+
+/** Phản hồi chạm kiểu iOS: co nhẹ bằng spring (dampingRatio 0.7) và mờ đi một chút khi nhấn, không ripple. */
+fun Modifier.iosClickable(
+    enabled: Boolean = true,
+    pressScale: Float = 0.96f,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        if (pressed && enabled) pressScale else 1f,
+        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        label = "press",
+    )
+    this
+        .graphicsLayer {
+            scaleX = s
+            scaleY = s
+            alpha = if (pressed && enabled) 0.85f else 1f
+        }
+        .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
+}
+
+/** Widget/thẻ xuất hiện bằng fade + scale nhỏ theo spring (dampingRatio 0.7). */
+fun Modifier.popIn(): Modifier = composed {
+    val a = remember { Animatable(if (GlassConfig.allowPop()) 0f else 1f) }
+    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) }
+    this.graphicsLayer {
+        val v = a.value
+        alpha = v.coerceIn(0f, 1f)
+        scaleX = 0.94f + 0.06f * v
+        scaleY = 0.94f + 0.06f * v
+    }
+}
+
+/**
+ * Vật liệu kính: blur phía sau (Haze, API 31+) + lớp phủ trong + viền sáng mảnh 0.75dp dạng gradient
+ * (sáng ở mép trên/trái, mờ dần về dưới/phải) + bóng đổ mềm. API < 31 hoặc không có [LocalHazeState]
+ * (hộp thoại, vùng ngoài màn hình) thì rơi về nền bán trong suốt alpha 0.85, không blur.
+ */
+fun Modifier.liquidGlass(
+    shape: Shape = RoundedCornerShape(28.dp),
+    tint: Color = Color.Unspecified,
+    shadowElevation: Dp = 8.dp,
+): Modifier = composed {
+    val c = Ios.colors
+    val haze = LocalHazeState.current
+    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val tintColor = if (tint != Color.Unspecified) tint else c.glassTint
+    val edge = Brush.linearGradient(
+        colors = listOf(c.glassEdgeHi, Color.Transparent, c.glassEdgeLo),
+        start = Offset.Zero,
+        end = Offset.Infinite,
+    )
+    this
+        .shadow(
+            elevation = shadowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = c.shadow.copy(alpha = 0.14f),
+            spotColor = c.shadow.copy(alpha = 0.22f),
+        )
+        .clip(shape)
+        .then(
+            if (blur) {
+                Modifier.hazeChild(haze!!) {
+                    blurRadius = 24.dp
+                    noiseFactor = 0.03f
+                }.background(tintColor)
+            } else {
+                Modifier.liquidSurface(tint)
+            },
+        )
+        .border(0.75.dp, edge, shape)
+}
+
+/** Thẻ phẳng bo tròn, không viền. [tint] được bỏ qua (giữ tham số để không đổi nơi gọi). */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.glass(
+    shape: Shape = RoundedCornerShape(28.dp),
+    tint: Color = Color.Unspecified,
+): Modifier = composed {
+    val p = rememberGlassPalette()
+    this
+        .clip(shape)
+        .background(p.card)
+}
+
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(28.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // Không đi qua Modifier.glass() (dùng composed): thẻ nằm trong danh sách cuộn nên phải rẻ nhất có thể.
+    val card = Ios.colors.card
+    Column(modifier.clip(shape).background(card), content = content)
+}
+
+/** Nút viên thuốc. primary = nền xanh chữ trắng; còn lại = kiểu "tinted" (chữ xanh trên nền xanh nhạt). */
+@Composable
+fun GlassButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val p = rememberGlassPalette()
+    val tintAlpha = if (p.dark) 0.22f else 0.14f
+    val bg = if (primary) p.blueFill else p.blue.copy(alpha = tintAlpha)
+    val fg = if (primary) p.onInk else p.readable(p.blue, tintAlpha)
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(CircleShape)
+            .background(if (enabled) bg else bg.copy(alpha = 0.5f))
+            .iosClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides fg.copy(alpha = if (enabled) 1f else 0.5f)) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
+                content()
+            }
+        }
+    }
+}
+
+/** Thay cho Button của Material: nút viên thuốc xanh đặc. */
+@Composable
+fun GlassPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) = GlassButton(onClick, modifier, enabled, primary = true, content = content)
+
+/** Thay cho OutlinedButton của Material: nút viên thuốc kiểu tinted (không viền). */
+@Composable
+fun GlassTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) = GlassButton(onClick, modifier, enabled, primary = false, content = content)
+
+/** Thay cho TextButton của Material: chỉ có chữ xanh, nhấn co nhẹ. */
+@Composable
+fun GlassTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val p = rememberGlassPalette()
+    val fg = p.readable(p.blue)
+    Row(
+        modifier
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .iosClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides fg.copy(alpha = if (enabled) 1f else 0.4f)) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
+                content()
+            }
+        }
+    }
+}
+
+/** Ô thao tác: icon trong khung bo tròn phía trên, nhãn phía dưới. primary = tô xanh. */
+@Composable
+fun GlassTile(
+    icon: ImageVector,
+    label: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    tint: Color = Color.Unspecified,
+) {
+    val p = rememberGlassPalette()
+    val accent = if (tint == Color.Unspecified) p.blue else tint
+    val tintAlpha = if (p.dark) 0.2f else 0.12f
+    val fill = if (primary) accent.ensureContrast(p.onInk) else accent.copy(alpha = tintAlpha)
+    val fg = if (primary) p.onInk else p.readable(accent, tintAlpha)
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(fill)
+            .iosClickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.padding(2.dp))
+        Text(label, color = fg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Thanh tiến độ bo tròn: rãnh xám nhạt, phần đầy mặc định màu xanh. */
+@Composable
+fun GlassProgress(progress: Float, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    val p = rememberGlassPalette()
+    val f = progress.coerceIn(0f, 1f)
+    val fill = if (color == Color.Unspecified) p.blue else color
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(p.cardHigh),
+    ) {
+        if (f > 0f) Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(fill))
+    }
+}
+
+/** Công tắc kiểu iOS: xanh lá khi bật, rãnh xám khi tắt, nút tròn trắng. */
+@Composable
+fun WdsSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val p = rememberGlassPalette()
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = p.onInk,
+            checkedTrackColor = p.green,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = p.onInk,
+            uncheckedTrackColor = p.cardHigh,
+            uncheckedBorderColor = Color.Transparent,
+            disabledCheckedThumbColor = p.onInk,
+            disabledCheckedTrackColor = p.green.copy(alpha = 0.4f),
+            disabledCheckedBorderColor = Color.Transparent,
+            disabledUncheckedThumbColor = p.onInk,
+            disabledUncheckedTrackColor = p.cardHigh.copy(alpha = 0.6f),
+            disabledUncheckedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+data class GlassNavItem(val route: String, val label: String, val icon: ImageVector)
+
+/** Nút tròn kính đứng riêng bên phải tab bar (Ghép nối / Tìm kiếm). */
+class GlassNavAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/**
+ * Tab bar nổi kiểu Liquid Glass: viên thuốc kính cách đáy 12dp, lề ngang 16dp; mục đang chọn có viên thuốc sáng
+ * bao quanh icon + nhãn; [action] là nút tròn kính tách riêng bên phải. Cần [LocalHazeState] để blur nền thật.
+ */
+@Composable
+fun GlassNavBar(
+    items: List<GlassNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    action: GlassNavAction? = null,
+) {
+    val p = rememberGlassPalette()
+    val c = Ios.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).height(NAV_HEIGHT).liquidGlass(CircleShape).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { it0 ->
+                val selected = it0.route == selectedRoute
+                val fg = if (selected) p.readable(p.blue) else p.inkSoft
+                val selBg by animateColorAsState(
+                    if (selected) c.glassSelected else Color.Transparent,
+                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                    label = "tabBg",
+                )
+                val scale by animateFloatAsState(
+                    if (selected) 1.08f else 1f,
+                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                    label = "tabScale",
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(selBg)
+                        .iosClickable(pressScale = 0.92f) { onSelect(it0.route) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        it0.icon,
+                        contentDescription = it0.label,
+                        tint = fg,
+                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                    )
+                    Text(
+                        it0.label,
+                        color = fg,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (action != null) {
+            Box(
+                Modifier.size(NAV_HEIGHT).liquidGlass(CircleShape).iosClickable(onClick = action.onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(action.icon, contentDescription = action.label, tint = p.ink, modifier = Modifier.size(26.dp))
+            }
+        }
+    }
+}
+
+/** Thanh nổi phía trên tab bar (kiểu mini player): tiến trình truyền đang chạy, chạm để mở tab Truyền. */
+@Composable
+fun GlassMiniPlayer(
+    title: String,
+    subtitle: String,
+    progress: Float,
+    onPause: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = rememberGlassPalette()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(56.dp)
+            .liquidGlass(CircleShape, shadowElevation = 10.dp)
+            .iosClickable(pressScale = 0.98f, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxSize(),
+                color = p.readable(p.blue),
+                trackColor = p.cardHigh,
+                strokeWidth = 3.dp,
+            )
+            Icon(Icons.Filled.SwapVert, contentDescription = null, tint = p.readable(p.blue), modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).iosClickable(onClick = onPause),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Pause, contentDescription = "Tạm dừng", tint = p.ink, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** Nút tròn kính nhỏ ở thanh tiêu đề (lọc, "+", "Sửa"...). [tint] mặc định là màu chữ. */
+@Composable
+fun GlassIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+) {
+    val p = rememberGlassPalette()
+    val c = if (tint == Color.Unspecified) p.ink else tint
+    Box(
+        modifier.size(44.dp).liquidGlass(CircleShape, shadowElevation = 8.dp).iosClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = c, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Nút tròn nổi ở góc dưới (Tìm kiếm bên trái, Thêm/Soạn bên phải). primary = nền đặc màu chữ, như nút Soạn của Notes. */
+@Composable
+fun GlassFab(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+) {
+    val p = rememberGlassPalette()
+    val base = modifier.size(56.dp)
+    if (primary) {
+        Box(
+            base
+                .shadow(12.dp, CircleShape, clip = false, ambientColor = p.ink.copy(alpha = 0.2f), spotColor = p.ink.copy(alpha = 0.3f))
+                .clip(CircleShape)
+                .background(p.ink)
+                .iosClickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = p.bg, modifier = Modifier.size(26.dp))
+        }
+    } else {
+        Box(base.liquidGlass(CircleShape).iosClickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, tint = p.ink, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** Segmented control kiểu iOS: rãnh xám, nút trượt sáng chạy theo spring. */
+@Composable
+fun GlassSegmented(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = rememberGlassPalette()
+    val c = Ios.colors
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(p.cardHigh)
+            .padding(3.dp),
+    ) {
+        val segW = maxWidth / options.size
+        val x by animateDpAsState(
+            segW * selected.coerceIn(0, options.lastIndex),
+            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+            label = "segment",
+        )
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(segW)
+                .fillMaxHeight()
+                .shadow(2.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(c.segmentThumb),
+        )
+        Row(Modifier.fillMaxSize()) {
+            options.forEachIndexed { i, label ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).iosClickable(pressScale = 1f) { onSelect(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (i == selected) p.ink else p.inkSoft,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Nhãn đầu nhóm kiểu iOS: chữ nhỏ, màu phụ, đứng trên thẻ. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    val p = rememberGlassPalette()
+    Text(
+        text,
+        modifier = modifier.padding(horizontal = 4.dp),
+        color = p.inkSoft,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/** Nhóm inset kiểu Cài đặt iOS: một thẻ bo 28dp chứa nhiều hàng, ngăn bằng [GlassDivider]. */
+@Composable
+fun GlassGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    GlassCard(modifier.fillMaxWidth(), content = content)
+}
+
+/** Vạch ngăn thụt đầu dòng (mặc định 58dp = bề rộng ô icon + lề, hoặc 16dp nếu hàng không có icon). */
+@Composable
+fun GlassDivider(modifier: Modifier = Modifier, inset: Dp = 58.dp) {
+    val p = rememberGlassPalette()
+    Box(modifier.padding(start = inset).fillMaxWidth().height(0.5.dp).background(p.line))
+}
+
+/** Hàng trong [GlassGroup]: ô icon tô màu bo 8dp (glyph trắng), tiêu đề, phụ đề, phần cuối (công tắc, chữ, mũi tên). */
+@Composable
+fun GlassRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    iconTint: Color = Color.Unspecified,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val p = rememberGlassPalette()
+    val tile = p.iconFill(if (iconTint == Color.Unspecified) p.blue else iconTint)
+    val base = if (onClick != null) modifier.fillMaxWidth().iosClickable(pressScale = 0.99f, onClick = onClick) else modifier.fillMaxWidth()
+    Row(
+        base.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) {
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tile), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = p.onInk, modifier = Modifier.size(18.dp))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = p.ink)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Tiêu đề lớn 34sp, đứng làm mục đầu của danh sách để tự cuộn đi; [GlassTitleBar] hiện tiêu đề nhỏ thay thế. */
+@Composable
+fun GlassLargeTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title,
+        modifier = modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.headlineLarge,
+        color = Ios.colors.label,
+    )
+}
+
+/**
+ * Thanh tiêu đề nhỏ nằm đè lên đầu màn hình, trong suốt: [progress] (0..1) là mức đã cuộn qua tiêu đề lớn; khi lên tới 1
+ * thì nền kính blur, vạch mảnh và tiêu đề nhỏ ở giữa hiện dần ("collapsing large title"). [leading]/[trailing] luôn hiện.
+ * Đặt trong phần `overlay` của [GlassScreen] để có [LocalHazeState].
+ */
+@Composable
+fun GlassTitleBar(
+    title: String,
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    leading: @Composable RowScope.() -> Unit = {},
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val p = rememberGlassPalette()
+    val haze = LocalHazeState.current
+    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
+                .then(
+                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 24.dp }.background(p.bg.copy(alpha = 0.55f))
+                    else Modifier.background(p.bg.copy(alpha = 0.92f)),
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
+                .background(p.line),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(TITLE_BAR_HEIGHT)
+                .padding(horizontal = 12.dp),
+        ) {
+            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, content = leading)
+            Text(
+                title,
+                modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = progress().coerceIn(0f, 1f) },
+                style = MaterialTheme.typography.titleMedium,
+                color = p.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = trailing,
+            )
+        }
+    }
+}
+
+/**
+ * Khung màn hình: [body] (danh sách cuộn) là nguồn blur, [overlay] (thanh tiêu đề, nút tròn nổi...) là anh em của nó
+ * nên được cung cấp [LocalHazeState] và blur đúng phần nội dung chạy xuyên bên dưới. Tránh đặt lớp phủ kính bên trong
+ * [body]: Haze không blur phần tử nằm trong chính nguồn của nó.
+ */
+@Composable
+fun GlassScreen(
+    overlay: @Composable BoxScope.() -> Unit = {},
+    body: @Composable () -> Unit,
+) {
+    val state = remember { HazeState() }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)) { body() }
+        CompositionLocalProvider(LocalHazeState provides state) { overlay() }
+    }
+}
+
+/** Thay cho AlertDialog của Material: bo 28dp, nền kính (cardElevated alpha 0.94), chữ đặt màu rõ ràng. */
+@Composable
+fun GlassAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+) {
+    val c = Ios.colors
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        title = title,
+        text = text,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = c.cardElevated.copy(alpha = 0.94f),
+        titleContentColor = c.label,
+        textContentColor = c.label,
+        tonalElevation = 0.dp,
+    )
+}
+
+/** Thay cho DropdownMenu của Material: bo 20dp, nền kính, bóng mềm. */
+@Composable
+fun GlassDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = Ios.colors
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = c.cardElevated.copy(alpha = 0.96f),
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp,
+        content = content,
+    )
+}

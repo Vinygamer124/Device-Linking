@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tên hiển thị của app: đổi ở đây là đổi mọi nơi (launcher, thông báo). -->
+    <string name="app_name">Device Linking</string>
+    <string name="rc_accessibility_description">Cho phép thiết bị đã ghép nối mà bạn chọn thực hiện thao tác chạm, vuốt, phím Quay lại/Home/Đa nhiệm và nhập chữ trên máy này khi bạn đang chia sẻ màn hình. Ở chế độ khung dây, dịch vụ đọc chữ và vị trí các phần tử trên màn hình để gửi cho thiết bị bạn đã cho phép (ô mật khẩu được che). Không ghi hình màn hình.</string>
+    <string name="rc_accessibility_label">Điều khiển từ xa</string>
+    <string name="widget_storage_name">Dung lượng</string>
+    <string name="widget_storage_desc">Dung lượng đã dùng trên các thiết bị đang online</string>
+    <string name="widget_devices_name">Thiết bị</string>
+    <string name="widget_devices_desc">Thiết bị đã ghép nối: trạng thái online, dung lượng trống và pin</string>
+</resources>

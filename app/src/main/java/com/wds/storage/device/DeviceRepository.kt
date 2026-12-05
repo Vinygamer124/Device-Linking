@@ -1,0 +1,186 @@
+package com.wds.storage.device
+
+import com.wds.storage.database.DeviceDao
+import com.wds.storage.database.DeviceEntity
+import com.wds.storage.database.BlobDao
+import com.wds.storage.discovery.DiscoveredDevice
+import com.wds.storage.rendezvous.PeerDialer
+import com.wds.storage.network.UsbLink
+import com.wds.storage.network.jsonOf
+import com.wds.storage.storage.LocalStorage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+class DeviceRepository(
+    private val deviceDao: DeviceDao,
+    private val blobDao: BlobDao,
+    private val storage: LocalStorage,
+    private val settings: SettingsStore,
+    private val dialer: PeerDialer,
+) {
+    val devices: Flow<List<DeviceEntity>> = deviceDao.observeAll()
+
+    /** Cổng TLS của máy này (AppContainer đặt sau khi máy chủ chạy), gửi kèm khi hỏi trạng thái để máy kia biết đường gọi lại. */
+    @Volatile var ownPort: Int = 0
+
+    /** Thiết bị đang được kiểm tra: chặn việc hai máy cùng "gọi lại" nhau vô tận. */
+    private val probing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Đọc pin máy này: (phần trăm 0..100 hoặc -1 nếu không đọc được, đang sạc). AppContainer đặt hàm đọc thật. */
+    @Volatile var batteryReader: () -> Pair<Int, Boolean> = { -1 to false }
+
+    fun localBattery(): Pair<Int, Boolean> = runCatching { batteryReader() }.getOrDefault(-1 to false)
+
+    /** (tổng cung cấp, còn trống) của máy này. */
+    suspend fun localStatus(): Pair<Long, Long> {
+        // Đã dùng = mọi blob đang giữ chỗ trên máy này, bất kể của ai.
+        val used = blobDao.totalReserved()
+        val capacity = storage.offeredCapacity(settings.settings.value.quotaBytes, used)
+        return capacity to (capacity - used).coerceAtLeast(0)
+    }
+
+    /** Cập nhật bản ghi của chính máy này (tên, dung lượng cung cấp). */
+    suspend fun refreshLocal() {
+        val id = settings.deviceId
+        val (capacity, free) = localStatus()
+        val now = System.currentTimeMillis()
+        deviceDao.upsert(
+            DeviceEntity(
+                id = id,
+                name = settings.settings.value.deviceName,
+                isLocal = true,
+                host = null,
+                port = 0,
+                isOnline = true,
+                totalBytes = capacity,
+                freeBytes = free,
+                speedBps = 0,
+                lastSeen = now,
+                pairedAt = deviceDao.get(id)?.pairedAt ?: now,
+            )
+        )
+    }
+
+    /** Lưu thiết bị sau khi ghép nối thành công (ghi đè nếu ghép lại). */
+    suspend fun addPaired(id: String, name: String, fingerprint: String, host: String?, port: Int) {
+        val existing = deviceDao.get(id)
+        // Cùng thiết bị (cùng id) nhưng danh tính đổi (nâng cấp lên Iroh): chuyển quyền sở hữu blob đã lưu sang khóa mới.
+        val old = existing?.fingerprint
+        if (old != null && old != fingerprint) {
+            blobDao.reassignOwner(old, fingerprint)
+            blobDao.reassignDelegate(old, fingerprint)
+        }
+        deviceDao.upsert(
+            DeviceEntity(
+                id = id,
+                name = name,
+                isLocal = false,
+                host = host,
+                port = port.coerceIn(0, 65535),
+                isOnline = false,
+                totalBytes = existing?.totalBytes,
+                freeBytes = existing?.freeBytes,
+                speedBps = 0,
+                lastSeen = existing?.lastSeen ?: 0,
+                pairedAt = System.currentTimeMillis(),
+                fingerprint = fingerprint,
+                batteryPct = existing?.batteryPct ?: -1,
+                charging = existing?.charging ?: false,
+                batteryAt = existing?.batteryAt ?: 0,
+            )
+        )
+    }
+
+    /** Server dùng để quyết định có phục vụ yêu cầu hay không. */
+    suspend fun isPaired(fingerprint: String): Boolean = deviceDao.countByFingerprint(fingerprint) > 0
+
+    /**
+     * Kết nối TLS có pinning tới thiết bị và hỏi trạng thái dung lượng.
+     * Thành công: online + cập nhật dung lượng thật. Thất bại: offline.
+     */
+    suspend fun refreshStatus(id: String, markOffline: Boolean = true): Boolean {
+        val d = deviceDao.get(id) ?: return false
+        val fp = d.fingerprint
+        if (d.isLocal || fp == null) return false
+        probing.add(id)
+        val ok = try {
+            dialer.connect(d).use { conn ->
+                withContext(Dispatchers.IO) {
+                    conn.send(jsonOf("t" to "status", "port" to ownPort))
+                    val r = conn.receive()
+                    if (r.optString("t") == "status") {
+                        val now = System.currentTimeMillis()
+                        deviceDao.updateStatus(id, r.getLong("total"), r.getLong("free"), now)
+                        // Máy cũ chưa gửi pin: giữ nguyên giá trị đã có thay vì ghi đè bằng -1.
+                        if (r.has("battery")) {
+                            deviceDao.updateBattery(id, r.getInt("battery").coerceIn(-1, 100), r.optBoolean("charging", false), now)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        } finally {
+            probing.remove(id)
+        }
+        // markOffline = false: người gọi muốn thử lại vài lần trước khi kết luận thiết bị offline.
+        if (!ok && markOffline) deviceDao.setOnline(id, false, System.currentTimeMillis())
+        return ok
+    }
+
+    /**
+     * Một máy đã ghép nối vừa tự kết nối tới đây (đã qua TLS tương hỗ), tức là nó đang bật và ta biết nó ở đâu.
+     * Hữu ích khi mDNS chỉ chạy một chiều: máy kia thấy ta nhưng ta không thấy nó.
+     *  - Nó báo cổng của nó: cập nhật địa chỉ (IP lấy từ chính kết nối, không tin gì ngoài IP đó).
+     *  - Ta đang coi nó offline: gọi ngược lại ngay thay vì chờ chu kỳ thử lại.
+     */
+    suspend fun onInbound(fingerprint: String, host: String?, port: Int) {
+        try {
+            val d = deviceDao.getByFingerprint(fingerprint) ?: return
+            val keepUsb = d.host?.let { UsbLink.isUsbAddress(it) } == true && host != null && !UsbLink.isUsbAddress(host)
+            if (host != null && port in 1..65535 && !keepUsb && (d.host != host || d.port != port)) {
+                deviceDao.updateEndpoint(d.id, host, port)
+            }
+            if (!d.isOnline && d.id !in probing) refreshStatus(d.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Chỉ là tối ưu: lỗi ở đây không được làm hỏng yêu cầu đang phục vụ.
+        }
+    }
+
+    suspend fun disconnect(id: String) = deviceDao.setOnline(id, false, System.currentTimeMillis())
+
+    /** Xóa khỏi danh sách; từ lúc này máy này không còn phục vụ yêu cầu từ chứng chỉ đó. */
+    suspend fun remove(id: String) {
+        // Gỡ ghép nối cũng thu hồi quyền điều khiển từ xa của thiết bị đó.
+        deviceDao.get(id)?.fingerprint?.let { settings.setRemoteAllowed(it, false) }
+        deviceDao.delete(id)
+    }
+
+    suspend fun removeAllRemote() {
+        settings.clearRemoteAllowed()
+        deviceDao.deleteAllRemote()
+    }
+
+    /** Tên thiết bị đã ghép nối theo dấu vân tay chứng chỉ (null nếu không có). */
+    suspend fun nameOf(fingerprint: String): String? = deviceDao.getByFingerprint(fingerprint)?.name
+
+    /** Cập nhật địa chỉ thiết bị đã ghép nối khi NSD thấy nó, và tự kết nối nếu được bật. */
+    suspend fun onDiscovered(found: List<DiscoveredDevice>, autoConnect: Boolean) {
+        for (f in found) {
+            val known = deviceDao.get(f.id) ?: continue
+            if (known.isLocal || known.fingerprint == null) continue
+            val changed = known.host != f.host || known.port != f.port
+            if (changed) deviceDao.updateEndpoint(f.id, f.host, f.port)
+            if (autoConnect && (changed || !known.isOnline)) refreshStatus(f.id)
+        }
+    }
+}

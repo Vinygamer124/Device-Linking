@@ -1,0 +1,35 @@
+package com.wds.storage.priv;
+
+/**
+ * Giao diện giữa app và PrivService (chạy trong tiến trình uid shell do Shizuku khởi tạo).
+ * Mọi method phải có mã giao dịch tường minh (AIDL không cho trộn). destroy() = 16777114 là mã bắt buộc của Shizuku.
+ * Các lệnh chạm là oneway: Binder xếp hàng đúng thứ tự gọi, không chặn luồng đọc mạng của Host.
+ */
+interface IPrivService {
+    void destroy() = 16777114;
+
+    int getUid() = 1;
+    int getSdk() = 2;
+
+    /** 0 = sẵn sàng chèn cảm ứng. 1 = không có InputManager, 2 = không có injectInputEvent, 3 = không đọc được cỡ màn hình. */
+    int probe() = 3;
+
+    /**
+     * Tắt (off = true) hoặc bật lại màn hình vật lý mà máy vẫn "thức" (như scrcpy --turn-screen-off), nên không khoá,
+     * vẫn ghi hình và nhận cảm ứng. Trả 0 nếu được; 4 = không lấy được màn hình, 5 = thiếu setDisplayPowerMode, 6 = gọi lỗi.
+     * Khi tắt, dịch vụ tự bật lại nếu quá 15 giây không có [screenLease] (rớt mạng, app chết).
+     */
+    int setScreenOff(boolean off) = 4;
+
+    /** action: 0 down, 1 move, 2 up, 3 cancel. slot 0..5. nx, ny: toạ độ chuẩn hoá 0..1 theo toàn màn hình. */
+    oneway void touch(int action, int slot, float nx, float ny) = 10;
+
+    /** Nhả mọi ngón đang chạm (gửi ACTION_CANCEL). */
+    oneway void cancelAll() = 11;
+
+    /** Chỉ nhận KEYCODE_BACK (4), KEYCODE_HOME (3), KEYCODE_APP_SWITCH (187); mã khác bị bỏ. */
+    oneway void key(int keyCode) = 12;
+
+    /** Gia hạn thêm 15 giây cho trạng thái tắt màn hình (app gọi mỗi 5 giây). Không làm gì nếu màn hình đang bật. */
+    oneway void screenLease() = 14;
+}

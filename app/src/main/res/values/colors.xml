@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget màn hình chính (kính sáng) -->
+    <color name="widget_bg_top">#F2FFFFFF</color>
+    <color name="widget_bg_bottom">#E6F2F2F7</color>
+    <color name="widget_edge_hi">#FFFFFFFF</color>
+    <color name="widget_edge_lo">#1A000000</color>
+    <color name="widget_row">#0F000000</color>
+    <color name="widget_text">#FF1C1C1E</color>
+    <color name="widget_text2">#FF5C5C61</color>
+    <color name="widget_online">#FF248A3D</color>
+    <color name="widget_offline">#FF8E8E93</color>
+</resources>

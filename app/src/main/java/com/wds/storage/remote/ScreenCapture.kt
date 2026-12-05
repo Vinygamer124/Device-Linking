@@ -1,0 +1,528 @@
+package com.wds.storage.remote
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.max
+import kotlin.math.min
+
+/** Một đơn vị gửi đi: một hoặc nhiều gói, phải gửi liền nhau (các phần của một khung hình). */
+class RcUnit(val parts: Array<ByteArray>, val bytes: Int, val isVideo: Boolean) {
+    /** Tổng byte thực sự đi trên dây (cả tiêu đề gói). */
+    val wire: Int = parts.sumOf { it.size }
+    val at: Long = SystemClock.uptimeMillis()
+}
+
+/**
+ * Ghi màn hình bằng MediaProjection và mã hoá H.264 BẰNG PHẦN CỨNG (MediaCodec, nhập qua Surface: không sao chép điểm ảnh,
+ * không tốn CPU của ứng dụng). Cách cũ nén JPEG từng khung trên CPU nên khi ứng dụng ra nền (bị hệ thống hạ ưu tiên CPU)
+ * là giật cả máy ghi lẫn máy xem cho tới khi mở lại ứng dụng; bộ mã hoá phần cứng chạy ngoài tiến trình nên không bị ảnh hưởng.
+ *
+ * Xử lý thông minh:
+ *  - Hàng đợi gửi theo dõi số byte chưa gửi hết. Mạng chậm → bỏ khung phụ, chờ khung chính kế tiếp (xin ngay bằng
+ *    request-sync-frame) và hạ băng thông; mạng êm → tăng dần lại tới mức trần của chất lượng đã chọn. Độ trễ không tích luỹ.
+ *  - Chỉ mã hoá/gửi khi có người xem; người xem mới vào luôn nhận cấu hình + khung chính trước.
+ *  - Đổi chất lượng/xoay màn hình: dựng lại bộ mã hoá và gắn vào cùng VirtualDisplay (MediaProjection chỉ cho tạo một lần).
+ *  - Luồng mã hoá chạy ưu tiên cao; âm thanh (nếu có) chạy luồng riêng.
+ */
+class ScreenCapture(
+    private val ctx: Context,
+    private val projection: MediaProjection,
+    private val audioAllowed: Boolean,
+    private val onStopped: () -> Unit,
+) {
+    /** Hàng đợi gói gửi cho bên xem. Đóng khi ghi màn hình dừng. */
+    val out = Channel<RcUnit>(Channel.UNLIMITED)
+
+    private var quality = RcQuality.AUTO
+    private val _size = MutableStateFlow(captureSize(quality))
+    val size: StateFlow<Pair<Int, Int>> = _size
+
+    @Volatile private var stopped = false
+    val alive: Boolean get() = !stopped
+
+    private val thread = HandlerThread("wds-capture", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
+    private val handler = Handler(thread.looper)
+    private val viewers = AtomicInteger(0)
+    private val pendingBytes = AtomicInteger(0)
+    private val sentBytes = AtomicLong(0)
+    private val sendLog = ConcurrentLinkedQueue<LongArray>() // [tổng byte đã gửi tới đơn vị này, thời điểm gửi] chờ bên xem báo nhận
+    @Volatile private var queueDelayMs = 0L
+    private val dpi = ctx.resources.displayMetrics.densityDpi
+
+    // Các biến dưới đây chỉ được đụng tới trên luồng `handler` (trừ khi ghi chú khác).
+    private var display: VirtualDisplay? = null
+    private var encoder: MediaCodec? = null
+    private var inputSurface: Surface? = null
+    private var encFps = 0
+    private var bitrate = quality.startBps
+    private var configPkt: ByteArray? = null
+    private var waitKey = true
+    private var congestion = 0
+    private var lastDownAt = 0L
+    private var lastUpAt = 0L
+    private var lastSyncAt = 0L
+    private var lastOutAt = 0L
+    private var lastNudgeAt = 0L
+    private var ceilBps = 0
+    private var ceilUntil = 0L
+    private var audio: PlaybackAudio? = null
+    private val tick = object : Runnable {
+        override fun run() {
+            if (stopped) return
+            try {
+                adapt()
+            } catch (e: Exception) {
+                Log.w(TAG, "adapt: ${e.message}")
+            }
+            handler.postDelayed(this, ADAPT_MS)
+        }
+    }
+
+    fun start() {
+        handler.post {
+            try {
+                projection.registerCallback(object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        // Người dùng bấm dừng chia sẻ trong hệ thống, hoặc hệ thống thu hồi quyền.
+                        handler.post { release(); onStopped() }
+                    }
+                }, handler)
+                if (!applyEncoder(captureSize(quality))) throw IllegalStateException("Không dựng được bộ mã hoá H.264")
+                startAudio()
+                handler.postDelayed(tick, ADAPT_MS)
+            } catch (e: Exception) {
+                Log.w(TAG, "Không bắt đầu ghi màn hình được: ${e.message}")
+                release()
+                onStopped()
+            }
+        }
+    }
+
+    fun stop() {
+        handler.post { release() }
+    }
+
+    fun addViewer() {
+        viewers.incrementAndGet()
+        handler.post {
+            // Bỏ mọi gói tồn của người xem trước rồi gửi cấu hình + khung chính cho người mới.
+            while (out.tryReceive().isSuccess) { /* drain */ }
+            pendingBytes.set(0)
+            sentBytes.set(0)
+            sendLog.clear()
+            queueDelayMs = 0
+            waitKey = true
+            configPkt?.let { enqueue(RcUnit(arrayOf(it), it.size, false)) }
+            audio?.configPacket?.let { enqueue(RcUnit(arrayOf(it), it.size, false)) }
+            audio?.setActive(true)
+            requestSync()
+        }
+    }
+
+    fun removeViewer() {
+        if (viewers.decrementAndGet() <= 0) {
+            viewers.set(0)
+            handler.post { audio?.setActive(false) }
+        }
+    }
+
+    /** Người xem chọn mức chất lượng. Đổi băng thông ngay; đổi cỡ hình/nhịp khung thì dựng lại bộ mã hoá. */
+    fun setQuality(q: RcQuality) {
+        handler.post {
+            if (stopped || q == quality) return@post
+            quality = q
+            bitrate = q.startBps
+            congestion = 0
+            ceilUntil = 0
+            val sz = captureSize(q)
+            if (sz != _size.value || q.fps != encFps) applyEncoder(sz) else {
+                setBitrate(bitrate)
+                requestSync()
+            }
+        }
+    }
+
+    /** Người xem xin khung chính (vừa gắn lại Surface, giải mã lỗi, rớt khung). */
+    fun requestKeyFrame() {
+        handler.post {
+            waitKey = true
+            requestSync()
+        }
+    }
+
+    fun setAudioEnabled(on: Boolean) {
+        audio?.enabled = on
+    }
+
+    /** Gọi khi cấu hình đổi (xoay màn hình). */
+    fun onConfigurationChanged() {
+        handler.post { adapt() }
+    }
+
+    /** Writer báo đã gửi xong một đơn vị. */
+    fun onSent(u: RcUnit) {
+        if (u.isVideo) pendingBytes.addAndGet(-u.bytes)
+        val end = sentBytes.addAndGet(u.wire.toLong())
+        sendLog.add(longArrayOf(end, SystemClock.uptimeMillis()))
+    }
+
+    /** Writer vừa lấy [u] ra khỏi hàng đợi: ghi lại nó đã chờ bao lâu. */
+    fun onDequeued(u: RcUnit) {
+        queueDelayMs = SystemClock.uptimeMillis() - u.at
+    }
+
+    /** Bên xem báo đã nhận tổng cộng [total] byte: những đơn vị gửi trước mốc đó đã tới nơi. */
+    fun onAck(total: Long) {
+        while (true) {
+            val e = sendLog.peek() ?: return
+            if (e[0] <= total) sendLog.poll() else return
+        }
+    }
+
+    /** Tuổi của đơn vị cũ nhất đã gửi mà bên xem chưa báo nhận = độ trễ mạng thật (gồm cả bộ đệm TCP). */
+    private fun netLagMs(): Long {
+        val e = sendLog.peek() ?: return 0
+        return SystemClock.uptimeMillis() - e[1]
+    }
+
+    private fun congested(): Boolean {
+        val hard = max(HARD_BACKLOG_MIN, bitrate / 8 / 2)
+        val qd = if (pendingBytes.get() > 0) queueDelayMs else 0L
+        return netLagMs() > LAG_LIMIT_MS || qd > QUEUE_LIMIT_MS || pendingBytes.get() > hard
+    }
+
+    // ---------------------------------------------------------------- bộ mã hoá
+
+    private fun captureSize(q: RcQuality): Pair<Int, Int> {
+        val (sw, sh) = realScreenSize(ctx)
+        val scale = min(1f, q.maxEdge / max(sw, sh).toFloat())
+        return Pair(align8(sw * scale), align8(sh * scale))
+    }
+
+    private fun align8(v: Float): Int = (v.toInt() and 7.inv()).coerceAtLeast(16)
+
+    private fun createEncoder(w: Int, h: Int): Pair<MediaCodec, Surface>? {
+        // Thử từ cấu hình "độ trễ thấp" đầy đủ, rồi lùi dần nếu bộ mã hoá của máy không nhận.
+        for (level in 0..2) {
+            var codec: MediaCodec? = null
+            try {
+                val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, quality.fps)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2) // TCP không mất gói: chỉ cần khung chính khi người xem vào/ta tự bỏ khung
+                    if (level < 2) {
+                        setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+                        if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0) // thời gian thực
+                        // VirtualDisplay chạy theo tần số quét (60/90/120 Hz); không giới hạn thì bộ mã hoá nhận nhiều khung hơn mức cần.
+                        setFloat("max-fps-to-encoder", quality.fps.toFloat())
+                    }
+                    if (level == 0) {
+                        setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+                        if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                    }
+                    // Màn hình đứng yên thì bộ mã hoá không nhận khung mới: nhắc lại khung cuối để luồng không đứng.
+                    setLong("repeat-previous-frame-after", 500_000L)
+                }
+                codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                val c = codec
+                c.setCallback(object : MediaCodec.Callback() {
+                    override fun onInputBufferAvailable(mc: MediaCodec, index: Int) = Unit
+                    override fun onOutputBufferAvailable(mc: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+                        onEncoded(mc, index, info)
+                    }
+                    override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
+                        Log.w(TAG, "Bộ mã hoá lỗi: ${e.message}")
+                        handler.post { if (mc === encoder && !stopped) applyEncoder(_size.value) }
+                    }
+                    override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) = Unit
+                }, handler)
+                c.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                val surface = c.createInputSurface()
+                c.start()
+                encFps = quality.fps
+                return Pair(c, surface)
+            } catch (e: Exception) {
+                Log.w(TAG, "Bộ mã hoá cấu hình mức $level lỗi: ${e.javaClass.simpleName}: ${e.message}")
+                runCatching { codec?.release() }
+            }
+        }
+        return null
+    }
+
+    /** (Re)dựng bộ mã hoá cho cỡ (w, h) và gắn vào VirtualDisplay. Gọi trên luồng handler. */
+    private fun applyEncoder(sz: Pair<Int, Int>): Boolean {
+        val (w, h) = sz
+        val (codec, surface) = createEncoder(w, h) ?: return false
+        val oldCodec = encoder
+        val oldSurface = inputSurface
+        configPkt = null
+        waitKey = true
+        encoder = codec
+        inputSurface = surface
+        try {
+            val d = display
+            if (d == null) {
+                display = projection.createVirtualDisplay(
+                    "wds-remote", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler,
+                )
+            } else {
+                d.resize(w, h, dpi)
+                d.surface = surface
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Gắn VirtualDisplay lỗi: ${e.message}")
+            runCatching { codec.release() }
+            encoder = oldCodec
+            inputSurface = oldSurface
+            return false
+        }
+        _size.value = sz
+        lastOutAt = SystemClock.uptimeMillis()
+        oldCodec?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        runCatching { oldSurface?.release() }
+        return true
+    }
+
+    private fun onEncoded(mc: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+        try {
+            if (mc !== encoder || stopped) {
+                mc.releaseOutputBuffer(index, false)
+                return
+            }
+            val buf = mc.getOutputBuffer(index)
+            if (buf != null && info.size > 0) {
+                buf.position(info.offset)
+                buf.limit(info.offset + info.size)
+                val data = ByteArray(info.size)
+                buf.get(data)
+                handleEncoded(data, info.flags)
+            }
+            mc.releaseOutputBuffer(index, false)
+        } catch (e: Exception) {
+            Log.w(TAG, "Xử lý đầu ra bộ mã hoá lỗi: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    private fun handleEncoded(data: ByteArray, flags: Int) {
+        lastOutAt = SystemClock.uptimeMillis()
+        if (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+            setConfig(data)
+            return
+        }
+        val key = flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+        if (key && configPkt == null) setConfig(extractParamSets(data) ?: return) // một số máy gộp SPS/PPS vào khung chính
+        if (viewers.get() == 0) return
+        if (waitKey && !key) return
+        if (!key && congested()) {
+            // Mạng không kịp: bỏ khung phụ (tránh dồn trễ), chờ khung chính kế tiếp rồi hạ băng thông.
+            waitKey = true
+            congestion++
+            if (SystemClock.uptimeMillis() - lastSyncAt > 300) requestSync()
+            return
+        }
+        if (key) waitKey = false
+        enqueue(videoUnit(data, key))
+    }
+
+    private fun setConfig(csd: ByteArray) {
+        val (w, h) = _size.value
+        val pkt = ByteArray(1 + 8 + csd.size)
+        pkt[0] = Rc.PKT_VCONFIG.toByte()
+        putInt(pkt, 1, w)
+        putInt(pkt, 5, h)
+        System.arraycopy(csd, 0, pkt, 9, csd.size)
+        configPkt = pkt
+        if (viewers.get() > 0) enqueue(RcUnit(arrayOf(pkt), pkt.size, false))
+    }
+
+    private fun videoUnit(data: ByteArray, key: Boolean): RcUnit {
+        val parts = ArrayList<ByteArray>(2)
+        var off = 0
+        while (off < data.size) {
+            val n = min(Rc.VIDEO_PART, data.size - off)
+            var flags = 0
+            if (key) flags = flags or Rc.VF_KEY
+            if (off == 0) flags = flags or Rc.VF_FIRST
+            if (off + n >= data.size) flags = flags or Rc.VF_LAST
+            val p = ByteArray(2 + n)
+            p[0] = Rc.PKT_VIDEO.toByte()
+            p[1] = flags.toByte()
+            System.arraycopy(data, off, p, 2, n)
+            parts.add(p)
+            off += n
+        }
+        return RcUnit(parts.toTypedArray(), data.size, true)
+    }
+
+    private fun enqueue(u: RcUnit) {
+        if (stopped) return
+        if (u.isVideo) pendingBytes.addAndGet(u.bytes)
+        if (out.trySend(u).isFailure && u.isVideo) pendingBytes.addAndGet(-u.bytes)
+    }
+
+    private fun requestSync() {
+        lastSyncAt = SystemClock.uptimeMillis()
+        val c = encoder ?: return
+        runCatching {
+            c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        }
+    }
+
+    /** Ngắt rồi gắn lại Surface của VirtualDisplay để ép hệ thống soạn lại một khung (xem [adapt]). */
+    private fun nudge() {
+        val d = display ?: return
+        val s = inputSurface ?: return
+        lastNudgeAt = SystemClock.uptimeMillis()
+        runCatching { d.surface = null }
+        handler.postDelayed({
+            if (!stopped && display === d && inputSurface === s) {
+                runCatching { d.surface = s }
+                requestSync()
+            }
+        }, 60)
+    }
+
+    private fun setBitrate(bps: Int) {
+        bitrate = bps
+        val c = encoder ?: return
+        runCatching {
+            c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps) })
+        }
+    }
+
+    /** Mỗi giây: bắt xoay màn hình + tăng/giảm băng thông theo tình trạng mạng. */
+    private fun adapt() {
+        if (stopped) return
+        val want = captureSize(quality)
+        if (want != _size.value) {
+            applyEncoder(want)
+            return
+        }
+        if (viewers.get() == 0) return
+        val now = SystemClock.uptimeMillis()
+        if (waitKey && now - lastSyncAt > 1_000) requestSync() // chắc chắn khung chính sẽ tới, không để đứng hình
+        // Màn hình đứng yên (vd. vừa chuyển video, hình chưa kịp đổi) thì bộ mã hoá không nhận khung mới nên khung chính
+        // xin ở trên không bao giờ ra, người xem đen cho tới khi chạm màn hình. Gắn lại đầu ra của VirtualDisplay để
+        // hệ thống vẽ lại một khung vào bộ mã hoá.
+        if (waitKey && now - lastOutAt > STALL_MS && now - lastNudgeAt > NUDGE_GAP_MS) nudge()
+        if (congestion > 0) {
+            congestion = 0
+            lastDownAt = now
+            val next = max(quality.minBps, (bitrate * 0.7f).toInt())
+            // Nhớ mức đã làm nghẽn: 30 giây tới không thử vượt nó (tránh vòng tăng-nghẽn-giật lặp lại).
+            ceilBps = max(quality.minBps, (bitrate * 0.85f).toInt())
+            ceilUntil = now + 30_000
+            if (next != bitrate) {
+                Log.i(TAG, "Mạng nghẽn: hạ băng thông $bitrate → $next")
+                setBitrate(next)
+            }
+        } else if (now - lastDownAt > 5_000 && now - lastUpAt > 2_500 && netLagMs() < 250) {
+            val top = if (now < ceilUntil) ceilBps else quality.maxBps
+            if (bitrate < top) {
+                lastUpAt = now
+                setBitrate(min(top, (bitrate * 1.12f).toInt() + 1))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- âm thanh
+
+    private fun startAudio() {
+        if (!audioAllowed || Build.VERSION.SDK_INT < 29) return
+        try {
+            val a = PlaybackAudio(
+                projection,
+                onConfig = { pkt -> if (viewers.get() > 0) enqueue(RcUnit(arrayOf(pkt), pkt.size, false)) },
+                onPacket = { pkt ->
+                    // Âm thanh nhỏ nhưng nhạy độ trễ: bỏ nếu hàng đợi đang dồn nhiều (mạng nghẽn).
+                    if (viewers.get() > 0 && pendingBytes.get() < AUDIO_BACKLOG_MAX) enqueue(RcUnit(arrayOf(pkt), pkt.size, false))
+                },
+            )
+            audio = a
+            a.start()
+            a.setActive(viewers.get() > 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Không bắt được âm thanh (chỉ truyền hình): ${e.javaClass.simpleName}: ${e.message}")
+            audio = null
+        }
+    }
+
+    // ---------------------------------------------------------------- dừng
+
+    private fun release() {
+        if (stopped) return
+        stopped = true
+        out.close()
+        handler.removeCallbacksAndMessages(null)
+        runCatching { audio?.stop() }
+        audio = null
+        runCatching { display?.release() }
+        display = null
+        encoder?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        encoder = null
+        runCatching { inputSurface?.release() }
+        inputSurface = null
+        runCatching { projection.stop() }
+        thread.quitSafely()
+    }
+
+    private fun putInt(a: ByteArray, off: Int, v: Int) {
+        a[off] = (v ushr 24).toByte()
+        a[off + 1] = (v ushr 16).toByte()
+        a[off + 2] = (v ushr 8).toByte()
+        a[off + 3] = v.toByte()
+    }
+
+    /** Lấy SPS (loại 7) và PPS (loại 8) dạng Annex-B từ một khung chính, nếu có. */
+    private fun extractParamSets(d: ByteArray): ByteArray? {
+        val starts = ArrayList<Int>()
+        var i = 0
+        while (i + 3 < d.size) {
+            if (d[i].toInt() == 0 && d[i + 1].toInt() == 0 && d[i + 2].toInt() == 1) {
+                starts.add(i)
+                i += 3
+            } else i++
+        }
+        val out = java.io.ByteArrayOutputStream()
+        for ((k, s) in starts.withIndex()) {
+            val end = if (k + 1 < starts.size) starts[k + 1] else d.size
+            val type = d[s + 3].toInt() and 0x1F
+            if (type == 7 || type == 8) {
+                if (s > 0 && d[s - 1].toInt() == 0) out.write(0) // bắt đầu 4 byte 00 00 00 01
+                out.write(d, s, end - s)
+            }
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
+    private companion object {
+        const val TAG = "ScreenCapture"
+        const val ADAPT_MS = 1_000L
+        const val STALL_MS = 1_200L
+        const val NUDGE_GAP_MS = 2_500L
+        const val HARD_BACKLOG_MIN = 256 * 1024
+        const val LAG_LIMIT_MS = 500L
+        const val QUEUE_LIMIT_MS = 300L
+        const val AUDIO_BACKLOG_MAX = 1024 * 1024
+    }
+}

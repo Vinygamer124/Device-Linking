@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Giai đoạn 6: chạy nền. CHANGE_WIFI_STATE là một trong các quyền điều kiện của loại FGS connectedDevice. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Điều khiển từ xa: máy bị điều khiển ghi màn hình (MediaProjection) trong một foreground service riêng. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Chia sẻ vị trí: GPS chỉ chạy khi chủ máy bật công tắc và có thiết bị được phép đang mở màn hình xem. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Cho phép dịch vụ nền loại "location" được khởi động lại khi app không hiển thị (sau khi vuốt tắt app, khởi động máy)
+         và vẫn lấy được vị trí. Android 14+ chặn việc này nếu thiếu quyền. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Rung ngắn trên máy bị điều khiển mỗi khi màn hình bị tắt từ xa, để chủ máy biết. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Bật "không hạn chế" bằng một hộp thoại hệ thống thay vì bắt người dùng tự vào danh sách tối ưu pin.
+         App phát hành qua APK (GitHub), không qua Google Play nên không vướng chính sách của Play. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Chỉ dùng để quét mã QR ghép nối -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Điều khiển từ xa: bắt âm thanh đang phát trên máy bị điều khiển (AudioPlaybackCapture, Android 10+) để truyền cho bên xem. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Nhận biết app Shizuku đã cài chưa (Android 11+ lọc hiển thị gói). -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
+    <application
+        android:name=".WdsApplication"
+        android:manageSpaceActivity=".ManageSpaceActivity"
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Wds">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".ManageSpaceActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Quản lý bộ nhớ" />
+
+        <activity
+            android:name=".ui.remote.RemoteControlActivity"
+            android:exported="false"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:label="Điều khiển từ xa" />
+
+        <activity
+            android:name=".ui.location.LocationActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".remote.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- Người dùng phải tự bật trong Cài đặt → Trợ năng; Android không cho app tự bật. -->
+        <service
+            android:name=".remote.RemoteAccessibilityService"
+            android:exported="false"
+            android:label="@string/rc_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Shizuku gửi Binder cho app qua provider này. Chỉ dùng khi chủ máy bật cảm ứng Shizuku trong app. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Hộp chọn tệp của Android (SAF): hiện "Device Linking" ở mọi nơi có nút tải lên/đính kèm tệp.
+             Chỉ hệ thống (DocumentsUI, giữ quyền MANAGE_DOCUMENTS) gọi được provider này; app khác chỉ nhận
+             đúng tệp người dùng đã chọn qua grant tạm thời. -->
+        <provider
+            android:name=".docs.WdsDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <service
+            android:name=".service.StorageService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget màn hình chính -->
+        <receiver
+            android:name=".widget.StorageWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_storage_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_storage_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.DevicesWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_devices_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_devices_info" />
+        </receiver>
+    </application>
+</manifest>

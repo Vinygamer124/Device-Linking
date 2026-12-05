@@ -1,0 +1,4 @@
+build/
+.gradle/
+iroh-bridge/target/
+app/src/main/jniLibs/

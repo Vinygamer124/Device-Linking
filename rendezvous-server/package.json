@@ -1,0 +1,14 @@
+{
+  "name": "wds-rendezvous",
+  "version": "1.0.0",
+  "description": "Rendezvous + relay + STUN server nhỏ cho Wireless Distributed Storage (không phụ thuộc gói ngoài)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/e2e.test.js && node test/security-load.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

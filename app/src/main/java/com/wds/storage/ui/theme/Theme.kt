@@ -1,0 +1,325 @@
+package com.wds.storage.ui.theme
+
+import android.app.Activity
+import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wds.storage.R
+
+/**
+ * Bảng màu hệ thống của iOS (System Colors + Grouped Background), có cả bản sáng và bản tối.
+ * Nền tối KHÔNG phải một mảng đen: nền 000000, thẻ 1C1C1E, thẻ nổi 2C2C2E, vạch ngăn 38383A,
+ * kèm màu nhấn sáng hơn (0A84FF, 30D158...) đúng như iOS.
+ */
+@Immutable
+class IosColors(
+    val dark: Boolean,
+    val background: Color,        // systemGroupedBackground
+    val card: Color,              // secondarySystemGroupedBackground
+    val cardElevated: Color,      // tertiarySystemGroupedBackground / popover
+    val fill: Color,              // systemFill: track, ô icon, chip chưa chọn
+    val separator: Color,
+    val label: Color,
+    val secondaryLabel: Color,
+    val tertiaryLabel: Color,
+    val blue: Color,
+    val green: Color,
+    val orange: Color,
+    val red: Color,
+    val purple: Color,
+    val teal: Color,
+    val pink: Color,
+    val indigo: Color,
+    val yellow: Color,
+    // Vật liệu kính (Liquid Glass) và màu ngữ nghĩa dùng chung, để màn hình không phải ghi màu cứng.
+    val onAccent: Color,          // chữ/icon đặt trên nền màu nhấn đặc
+    val glassTint: Color,         // lớp phủ của kính trên phần blur
+    val glassFallback: Color,     // nền khi không blur được (API < 31 hoặc hộp thoại): alpha 0.85
+    val glassSelected: Color,     // viên thuốc sáng quanh mục tab đang chọn
+    val glassEdgeHi: Color,       // viền sáng ở mép trên/trái
+    val glassEdgeLo: Color,       // viền mờ ở mép dưới/phải
+    val shadow: Color,
+    val onMedia: Color,           // icon/chữ nằm trên ảnh, video, trình xem (nền luôn tối)
+    val mediaScrim: Color,        // lớp tối mờ đặt trên ảnh để icon nổi lên
+    val mediaBackdrop: Color,     // nền trình xem ảnh/video và vùng video điều khiển từ xa
+    val segmentThumb: Color,      // nút trượt của segmented control
+)
+
+private val LightIos = IosColors(
+    dark = false,
+    background = Color(0xFFF2F2F7),
+    card = Color(0xFFFFFFFF),
+    cardElevated = Color(0xFFFFFFFF),
+    fill = Color(0xFFE9E9EB),
+    separator = Color(0xFFD1D1D6),
+    label = Color(0xFF000000),
+    // 68686A: tối hơn iOS (8A8A8E) để chữ phụ đạt 4.5:1 trên cả thẻ trắng lẫn nền F2F2F7 (WCAG AA).
+    secondaryLabel = Color(0xFF68686A),
+    tertiaryLabel = Color(0xFF8E8E93),
+    blue = Color(0xFF007AFF),
+    green = Color(0xFF34C759),
+    orange = Color(0xFFFF9500),
+    red = Color(0xFFFF3B30),
+    purple = Color(0xFFAF52DE),
+    teal = Color(0xFF30B0C7),
+    pink = Color(0xFFFF2D55),
+    indigo = Color(0xFF5856D6),
+    yellow = Color(0xFFFFCC00),
+    onAccent = Color(0xFFFFFFFF),
+    glassTint = Color(0x8CFFFFFF),
+    glassFallback = Color(0xD9FFFFFF),
+    glassSelected = Color(0x14000000),
+    glassEdgeHi = Color(0xF2FFFFFF),
+    glassEdgeLo = Color(0x1A000000),
+    shadow = Color(0xFF000000),
+    onMedia = Color(0xFFFFFFFF),
+    mediaScrim = Color(0x59000000),
+    mediaBackdrop = Color(0xFF000000),
+    segmentThumb = Color(0xFFFFFFFF),
+)
+
+private val DarkIos = IosColors(
+    dark = true,
+    background = Color(0xFF000000),
+    card = Color(0xFF1C1C1E),
+    cardElevated = Color(0xFF2C2C2E),
+    fill = Color(0xFF3A3A3C),
+    separator = Color(0xFF38383A),
+    label = Color(0xFFFFFFFF),
+    secondaryLabel = Color(0xFF98989F),
+    tertiaryLabel = Color(0xFF8E8E93),
+    blue = Color(0xFF0A84FF),
+    green = Color(0xFF30D158),
+    orange = Color(0xFFFF9F0A),
+    red = Color(0xFFFF453A),
+    purple = Color(0xFFBF5AF2),
+    teal = Color(0xFF40C8E0),
+    pink = Color(0xFFFF375F),
+    indigo = Color(0xFF5E5CE6),
+    yellow = Color(0xFFFFD60A),
+    onAccent = Color(0xFFFFFFFF),
+    glassTint = Color(0x1AFFFFFF),
+    glassFallback = Color(0xD92C2C2E),
+    glassSelected = Color(0x2EFFFFFF),
+    glassEdgeHi = Color(0x66FFFFFF),
+    glassEdgeLo = Color(0x14FFFFFF),
+    shadow = Color(0xFF000000),
+    onMedia = Color(0xFFFFFFFF),
+    mediaScrim = Color(0x73000000),
+    mediaBackdrop = Color(0xFF000000),
+    segmentThumb = Color(0xFF636366),
+)
+
+val LocalIosColors = staticCompositionLocalOf { LightIos }
+
+/** Truy cập nhanh: `Ios.colors.blue`... */
+object Ios {
+    val colors: IosColors
+        @Composable @ReadOnlyComposable get() = LocalIosColors.current
+}
+
+private fun scheme(c: IosColors): ColorScheme {
+    val tintBg = c.blue.copy(alpha = if (c.dark) 0.22f else 0.14f)
+    val base = if (c.dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = c.blue,
+        onPrimary = c.onAccent,
+        primaryContainer = tintBg,
+        onPrimaryContainer = c.blue,
+        secondary = c.secondaryLabel,
+        onSecondary = c.onAccent,
+        secondaryContainer = tintBg,
+        onSecondaryContainer = c.blue,
+        tertiary = c.green,
+        onTertiary = c.onAccent,
+        background = c.background,
+        onBackground = c.label,
+        surface = c.background,
+        onSurface = c.label,
+        surfaceVariant = c.fill,
+        onSurfaceVariant = c.secondaryLabel,
+        surfaceTint = Color.Transparent,
+        surfaceContainerLowest = c.background,
+        surfaceContainerLow = c.card,
+        surfaceContainer = c.cardElevated,
+        surfaceContainerHigh = c.cardElevated,
+        surfaceContainerHighest = c.card,
+        outline = c.separator,
+        outlineVariant = c.separator,
+        error = c.red,
+        onError = c.onAccent,
+        errorContainer = c.red.copy(alpha = 0.16f),
+        onErrorContainer = c.red,
+    )
+}
+
+/** SF Pro Display (font biến thiên 400–700), đã có đủ chữ tiếng Việt. */
+@OptIn(ExperimentalTextApi::class)
+val SfProDisplay = FontFamily(
+    Font(R.font.sf_pro_display, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.sf_pro_display, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.sf_pro_display, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.sf_pro_display, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
+
+private fun ts(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
+    fontFamily = SfProDisplay,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.sp,
+)
+
+/** Thang chữ theo Dynamic Type của iOS (Large Title 34, Title 28/22/20, Headline 17, Body 17, ... Caption 11). */
+private val IosTypography = Typography(
+    displayLarge = ts(57, 64, FontWeight.Bold, -0.4),
+    displayMedium = ts(45, 52, FontWeight.Bold, -0.3),
+    displaySmall = ts(36, 44, FontWeight.Bold, 0.3),
+    headlineLarge = ts(34, 41, FontWeight.Bold, 0.4),      // Large Title
+    headlineMedium = ts(28, 34, FontWeight.Bold, 0.4),     // Title 1
+    headlineSmall = ts(22, 28, FontWeight.Bold, 0.35),     // Title 2
+    titleLarge = ts(20, 25, FontWeight.SemiBold, 0.38),    // Title 3
+    titleMedium = ts(17, 22, FontWeight.SemiBold, -0.4),   // Headline
+    titleSmall = ts(15, 20, FontWeight.SemiBold, -0.24),   // Subhead semibold
+    bodyLarge = ts(17, 22, FontWeight.Normal, -0.4),       // Body
+    bodyMedium = ts(15, 20, FontWeight.Normal, -0.24),     // Subhead
+    bodySmall = ts(13, 18, FontWeight.Normal, -0.08),      // Footnote
+    labelLarge = ts(15, 20, FontWeight.Medium, -0.24),
+    labelMedium = ts(12, 16, FontWeight.Medium, 0.0),      // Caption 1
+    labelSmall = ts(11, 13, FontWeight.Medium, 0.06),      // Caption 2
+)
+
+private val IosShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(28.dp), // hộp thoại, bottom sheet
+)
+
+/** Chọn giao diện của app: theo hệ thống, luôn sáng hoặc luôn tối. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Hệ thống"),
+    LIGHT("Sáng"),
+    DARK("Tối"),
+}
+
+/** Lưu lựa chọn giao diện (SharedPreferences "wds_theme"); mọi Activity cùng đọc một luồng nên đổi là áp dụng ngay. */
+object ThemePrefs {
+    private const val FILE = "wds_theme"
+    private const val KEY = "mode"
+    private var flow: MutableStateFlow<ThemeMode>? = null
+
+    private fun read(ctx: Context): ThemeMode {
+        val name = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null)
+        return ThemeMode.entries.firstOrNull { it.name == name } ?: ThemeMode.SYSTEM
+    }
+
+    fun state(ctx: Context): StateFlow<ThemeMode> = synchronized(this) {
+        flow ?: MutableStateFlow(read(ctx.applicationContext)).also { flow = it }
+    }
+
+    fun set(ctx: Context, mode: ThemeMode) {
+        val app = ctx.applicationContext
+        app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+        synchronized(this) {
+            val f = flow
+            if (f == null) flow = MutableStateFlow(mode) else f.value = mode
+        }
+    }
+}
+
+/** Tỉ lệ tương phản WCAG giữa hai màu đặc (không tính alpha). */
+fun Color.contrastWith(other: Color): Float {
+    val a = luminance()
+    val b = other.luminance()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
+
+/** Nhích màu này về phía đen (nền sáng) hoặc trắng (nền tối) cho tới khi đủ [min]:1 so với [bg]. */
+fun Color.ensureContrast(bg: Color, min: Float = 4.5f): Color {
+    val toward = if (bg.luminance() > 0.5f) Color.Black else Color.White
+    var c = this
+    var i = 0
+    while (c.contrastWith(bg) < min && i < 20) {
+        i++
+        c = lerp(this, toward, i * 0.05f)
+    }
+    return c
+}
+
+/**
+ * [forceDark] chỉ dùng cho @Preview; bình thường theo lựa chọn trong Cài đặt (Hệ thống / Sáng / Tối).
+ * Gốc của cây là một Surface đặt contentColor = label, nên Text/Icon không ghi màu sẽ không còn rơi về
+ * màu đen mặc định (nguyên nhân chữ trùng nền ở dark mode). Cả 4 Activity đều đi qua hàm này.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WdsTheme(forceDark: Boolean? = null, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val mode = if (forceDark == null) ThemePrefs.state(ctx).collectAsState().value else ThemeMode.SYSTEM
+    val dark = forceDark ?: when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val ios = if (dark) DarkIos else LightIos
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalIosColors provides ios,
+        LocalRippleConfiguration provides null, // không ripple kiểu Material
+    ) {
+        MaterialTheme(
+            colorScheme = scheme(ios),
+            typography = IosTypography,
+            shapes = IosShapes,
+        ) {
+            Surface(Modifier.fillMaxSize(), color = ios.background, contentColor = ios.label, content = content)
+        }
+    }
+}

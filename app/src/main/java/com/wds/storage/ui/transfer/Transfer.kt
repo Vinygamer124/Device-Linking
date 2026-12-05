@@ -1,0 +1,159 @@
+package com.wds.storage.ui.transfer
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
+import com.wds.storage.ui.common.GlassLargeTitle
+import com.wds.storage.ui.common.GlassScreen
+import com.wds.storage.ui.common.GlassTitleBar
+import com.wds.storage.ui.common.LocalBottomBarPadding
+import com.wds.storage.ui.common.glassTopInset
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.wds.storage.ui.common.GlassButton
+import com.wds.storage.ui.common.GlassCard
+import com.wds.storage.ui.common.GlassProgress
+import com.wds.storage.ui.common.rememberGlassPalette
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.wds.storage.AppContainer
+import com.wds.storage.database.TransferDirection
+import com.wds.storage.database.TransferEntity
+import com.wds.storage.database.TransferState
+import com.wds.storage.ui.common.EmptyState
+import com.wds.storage.ui.common.appViewModel
+import com.wds.storage.ui.common.formatBytes
+import com.wds.storage.ui.common.formatEta
+import com.wds.storage.ui.common.formatSpeed
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class TransferViewModel(c: AppContainer) : ViewModel() {
+    private val engine = c.transferEngine
+    val transfers: StateFlow<List<TransferEntity>> =
+        c.transferDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun pause(id: String) = viewModelScope.launch { engine.pause(id) }
+    fun resume(id: String) = viewModelScope.launch { engine.resume(id) }
+    fun cancel(id: String) = viewModelScope.launch { engine.cancel(id) }
+    fun clearFinished() = viewModelScope.launch { engine.clearFinished() }
+}
+
+private fun stateLabel(s: String) = when (s) {
+    TransferState.QUEUED -> "Đang chờ"
+    TransferState.RUNNING -> "Đang truyền"
+    TransferState.PAUSED -> "Đã tạm dừng"
+    TransferState.WAITING -> "Chờ kết nối lại"
+    TransferState.COMPLETED -> "Hoàn tất"
+    TransferState.FAILED -> "Thất bại"
+    TransferState.CANCELED -> "Đã hủy"
+    else -> s
+}
+
+@Composable
+fun TransferScreen() {
+    val vm: TransferViewModel = appViewModel()
+    val items by vm.transfers.collectAsStateWithLifecycle()
+    val p = rememberGlassPalette()
+
+    val listState = rememberLazyListState()
+    val thresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
+    val titleProgress = {
+        if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
+    }
+    val tint = if (p.dark) 0.22f else 0.14f
+
+    GlassScreen(
+        overlay = {
+            GlassTitleBar(
+                title = "Truyền tải",
+                progress = titleProgress,
+                trailing = {
+                    if (items.any { it.state in TransferState.terminal }) {
+                        GlassButton(onClick = vm::clearFinished, primary = false) { Text("Xóa đã xong") }
+                    }
+                },
+            )
+        },
+    ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 16.dp),
+            ) {
+                item { GlassLargeTitle("Truyền tải") }
+                if (items.isEmpty()) item { EmptyState("Chưa có tiến trình truyền nào.") }
+                items(items, key = { it.id }) { t ->
+                    val color = when (t.state) {
+                        TransferState.COMPLETED -> p.green
+                        TransferState.FAILED -> p.red
+                        TransferState.PAUSED, TransferState.WAITING, TransferState.CANCELED -> p.inkSoft
+                        else -> p.blue
+                    }
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val dir = when (t.direction) {
+                                TransferDirection.UPLOAD -> "Tải lên"
+                                TransferDirection.COPY -> "Sao chép"
+                                TransferDirection.MOVE -> "Di chuyển"
+                                else -> "Tải xuống"
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    t.displayName, style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(stateLabel(t.state), style = MaterialTheme.typography.bodySmall, color = p.readable(color), fontWeight = FontWeight.SemiBold)
+                            }
+                            GlassProgress(
+                                if (t.totalBytes > 0) (t.transferredBytes.toFloat() / t.totalBytes).coerceIn(0f, 1f) else 0f,
+                                color = color,
+                            )
+                            Text(
+                                "$dir · ${formatBytes(t.transferredBytes)} / ${formatBytes(t.totalBytes)} · " +
+                                    "${formatSpeed(t.speedBps)} · còn ${formatEta(t.totalBytes - t.transferredBytes, t.speedBps)}",
+                                style = MaterialTheme.typography.bodySmall, color = p.inkSoft,
+                            )
+                            t.message?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when (t.state) {
+                                    TransferState.PAUSED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text("Tiếp tục") }
+                                    TransferState.FAILED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text("Thử lại") }
+                                    TransferState.WAITING -> {
+                                        GlassButton({ vm.resume(t.id) }, primary = true) { Text("Thử ngay") }
+                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text("Tạm dừng") }
+                                    }
+                                    TransferState.QUEUED, TransferState.RUNNING ->
+                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text("Tạm dừng") }
+                                }
+                                if (t.state !in TransferState.terminal || t.state == TransferState.FAILED) {
+                                    GlassButton({ vm.cancel(t.id) }, primary = false) { Text("Hủy", color = p.readable(p.red, tint)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    }
+}

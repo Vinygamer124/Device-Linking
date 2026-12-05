@@ -1,0 +1,121 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+// Chữ ký CỐ ĐỊNH: mọi bản build (kể cả trên GitHub Actions, nơi mỗi lần chạy sinh một khoá debug mới) ký bằng cùng một khoá
+// trong app/keystore/, nên cài đè để cập nhật không còn bị xung đột chữ ký. Thiếu file thì quay về khoá debug mặc định.
+val keystoreProps = Properties().apply {
+    val f = file("keystore/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+android {
+    // PrivService (Shizuku) dùng reflection có chủ đích; lintVital của bản release coi đó là lỗi chặn build.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    namespace = "com.wds.storage"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.wds.storage"
+        minSdk = 26
+        targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Tăng theo số lần chạy CI để máy nào cũng coi là bản mới hơn; build trên máy giữ mức tối thiểu 3.
+        versionCode = maxOf(3, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "1.3"
+        // libwds_iroh.so (Rust, Iroh 1.5.0) được CI build vào app/src/main/jniLibs/<abi>/.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("fixed") {
+                storeFile = file("keystore/${keystoreProps.getProperty("storeFile")}")
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
+        }
+        release {
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
+            // Bản release không còn cờ debuggable nên Compose chạy nhanh hơn hẳn bản debug (cuộn hết giật).
+            // Chưa bật R8 vì chưa có máy thật để thử các lớp dùng reflection (Room, osmdroid, Shizuku); bật lại khi đã kiểm tra.
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures {
+        compose = true
+        aidl = true // IPrivService (Shizuku UserService)
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true // lớp Android chưa được mock trả giá trị mặc định thay vì ném lỗi
+    }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    // Blur nền thật cho vật liệu kính (Liquid Glass). 1.1.1 dựng bằng Kotlin 2.0.21 + Compose 1.7, khớp BOM 2024.09.
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
+    implementation("androidx.navigation:navigation-compose:2.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Tạo và quét mã QR ghép nối (đã gồm zxing core). Quét hoạt động offline, không cần Play Services.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    val room = "2.6.1"
+    implementation("androidx.room:room-runtime:$room")
+    implementation("androidx.room:room-ktx:$room")
+    ksp("androidx.room:room-compiler:$room")
+
+    // Shizuku: lớp đặc quyền TUỲ CHỌN cho cảm ứng (xem docs/shizuku.md). Kiểm tra phiên bản mới nhất khi nâng cấp.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // Trình phát video: ExoPlayer đọc được nhiều container hơn VideoView (MKV, WebM, TS...) và tự thử bộ giải mã
+    // khác (kể cả bộ giải mã phần mềm của hệ thống) khi bộ giải mã phần cứng ưu tiên không khởi tạo được.
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+
+    // Bản đồ OpenStreetMap cho tính năng xem vị trí thời gian thực.
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+
+    // Chỉ cho kiểm thử, không vào APK.
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+}
