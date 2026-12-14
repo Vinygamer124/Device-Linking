@@ -15,6 +15,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,13 @@ class ScreenCapture(
 ) {
     /** Hàng đợi gói gửi cho bên xem. Đóng khi ghi màn hình dừng. */
     val out = Channel<RcUnit>(Channel.UNLIMITED)
+
+    /**
+     * Hàng đợi riêng cho gói TIẾNG (có luồng ghi riêng, xem RemoteControlHost.audioLoop). Giữ tối đa [AUDIO_QUEUE] gói
+     * (~0,5 giây) và bỏ gói cũ nhất khi đầy: tiếng trễ thì vô nghĩa, thà mất một đoạn ngắn còn hơn nghe lệch dần so với hình.
+     * Gói cấu hình AAC vẫn đi qua [out] để không bao giờ bị bỏ.
+     */
+    val audioOut = Channel<RcUnit>(AUDIO_QUEUE, BufferOverflow.DROP_OLDEST)
 
     private var quality = RcQuality.AUTO
     private val _size = MutableStateFlow(captureSize(quality))
@@ -126,6 +134,7 @@ class ScreenCapture(
         handler.post {
             // Bỏ mọi gói tồn của người xem trước rồi gửi cấu hình + khung chính cho người mới.
             while (out.tryReceive().isSuccess) { /* drain */ }
+            while (audioOut.tryReceive().isSuccess) { /* drain */ }
             pendingBytes.set(0)
             sentBytes.set(0)
             sendLog.clear()
@@ -178,7 +187,7 @@ class ScreenCapture(
         handler.post { adapt() }
     }
 
-    /** Writer báo đã gửi xong một đơn vị. */
+    /** Writer báo đã gửi xong một đơn vị (gọi trong khoá gửi nên hình và tiếng được ghi sổ đúng thứ tự trên dây). */
     fun onSent(u: RcUnit) {
         if (u.isVideo) pendingBytes.addAndGet(-u.bytes)
         val end = sentBytes.addAndGet(u.wire.toLong())
@@ -235,10 +244,13 @@ class ScreenCapture(
                         if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0) // thời gian thực
                         // VirtualDisplay chạy theo tần số quét (60/90/120 Hz); không giới hạn thì bộ mã hoá nhận nhiều khung hơn mức cần.
                         setFloat("max-fps-to-encoder", quality.fps.toFloat())
+                        if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_OPERATING_RATE, quality.fps)
                     }
                     if (level == 0) {
                         setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
                         if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                        // Bộ mã hoá Qualcomm: tắt đệm nội bộ (bộ mã hoá khác bỏ qua khóa này).
+                        setInteger("vendor.qti-ext-enc-low-latency.enable", 1)
                     }
                     // Màn hình đứng yên thì bộ mã hoá không nhận khung mới: nhắc lại khung cuối để luồng không đứng.
                     setLong("repeat-previous-frame-after", 500_000L)
@@ -454,8 +466,8 @@ class ScreenCapture(
                 projection,
                 onConfig = { pkt -> if (viewers.get() > 0) enqueue(RcUnit(arrayOf(pkt), pkt.size, false)) },
                 onPacket = { pkt ->
-                    // Âm thanh nhỏ nhưng nhạy độ trễ: bỏ nếu hàng đợi đang dồn nhiều (mạng nghẽn).
-                    if (viewers.get() > 0 && pendingBytes.get() < AUDIO_BACKLOG_MAX) enqueue(RcUnit(arrayOf(pkt), pkt.size, false))
+                    // Âm thanh nhỏ nhưng nhạy độ trễ: đi hàng đợi riêng, tự bỏ gói cũ khi mạng nghẽn.
+                    if (!stopped && viewers.get() > 0) audioOut.trySend(RcUnit(arrayOf(pkt), pkt.size, false))
                 },
             )
             audio = a
@@ -473,6 +485,7 @@ class ScreenCapture(
         if (stopped) return
         stopped = true
         out.close()
+        audioOut.close()
         handler.removeCallbacksAndMessages(null)
         runCatching { audio?.stop() }
         audio = null
@@ -520,9 +533,10 @@ class ScreenCapture(
         const val ADAPT_MS = 1_000L
         const val STALL_MS = 1_200L
         const val NUDGE_GAP_MS = 2_500L
-        const val HARD_BACKLOG_MIN = 256 * 1024
-        const val LAG_LIMIT_MS = 500L
-        const val QUEUE_LIMIT_MS = 300L
-        const val AUDIO_BACKLOG_MAX = 1024 * 1024
+        // Ngưỡng nghẽn chặt hơn trước (500/300 ms, 256 KiB): hạ băng thông sớm hơn nên độ trễ hình không kịp dồn lên.
+        const val HARD_BACKLOG_MIN = 160 * 1024
+        const val LAG_LIMIT_MS = 320L
+        const val QUEUE_LIMIT_MS = 180L
+        const val AUDIO_QUEUE = 24
     }
 }

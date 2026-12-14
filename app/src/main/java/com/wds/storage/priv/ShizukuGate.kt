@@ -34,7 +34,8 @@ enum class PrivState {
 
 /**
  * Cổng duy nhất để dùng Shizuku. Lớp đặc quyền là TUỲ CHỌN và cần chủ máy đồng ý trong app:
- *  - Không bao giờ bind dịch vụ đặc quyền khi cả hai công tắc [SettingsStore.privTouch] và [SettingsStore.privScreenOff] đang tắt.
+ *  - Không bao giờ bind dịch vụ đặc quyền khi cả ba công tắc [SettingsStore.privTouch], [SettingsStore.privScreenOff]
+ *    và [SettingsStore.privTouchLock] đang tắt.
  *  - [input] / [screenService] trả null ngay khi công tắc tương ứng tắt (kiểm tra từng sự kiện), nên tắt là ngắt tức thì.
  *  - Mọi lỗi đều quay về đường trợ năng sẵn có; không bao giờ chặn luồng chính hay làm sập app.
  */
@@ -48,6 +49,9 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     /** true khi máy này đang bị tắt màn hình từ xa (cho UI và để Host biết cần trả lại). */
     val screenOff = MutableStateFlow(false)
 
+    /** true khi cảm ứng vật lý của máy này đang bị khoá từ xa (cho UI và để Host biết cần mở khoá). */
+    val touchLocked = MutableStateFlow(false)
+
     @Volatile private var svc: IPrivService? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "priv-screen").apply { isDaemon = true } }
@@ -56,6 +60,13 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
         override fun run() {
             if (!screenOff.value) return
             svc?.let { s -> runCatching { s.screenLease() } } // oneway: không chặn
+            main.postDelayed(this, LEASE_BEAT_MS)
+        }
+    }
+    private val touchBeat = object : Runnable {
+        override fun run() {
+            if (!touchLocked.value) return
+            svc?.let { s -> runCatching { s.touchLockLease() } } // oneway: không chặn
             main.postDelayed(this, LEASE_BEAT_MS)
         }
     }
@@ -96,6 +107,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
             svc = null
             bound = false
             resetScreenState()
+            resetTouchLockState()
             refresh()
         }
     }
@@ -105,6 +117,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
         svc = null
         bound = false
         resetScreenState()
+        resetTouchLockState()
         refresh()
     }
     private val onPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> refresh() }
@@ -120,6 +133,12 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
         scope.launch {
             settings.privScreenOff.collect { on ->
                 if (!on) restoreScreen() // chủ máy vừa tắt đồng thuận: trả màn hình ngay
+                refresh()
+            }
+        }
+        scope.launch {
+            settings.privTouchLock.collect { on ->
+                if (!on) restoreTouch() // chủ máy vừa tắt đồng thuận: mở khoá ngay
                 refresh()
             }
         }
@@ -144,7 +163,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
                 state.value = PrivState.NEED_PERMISSION
                 return
             }
-            if (!settings.privTouch.value && !settings.privScreenOff.value) {
+            if (!settings.privTouch.value && !settings.privScreenOff.value && !settings.privTouchLock.value) {
                 unbind()
                 state.value = PrivState.IDLE
                 return
@@ -166,8 +185,9 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
         val s = svc
         svc = null
         if (s != null) runCatching { s.cancelAll() }
-        // Gỡ dịch vụ (remove = true) làm PrivService.destroy() chạy và tự bật lại màn hình; ở đây chỉ dọn phía app.
+        // Gỡ dịch vụ (remove = true) làm PrivService.destroy() chạy, tự bật lại màn hình và nhả khoá cảm ứng; ở đây chỉ dọn phía app.
         resetScreenState()
+        resetTouchLockState()
         if (bound) {
             bound = false
             runCatching { Shizuku.unbindUserService(args, conn, true) }
@@ -189,6 +209,51 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
         if (!settings.privScreenOff.value) return null
         val s = svc ?: return null
         return if (s.asBinder().isBinderAlive) s else null
+    }
+
+    /** Dịch vụ khoá cảm ứng nếu chủ máy đã bật công tắc riêng, Shizuku sẵn sàng và dịch vụ còn sống. */
+    fun touchLockService(): IPrivService? {
+        if (!settings.privTouchLock.value) return null
+        val s = svc ?: return null
+        return if (s.asBinder().isBinderAlive) s else null
+    }
+
+    /**
+     * Khoá/mở khoá cảm ứng vật lý của máy này. [done] chạy trên luồng chính: (thành công, mã lỗi của PrivService; 0 = ổn).
+     * Mở khoá luôn được phép (kể cả khi công tắc vừa tắt); khoá thì cần công tắc [SettingsStore.privTouchLock].
+     */
+    fun setTouchLock(lock: Boolean, done: (Boolean, Int) -> Unit) {
+        val s = (if (lock) touchLockService() else svc)
+        if (s == null) {
+            main.post { done(false, -1) }
+            return
+        }
+        worker.execute {
+            val code = runCatching { s.setTouchLock(lock) }.getOrDefault(-1)
+            main.post {
+                if (code == 0) applyTouchState(lock)
+                done(code == 0, code)
+            }
+        }
+    }
+
+    /** Hết phiên điều khiển hoặc tắt đồng thuận: nếu đang khoá cảm ứng thì mở lại. */
+    fun restoreTouch() {
+        if (touchLocked.value) setTouchLock(false) { _, _ -> }
+    }
+
+    private fun applyTouchState(locked: Boolean) {
+        touchLocked.value = locked
+        main.removeCallbacks(touchBeat)
+        if (locked) {
+            buzz()
+            main.postDelayed(touchBeat, LEASE_BEAT_MS)
+        }
+    }
+
+    private fun resetTouchLockState() {
+        touchLocked.value = false
+        main.removeCallbacks(touchBeat)
     }
 
     /**
@@ -293,7 +358,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     private companion object {
         const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
         const val REQ_CODE = 4242
-        const val SERVICE_VERSION = 2 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
+        const val SERVICE_VERSION = 3 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
         const val LEASE_BEAT_MS = 5_000L
     }
 }

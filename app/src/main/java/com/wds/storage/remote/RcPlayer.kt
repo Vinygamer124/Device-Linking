@@ -170,7 +170,9 @@ class RcPlayer {
                 csd1?.let { setByteBuffer("csd-1", ByteBuffer.wrap(it)) }
                 if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0)
                 if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-                setInteger("vendor.rtc-ext-dec-low-latency.enable", 1) // Qualcomm: giải mã không đệm khung
+                setInteger("vendor.qti-ext-dec-low-latency.enable", 1) // Qualcomm (Snapdragon): giải mã không đệm khung
+                setInteger("vendor.rtc-ext-dec-low-latency.enable", 1) // Exynos: giải mã không đệm khung
+                if (Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt()) // chạy hết tốc độ
             }
             val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             val dec = VideoDec(codec)
@@ -297,6 +299,9 @@ class RcPlayer {
         private val codec: MediaCodec
         private val track: AudioTrack
         private val thread: Thread
+        private val frameBytes = channels * 2
+        private val maxQueuedFrames = rate * MAX_PLAY_LAG_MS / 1000
+        private var writtenFrames = 0L
 
         init {
             val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
@@ -321,7 +326,8 @@ class RcPlayer {
                         .setChannelMask(mask)
                         .build()
                 )
-                .setBufferSizeInBytes(maxOf(min, rate * channels * 2 / 10))
+                // ~40 ms (trước đây 100 ms): đệm phát càng nhỏ thì tiếng càng sát hình; hụt đệm hiếm gặp vì gói đến đều.
+                .setBufferSizeInBytes(maxOf(min, rate * channels * 2 * 40 / 1000))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
@@ -343,7 +349,7 @@ class RcPlayer {
             try {
                 while (running) {
                     val d = queue.poll(100, TimeUnit.MILLISECONDS) ?: continue
-                    while (queue.size > TRIM_AT) queue.poll() // giữ độ trễ ≲ 0,5 giây
+                    while (queue.size > TRIM_AT) queue.poll() // giữ hàng đợi ≲ 170 ms
                     val i = codec.dequeueInputBuffer(10_000)
                     if (i >= 0) {
                         val buf = codec.getInputBuffer(i)
@@ -361,11 +367,17 @@ class RcPlayer {
                         if (o < 0) break
                         val ob = codec.getOutputBuffer(o)
                         if (ob != null && info.size > 0 && !muted) {
-                            val pcm = ByteArray(info.size)
-                            ob.position(info.offset)
-                            ob.limit(info.offset + info.size)
-                            ob.get(pcm)
-                            track.write(pcm, 0, pcm.size)
+                            // Số khung đã đưa vào track mà loa chưa phát: quá ngưỡng (mạng dồn một loạt gói, đồng hồ lệch)
+                            // thì bỏ đoạn này để tiếng không trễ dần; ngắn nên chỉ là một cú "tách" nhỏ.
+                            val queued = (writtenFrames - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+                            if (queued <= maxQueuedFrames) {
+                                val pcm = ByteArray(info.size)
+                                ob.position(info.offset)
+                                ob.limit(info.offset + info.size)
+                                ob.get(pcm)
+                                val n = track.write(pcm, 0, pcm.size)
+                                if (n > 0) writtenFrames += n / frameBytes
+                            }
                         }
                         codec.releaseOutputBuffer(o, false)
                     }
@@ -388,8 +400,9 @@ class RcPlayer {
         }
 
         private companion object {
-            const val MAX_QUEUE = 64
-            const val TRIM_AT = 24
+            const val MAX_QUEUE = 32
+            const val TRIM_AT = 8 // ~170 ms (trước đây 24 gói ≈ 0,5 giây)
+            const val MAX_PLAY_LAG_MS = 120
         }
     }
 

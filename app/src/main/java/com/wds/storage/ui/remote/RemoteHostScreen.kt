@@ -91,6 +91,9 @@ class RemoteHostViewModel(private val c: AppContainer) : ViewModel() {
     fun setPriv(on: Boolean) = c.settings.setPrivTouch(on)
     val privScreenOff: StateFlow<Boolean> = c.settings.privScreenOff
     fun setPrivScreenOff(on: Boolean) = c.settings.setPrivScreenOff(on)
+    val privTouchLock: StateFlow<Boolean> = c.settings.privTouchLock
+    fun setPrivTouchLock(on: Boolean) = c.settings.setPrivTouchLock(on)
+    val touchLocked: StateFlow<Boolean> = c.privGate.touchLocked
     val screenOff: StateFlow<Boolean> = c.privGate.screenOff
     fun privRequest() = c.privGate.requestPermission()
     fun privOpen() = c.privGate.openShizuku()
@@ -128,6 +131,8 @@ fun RemoteHostScreen(onBack: () -> Unit) {
     val privOn by vm.privOn.collectAsStateWithLifecycle()
     val privScreenOff by vm.privScreenOff.collectAsStateWithLifecycle()
     val screenIsOff by vm.screenOff.collectAsStateWithLifecycle()
+    val privTouchLock by vm.privTouchLock.collectAsStateWithLifecycle()
+    val touchIsLocked by vm.touchLocked.collectAsStateWithLifecycle()
     // Quay lại từ app Shizuku (vừa bật dịch vụ hoặc cấp quyền) thì đọc lại trạng thái.
     LifecycleResumeEffect(Unit) {
         vm.privRefresh()
@@ -297,6 +302,28 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             "Tắt màn hình: máy vẫn thức, không khoá, vẫn ghi hình và nhận cảm ứng (như scrcpy). Công tắc này riêng, mặc định tắt. " +
                 "Máy rung 1 lần mỗi khi bị tắt màn hình. Màn hình tự bật lại khi phiên kết thúc, khi mất kết nối quá 15 giây, " +
                 "khi bạn tắt công tắc, hoặc bấm nút nguồn. Một số máy có thể làm hình ghi bị đứng khi màn hình tắt; nếu vậy hãy bật lại.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Cho thiết bị được phép khoá cảm ứng vật lý máy này (chống loạn cảm ứng)",
+                Modifier.weight(1f),
+                color = if (privTouchLock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            WdsSwitch(
+                checked = privTouchLock,
+                enabled = privTouchLock || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
+                onCheckedChange = { vm.setPrivTouchLock(it) },
+            )
+        }
+        if (touchIsLocked) Text(
+            "Cảm ứng máy này đang bị khoá từ xa. Tự mở khi phiên kết thúc hoặc mất kết nối quá 20 giây.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "Khoá cảm ứng: bên điều khiển bấm \"Khoá cảm ứng\" thì máy này bỏ qua mọi chạm thật bằng ngón tay (hết loạn cảm ứng), " +
+                "còn chạm từ xa vẫn hoạt động. Dùng Shizuku để giữ độc quyền thiết bị cảm ứng; nút nguồn/âm lượng vẫn dùng được. " +
+                "Công tắc riêng, mặc định tắt. Đừng đặt ngón tay lên màn hình đúng lúc khoá/mở khoá. Một số máy/ROM có thể chặn việc này.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(

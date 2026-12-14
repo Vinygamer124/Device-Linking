@@ -9,6 +9,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalDensity
 import com.wds.storage.ui.common.GlassDivider
 import com.wds.storage.ui.common.GlassGroup
+import com.wds.storage.update.UpdateStatus
+import com.wds.storage.update.ui.UpdateBanner
 import com.wds.storage.ui.common.GlassLargeTitle
 import com.wds.storage.ui.common.GlassRow
 import com.wds.storage.ui.common.GlassScreen
@@ -100,6 +102,11 @@ private const val GB = 1024L * 1024 * 1024
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val rdvState = c.iroh.state
+
+    // ----- Cập nhật (GitHub Releases)
+    val updateStatus = c.updates.status
+    val updatesEnabled = c.updates.enabled
+    fun checkUpdate() { viewModelScope.launch { c.updates.check(notify = false) } }
 
     // ----- Chẩn đoán hiệu năng
     val diagLines = MutableStateFlow<List<String>>(emptyList())
@@ -286,6 +293,10 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
                 )
             }
+
+            // ----- Cập nhật
+            SectionLabel("Cập nhật")
+            GlassGroup { Column(Modifier.padding(16.dp)) { UpdateSection(vm) } }
 
             // ----- Mạng
             SectionLabel("Mạng")
@@ -489,6 +500,31 @@ private fun RendezvousSection(vm: SettingsViewModel) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+@Composable
+private fun UpdateSection(vm: SettingsViewModel) {
+    val ctx = LocalContext.current
+    val st by vm.updateStatus.collectAsStateWithLifecycle()
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Phiên bản $version", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                !vm.updatesEnabled -> "Chưa cấu hình kho GitHub nên không kiểm tra được (xem docs/updates.md)."
+                st is UpdateStatus.Checking -> "Đang hỏi GitHub…"
+                st is UpdateStatus.UpToDate -> "Đang dùng bản mới nhất."
+                st is UpdateStatus.Available -> "Có bản mới: ${(st as UpdateStatus.Available).info.title}"
+                st is UpdateStatus.Failed -> "Không kiểm tra được: ${(st as UpdateStatus.Failed).message}"
+                else -> "Tự kiểm tra mỗi 6 giờ; có bản mới sẽ báo ở thanh thông báo, bấm vào để mở trang Release."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        (st as? UpdateStatus.Available)?.let { UpdateBanner(it.info, onDismiss = null) }
+        GlassTonalButton(onClick = vm::checkUpdate, enabled = vm.updatesEnabled && st !is UpdateStatus.Checking) { Text("Kiểm tra ngay") }
     }
 }
 

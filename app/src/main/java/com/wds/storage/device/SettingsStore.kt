@@ -116,6 +116,29 @@ class SettingsStore(context: Context) {
         _privScreenOff.value = on
     }
 
+    private val _privTouchLock = MutableStateFlow(prefs.getBoolean(KEY_PRIV_TOUCH_LOCK, false))
+
+    /**
+     * Đồng thuận RIÊNG của chủ máy cho việc thiết bị được phép KHOÁ cảm ứng vật lý máy này từ xa (qua Shizuku).
+     * Mặc định TẮT, chỉ đổi được từ UI trên chính máy này.
+     */
+    val privTouchLock: StateFlow<Boolean> = _privTouchLock
+
+    fun setPrivTouchLock(on: Boolean) {
+        prefs.edit().putBoolean(KEY_PRIV_TOUCH_LOCK, on).apply()
+        _privTouchLock.value = on
+    }
+
+    private val _remoteHostMute = MutableStateFlow(prefs.getBoolean(KEY_RC_HOST_MUTE, false))
+
+    /** Bên xem muốn tắt loa máy bị điều khiển (chỉ bên xem nghe). Nhớ cho lần sau; mỗi phiên gửi lại cho máy kia. */
+    val remoteHostMute: StateFlow<Boolean> = _remoteHostMute
+
+    fun setRemoteHostMute(on: Boolean) {
+        prefs.edit().putBoolean(KEY_RC_HOST_MUTE, on).apply()
+        _remoteHostMute.value = on
+    }
+
     private val _locationSharing = MutableStateFlow(prefs.getBoolean(KEY_LOC_SHARE, false))
 
     /** Công tắc chia sẻ vị trí. Được lưu để vẫn bật sau khi hệ thống tắt tiến trình rồi service tự dựng lại. */
@@ -180,6 +203,8 @@ class SettingsStore(context: Context) {
         const val KEY_RC_BLUR = "remote_motion_blur"
         const val KEY_PRIV_TOUCH = "priv_touch"
         const val KEY_PRIV_SCREEN_OFF = "priv_screen_off"
+        const val KEY_PRIV_TOUCH_LOCK = "priv_touch_lock"
+        const val KEY_RC_HOST_MUTE = "remote_host_mute"
         const val KEY_LOC_SHARE = "location_sharing"
     }
 }

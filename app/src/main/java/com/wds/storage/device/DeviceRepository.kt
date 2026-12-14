@@ -11,7 +11,12 @@ import com.wds.storage.storage.LocalStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+
+/** Trạng thái màn hình của một máy khác: [mode] 0 = sáng, 1 = tắt bình thường, 2 = đang tắt từ xa; [canOn]/[canOff] = máy này có quyền bật/tắt. */
+data class ScreenInfo(val mode: Int, val canOn: Boolean, val canOff: Boolean)
 
 class DeviceRepository(
     private val deviceDao: DeviceDao,
@@ -21,6 +26,9 @@ class DeviceRepository(
     private val dialer: PeerDialer,
 ) {
     val devices: Flow<List<DeviceEntity>> = deviceDao.observeAll()
+
+    /** Trạng thái màn hình mới nhất của từng máy (id → thông tin), lấy từ câu trả lời "status"; chỉ giữ trong bộ nhớ. */
+    val screens = MutableStateFlow<Map<String, ScreenInfo>>(emptyMap())
 
     /** Cổng TLS của máy này (AppContainer đặt sau khi máy chủ chạy), gửi kèm khi hỏi trạng thái để máy kia biết đường gọi lại. */
     @Volatile var ownPort: Int = 0
@@ -117,6 +125,13 @@ class DeviceRepository(
                         if (r.has("battery")) {
                             deviceDao.updateBattery(id, r.getInt("battery").coerceIn(-1, 100), r.optBoolean("charging", false), now)
                         }
+                        // Máy cũ chưa báo màn hình: bỏ mục cũ để thẻ thiết bị ẩn hàng "Màn hình".
+                        if (r.has("scr")) {
+                            val info = ScreenInfo(r.optInt("scr", 0).coerceIn(0, 2), r.optBoolean("scrOn", false), r.optBoolean("scrOff", false))
+                            screens.update { it + (id to info) }
+                        } else {
+                            screens.update { it - id }
+                        }
                         true
                     } else {
                         false
@@ -153,6 +168,41 @@ class DeviceRepository(
             throw e
         } catch (e: Exception) {
             // Chỉ là tối ưu: lỗi ở đây không được làm hỏng yêu cầu đang phục vụ.
+        }
+    }
+
+    /**
+     * Bật/tắt màn hình máy [id] ngay từ thẻ thiết bị (yêu cầu nhẹ, không mở phiên điều khiển).
+     * Trả null nếu xong, hoặc lời giải thích ngắn cho người dùng.
+     */
+    suspend fun setScreen(id: String, off: Boolean): String? {
+        val d = deviceDao.get(id) ?: return "Không tìm thấy thiết bị này."
+        if (d.isLocal || d.fingerprint == null) return "Không áp dụng cho máy này."
+        return try {
+            dialer.connect(d).use { conn ->
+                withContext(Dispatchers.IO) {
+                    conn.send(jsonOf("t" to "screen_set", "off" to off))
+                    val r = conn.receive()
+                    when {
+                        r.optString("t") == "screen_state" && r.optBoolean("ok") -> {
+                            val mode = r.optInt("scr", if (off) 2 else 0).coerceIn(0, 2)
+                            screens.update { m -> m[id]?.let { m + (id to it.copy(mode = mode)) } ?: m }
+                            null
+                        }
+                        r.optString("t") == "screen_state" -> when (r.optString("reason")) {
+                            "not_allowed" -> "Máy kia chưa cho phép máy này điều khiển (Cài đặt → Điều khiển từ xa)."
+                            "not_enabled" -> "Máy kia chưa bật \"cho phép tắt màn hình từ xa\" (Điều khiển từ xa → Nâng cao: Shizuku)."
+                            "no_shizuku" -> "Shizuku trên máy kia chưa chạy."
+                            else -> "Máy kia không đổi được trạng thái màn hình."
+                        }
+                        else -> "Máy kia chưa cập nhật bản mới nên chưa hỗ trợ bật/tắt màn hình từ đây."
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Không kết nối được tới máy kia."
         }
     }
 

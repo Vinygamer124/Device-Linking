@@ -18,7 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import android.net.Uri
+import com.wds.storage.ui.common.rememberGlassPalette
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -51,10 +59,12 @@ import com.wds.storage.location.LocationFix
 import com.wds.storage.location.LocationSession
 import com.wds.storage.ui.theme.WdsTheme
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 import java.io.File
 import java.io.IOException
@@ -139,25 +149,36 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     }
     DisposableEffect(deviceId) { onDispose { session?.close() } }
 
+    val pal = rememberGlassPalette()
+    var styleIdx by remember { mutableStateOf(if (pal.dark) 1 else 0) }
+    var showStyles by remember { mutableStateOf(false) }
+    val style = MapStyles.all[styleIdx]
+
     val map = remember {
         MapView(ctx).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(MapStyles.all[styleIdx].source)
             setMultiTouchControls(true)
+            setTilesScaledToDpi(true) // chữ trên ô bản đồ đủ lớn trên màn hình độ phân giải cao
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER) // dùng cử chỉ, bỏ nút +/- cũ
             controller.setZoom(4.0)
             controller.setCenter(GeoPoint(16.0, 106.0)) // Việt Nam, trước khi có toạ độ
         }
     }
-    val marker = remember { Marker(map).apply { setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) } }
+    LaunchedEffect(styleIdx) {
+        map.setTileSource(style.source)
+        map.invalidate()
+    }
+    val puck = remember { PuckOverlay(ctx.resources.displayMetrics.density) }
     val circle = remember {
         Polygon(map).apply {
-            fillPaint.color = 0x303B7BFF
-            outlinePaint.color = 0xFF4C8DFF.toInt()
-            outlinePaint.strokeWidth = 2f
+            fillPaint.color = 0x223B7BFF
+            outlinePaint.color = 0x884C8DFF.toInt()
+            outlinePaint.strokeWidth = 1.5f
         }
     }
     LaunchedEffect(Unit) {
         map.overlays.add(circle)
-        map.overlays.add(marker)
+        map.overlays.add(puck)
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -179,7 +200,8 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     LaunchedEffect(fix) {
         val f = fix ?: return@LaunchedEffect
         val gp = GeoPoint(f.lat, f.lon)
-        marker.position = gp
+        puck.position = gp
+        puck.bearing = if (f.bearing >= 0 && f.speed > 0.8) f.bearing.toFloat() else -1f
         circle.points = if (f.accuracy > 0) Polygon.pointsAsCircle(gp, f.accuracy) else emptyList()
         if (!centered) {
             centered = true
@@ -194,39 +216,37 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
 
-        // Thanh trên: tên máy + trạng thái trực tiếp + nút thoát, nổi trên bản đồ như một viên kính.
+        // Thanh trên: nút quay lại tròn + viên thuốc tên máy/trạng thái trực tiếp.
         Column(
             Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth().mapPanel(CircleShape).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (deviceName.isBlank()) "Vị trí thiết bị" else deviceName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusDot(fix != null && !ended)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                MapRoundButton(Icons.Filled.Close, "Thoát", onClick = onExit)
+                Row(
+                    Modifier.weight(1f).mapPanel(CircleShape).padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (deviceName.isBlank()) "Vị trí thiết bị" else deviceName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(
                             when {
                                 ended -> "Đã ngắt"
                                 fix != null -> "Trực tiếp"
-                                else -> "Đang kết nối"
+                                else -> "Đang kết nối…"
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                GlassButton(onClick = onExit, primary = false) {
-                    Icon(Icons.Filled.Close, contentDescription = null)
-                    Text("Thoát")
+                    StatusDot(fix != null && !ended)
                 }
             }
             if (status.isNotEmpty()) {
@@ -239,7 +259,47 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
             }
         }
 
-        // Khối dưới: toạ độ, sai số, tốc độ, công tắc bám theo; ghi công OSM nằm ngay dưới.
+        // Cột nút nổi bên phải: kiểu bản đồ, về giữa, mở ứng dụng bản đồ khác.
+        Column(
+            Modifier.align(Alignment.CenterEnd).systemBarsPadding().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            if (showStyles) {
+                Row(Modifier.mapPanel(CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MapStyles.all.forEachIndexed { i, st ->
+                        val sel = i == styleIdx
+                        Text(
+                            st.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (sel) pal.onInk else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.clip(CircleShape)
+                                .background(if (sel) pal.blueFill else Color.Transparent)
+                                .clickable { styleIdx = i; showStyles = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            MapRoundButton(Icons.Filled.Layers, "Kiểu bản đồ") { showStyles = !showStyles }
+            fix?.let { f ->
+                MapRoundButton(Icons.Filled.MyLocation, "Về giữa") {
+                    map.controller.animateTo(GeoPoint(f.lat, f.lon))
+                    map.controller.setZoom(17.0)
+                }
+                MapRoundButton(Icons.Filled.Navigation, "Mở bằng ứng dụng bản đồ") {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f", f.lat, f.lon, f.lat, f.lon)))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Khối dưới: toạ độ, sai số, tốc độ, công tắc bám theo; ghi công nguồn bản đồ nằm ngay dưới.
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,33 +317,104 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (f.accuracy > 0) {
-                            InfoChip("Sai số", "±${f.accuracy.toInt()} m", Modifier.weight(1f))
-                        }
-                        if (f.speed >= 0) {
-                            InfoChip("Tốc độ", String.format(Locale.US, "%.0f km/h", f.speed * 3.6), Modifier.weight(1f))
-                        }
+                        if (f.accuracy > 0) InfoChip("Sai số", "±${f.accuracy.toInt()} m", Modifier.weight(1f))
+                        if (f.speed >= 0) InfoChip("Tốc độ", String.format(Locale.US, "%.0f km/h", f.speed * 3.6), Modifier.weight(1f))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Tự bám theo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        GlassButton(
-                            onClick = { map.controller.animateTo(GeoPoint(f.lat, f.lon)) },
-                            primary = false,
-                        ) {
-                            Icon(Icons.Filled.MyLocation, contentDescription = null)
-                            Text("Về giữa")
-                        }
                         WdsSwitch(checked = follow, onCheckedChange = { follow = it })
                     }
                 }
             }
             Text(
-                "© OpenStreetMap contributors",
+                style.attribution,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.mapPanel(CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+    }
+}
+
+/** Kiểu bản đồ: nền raster hiện đại của CARTO (Voyager sáng, Dark Matter tối) và ảnh vệ tinh Esri; mỗi kiểu có dòng ghi công riêng. */
+private class MapStyle(val label: String, val attribution: String, val source: OnlineTileSourceBase)
+
+private object MapStyles {
+    private val cartoHosts = arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/rastertiles/" }.toTypedArray()
+    private val cartoAttr = "© OpenStreetMap contributors © CARTO"
+
+    private fun carto(name: String, path: String) = XYTileSource(
+        name, 0, 20, 256, ".png", Array(cartoHosts.size) { cartoHosts[it] + path + "/" }, cartoAttr,
+    )
+
+    private val satellite = object : OnlineTileSourceBase(
+        "EsriWorldImagery", 0, 19, 256, ".jpg", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+    ) {
+        // Esri đặt thứ tự là z/y/x (ngược với OSM).
+        override fun getTileURLString(pMapTileIndex: Long): String =
+            baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" + MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
+    }
+
+    val all = listOf(
+        MapStyle("Sáng", cartoAttr, carto("CartoVoyager", "voyager")),
+        MapStyle("Tối", cartoAttr, carto("CartoDark", "dark_all")),
+        MapStyle("Vệ tinh", "Ảnh: Esri, Maxar, Earthstar Geographics", satellite),
+    )
+}
+
+/**
+ * Chấm vị trí kiểu hiện đại: chấm xanh viền trắng có bóng, vòng sóng lan toả mỗi 2 giây, và mũi tên chỉ hướng khi đang di chuyển.
+ * Vẽ bằng Canvas nên sắc nét ở mọi mức zoom; chỉ chạy hoạt ảnh khi màn hình bản đồ đang hiển thị.
+ */
+private class PuckOverlay(private val density: Float) : Overlay() {
+    var position: GeoPoint? = null
+    /** Hướng (độ, 0 = Bắc) hoặc âm nếu không rõ. */
+    var bearing = -1f
+    private val pt = android.graphics.Point()
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun draw(c: android.graphics.Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow) return
+        val p = position ?: return
+        mapView.projection.toPixels(p, pt)
+        val x = pt.x.toFloat()
+        val y = pt.y.toFloat()
+        val r = 8f * density
+        val t = (android.os.SystemClock.uptimeMillis() % 2000L) / 2000f
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = android.graphics.Color.argb(((1f - t) * 90).toInt(), 59, 123, 255)
+        c.drawCircle(x, y, r + t * 26f * density, paint)
+        if (bearing >= 0f) {
+            c.save()
+            c.rotate(bearing, x, y)
+            paint.color = 0xFF3B7BFF.toInt()
+            val path = android.graphics.Path().apply {
+                moveTo(x, y - r - 11f * density)
+                lineTo(x - 6f * density, y - r - 1f * density)
+                lineTo(x + 6f * density, y - r - 1f * density)
+                close()
+            }
+            c.drawPath(path, paint)
+            c.restore()
+        }
+        paint.color = android.graphics.Color.argb(60, 0, 0, 0)
+        c.drawCircle(x, y + 1.5f * density, r + 3f * density, paint) // bóng
+        paint.color = android.graphics.Color.WHITE
+        c.drawCircle(x, y, r + 2.5f * density, paint)
+        paint.color = 0xFF3B7BFF.toInt()
+        c.drawCircle(x, y, r, paint)
+        mapView.postInvalidateOnAnimation()
+    }
+}
+
+/** Nút tròn nổi trên bản đồ. */
+@Composable
+private fun MapRoundButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).mapPanel(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
     }
 }
 

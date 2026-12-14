@@ -52,7 +52,7 @@ class PlaybackAudio(
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         record = AudioRecord.Builder()
             .setAudioFormat(fmt)
-            .setBufferSizeInBytes(maxOf(min, PCM_CHUNK * 8))
+            .setBufferSizeInBytes(maxOf(min, PCM_CHUNK * 3)) // ~64 ms (trước đây ~170 ms): ít đệm hơn = tiếng ra sớm hơn
             .setAudioPlaybackCaptureConfig(cfg)
             .build()
         if (record.state != AudioRecord.STATE_INITIALIZED) {
@@ -63,6 +63,7 @@ class PlaybackAudio(
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, BITRATE)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PCM_CHUNK * 2)
+            if (android.os.Build.VERSION.SDK_INT >= 23) setInteger(MediaFormat.KEY_PRIORITY, 0) // thời gian thực
         }
         codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         try {

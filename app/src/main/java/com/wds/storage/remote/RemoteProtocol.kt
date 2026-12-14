@@ -18,6 +18,8 @@ import com.wds.storage.network.Frames
  *  - A → B: tin JSON `{"t":"touch","a":"down|move|up|cancel","p":0..5,"x":0..1,"y":0..1,"ts":ms}` (p = khe ngón, mặc định 0), `{"t":"key","k":..}`,
  *    `{"t":"text","s":..,"bs":n}`, `{"t":"quality","q":"auto|low|medium|high|ultra"}`, `{"t":"idr"}` (xin khung chính ngay),
  *    `{"t":"screen","off":true|false}` (xin tắt/bật màn hình vật lý máy kia; chỉ chạy khi chủ máy đã bật Shizuku + công tắc riêng),
+ *    `{"t":"touchlock","on":true|false}` (khoá/mở khoá cảm ứng VẬT LÝ máy kia; cần Shizuku + công tắc riêng của chủ máy, hết phiên tự mở),
+ *    `{"t":"hostmute","on":true|false}` (tắt loa máy kia để chỉ bên xem nghe),
  *    `{"t":"audio","on":true|false}`, `{"t":"ack","b":tổng byte đã nhận}` (mỗi ~100 ms, để máy kia đo độ trễ mạng thật), `{"t":"ping"}`, `{"t":"bye"}`. Toạ độ chuẩn hoá theo toàn màn hình máy B.
  */
 object Rc {
@@ -29,7 +31,10 @@ object Rc {
     const val PKT_AUDIO = 8
     const val PKT_TREE = 9
 
-    /** `[10][văn bản UTF-8]` — thông báo trạng thái từ máy bị điều khiển: `screen:off`, `screen:on`, `screen:denied`, `screen:error`. */
+    /**
+     * `[10][văn bản UTF-8]` — thông báo trạng thái từ máy bị điều khiển: `screen:off|on|denied|error`,
+     * `touch:locked|unlocked|denied|error:<mã>`, `mute:on|off|error`.
+     */
     const val PKT_NOTE = 10
 
     /** Giới hạn một ảnh chụp cây giao diện: số ô và số byte (phải nhỏ hơn [MAX_PACKET]). */
@@ -78,7 +83,7 @@ enum class RcQuality(
     val minBps: Int,
     val maxBps: Int,
 ) {
-    AUTO("auto", "Tự động (khuyên dùng)", 1280, 30, 2_000_000, 500_000, 4_000_000),
+    AUTO("auto", "Tự động (khuyên dùng)", 1280, 60, 2_500_000, 500_000, 5_000_000),
     LOW("low", "Thấp — mượt, tiết kiệm mạng", 854, 24, 1_000_000, 300_000, 1_500_000),
     BALANCED("medium", "Cân bằng", 1280, 30, 3_000_000, 800_000, 4_000_000),
     HIGH("high", "Cao", 1920, 30, 6_000_000, 2_000_000, 8_000_000),

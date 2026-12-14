@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.SpeakerPhone
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
@@ -134,6 +137,10 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
     /** Máy kia đang bị tắt màn hình (theo thông báo của chính nó) và một lời nhắn ngắn cần hiện cho người dùng. */
     private val _screenOff = MutableStateFlow(false)
     val screenOff: StateFlow<Boolean> = _screenOff
+    /** Cảm ứng vật lý máy kia đang bị khoá (chống loạn cảm ứng) và loa máy kia đang bị tắt (chỉ máy này nghe). */
+    private val _touchLocked = MutableStateFlow(false)
+    val touchLocked: StateFlow<Boolean> = _touchLocked
+    val hostMuted: StateFlow<Boolean> = c.settings.remoteHostMute
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice
 
@@ -154,6 +161,7 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
         connectedMode = mode
         _tree.value = null
         _screenOff.value = false
+        _touchLocked.value = false
         player.reset()
         _state.value = RcUiState.Connecting
         job = viewModelScope.launch {
@@ -176,6 +184,16 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                     "screen:on" -> _screenOff.value = false
                     "screen:denied" -> _notice.value = "Máy kia chưa cho tắt màn hình. Trên máy kia: Cho phép điều khiển từ xa → Nâng cao: Shizuku → bật \"tắt màn hình từ xa\"."
                     "screen:error" -> _notice.value = "Máy kia không đổi được trạng thái màn hình (máy hoặc bản Android không hỗ trợ)."
+                    "touch:locked" -> _touchLocked.value = true
+                    "touch:unlocked" -> _touchLocked.value = false
+                    "touch:denied" -> _notice.value = "Máy kia chưa cho khoá cảm ứng. Trên máy kia: Điều khiển từ xa → Nâng cao: Shizuku → bật \"khoá cảm ứng từ xa\"."
+                    "mute:error" -> _notice.value = "Máy kia không tắt được loa (đang ở chế độ Không làm phiền hoặc máy chặn đổi âm lượng)."
+                    else -> if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
+                        "7" -> "Không tìm thấy màn hình cảm ứng trong /dev/input của máy kia."
+                        "8" -> "Máy kia không cho khoá cảm ứng kiểu này (SELinux hoặc kernel chặn)."
+                        "9" -> "Không mở được thiết bị cảm ứng của máy kia."
+                        else -> "Shizuku trên máy kia chưa sẵn sàng."
+                    }
                 }
             }
             if (s.mode == "tree") {
@@ -187,6 +205,8 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                 player.setMuted(muted)
                 s.send(jsonOf("t" to "quality", "q" to c.settings.remoteQuality.value))
                 if (muted) s.send(jsonOf("t" to "audio", "on" to false))
+                // Nhớ lựa chọn "chỉ máy này nghe" từ lần trước.
+                if (c.settings.remoteHostMute.value) s.send(jsonOf("t" to "hostmute", "on" to true))
             }
             _state.value = RcUiState.Streaming
             val reason = s.pump(player)
@@ -233,6 +253,17 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
         session?.send(jsonOf("t" to "screen", "off" to !_screenOff.value))
     }
 
+    /** Khoá/mở khoá cảm ứng vật lý máy kia. Trạng thái thật về qua [touchLocked] khi máy kia xác nhận. */
+    fun toggleTouchLock() {
+        session?.send(jsonOf("t" to "touchlock", "on" to !_touchLocked.value))
+    }
+
+    /** Tắt/bật loa máy kia để chỉ máy này nghe; nhớ cho lần sau. */
+    fun setHostMute(on: Boolean) {
+        c.settings.setRemoteHostMute(on)
+        session?.send(jsonOf("t" to "hostmute", "on" to on))
+    }
+
     fun text(s: String, backspace: Int = 0) {
         session?.send(jsonOf("t" to "text", "s" to s, "bs" to backspace))
     }
@@ -275,6 +306,8 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
     val blur by vm.motionBlur.collectAsStateWithLifecycle()
     val blurLevel by vm.player.blurLevel.collectAsStateWithLifecycle()
     val screenOff by vm.screenOff.collectAsStateWithLifecycle()
+    val touchLocked by vm.touchLocked.collectAsStateWithLifecycle()
+    val hostMuted by vm.hostMuted.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(notice) {
@@ -329,6 +362,10 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
                 onAudio = { vm.setAudio(!audioOn) },
                 screenOff = screenOff,
                 onScreenOff = { vm.toggleScreenOff() },
+                touchLocked = touchLocked,
+                onTouchLock = { vm.toggleTouchLock() },
+                hostMuted = hostMuted,
+                onHostMute = { vm.setHostMute(!hostMuted) },
                 onExit = onExit,
             )
         }
@@ -588,6 +625,10 @@ private fun Toolbar(
     onAudio: () -> Unit,
     screenOff: Boolean,
     onScreenOff: () -> Unit,
+    touchLocked: Boolean,
+    onTouchLock: () -> Unit,
+    hostMuted: Boolean,
+    onHostMute: () -> Unit,
     onExit: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
@@ -628,23 +669,40 @@ private fun Toolbar(
                     ),
                 )
             )
-            if (!treeMode) add(
-                ToolGroup(
-                    "Hình & âm thanh",
-                    listOf(
-                        Tool(Icons.Filled.HighQuality, "Chất lượng", onClick = onQuality),
-                        Tool(Icons.Filled.BlurOn, "Motion Blur", sub = blurLabel, onClick = onBlur),
-                        Tool(
-                            if (audioOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            "Âm thanh", sub = if (audioOn) "Bật" else "Tắt", active = audioOn, onClick = onAudio,
+            if (!treeMode) {
+                add(
+                    ToolGroup(
+                        "Máy được điều khiển",
+                        listOf(
+                            Tool(
+                                Icons.Filled.PowerSettingsNew, "Màn hình",
+                                sub = if (screenOff) "Đang tắt" else "Đang bật", active = screenOff, onClick = onScreenOff,
+                            ),
+                            Tool(
+                                if (touchLocked) Icons.Filled.Lock else Icons.Filled.LockOpen, "Khoá cảm ứng",
+                                sub = if (touchLocked) "Đã khoá" else "Mở", active = touchLocked, onClick = onTouchLock,
+                            ),
+                            Tool(
+                                Icons.Filled.SpeakerPhone, "Loa máy kia",
+                                sub = if (hostMuted) "Đã tắt" else "Đang bật", active = hostMuted, onClick = onHostMute,
+                            ),
                         ),
-                        Tool(
-                            Icons.Filled.PowerSettingsNew, "Màn hình máy kia",
-                            sub = if (screenOff) "Đang tắt" else "Đang bật", active = screenOff, onClick = onScreenOff,
-                        ),
-                    ),
+                    )
                 )
-            )
+                add(
+                    ToolGroup(
+                        "Hình & âm thanh",
+                        listOf(
+                            Tool(Icons.Filled.HighQuality, "Chất lượng", onClick = onQuality),
+                            Tool(Icons.Filled.BlurOn, "Motion Blur", sub = blurLabel, onClick = onBlur),
+                            Tool(
+                                if (audioOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                "Tôi nghe", sub = if (audioOn) "Bật" else "Tắt", active = audioOn, onClick = onAudio,
+                            ),
+                        ),
+                    )
+                )
+            }
         }
         // Ngang: màn hình thấp nên gộp nhóm, lưới 3 cột, ô thấp hơn để cả bảng vừa không cần cuộn.
         val shown = if (landscape && groups.size >= 2) {

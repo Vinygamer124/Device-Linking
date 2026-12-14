@@ -1,5 +1,9 @@
 package com.wds.storage.remote
 
+import android.content.Context
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import com.wds.storage.device.SettingsStore
 import com.wds.storage.network.PeerConnection
 import com.wds.storage.network.jsonOf
@@ -9,11 +13,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import android.os.Process
-import android.os.SystemClock
+import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 
 /**
  * Phía bị điều khiển. Chỉ phục vụ khi đủ cả ba điều kiện do chủ máy tự bật trên máy này:
@@ -25,8 +32,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  * chỉ gửi chữ + vị trí các phần tử đọc qua trợ năng.
  * Tại một thời điểm chỉ một thiết bị điều khiển. Tắt chia sẻ màn hình, bỏ quyền thiết bị đó, hoặc tắt trợ năng
  * đều chấm dứt phiên ngay.
+ *
+ * Ngoài phiên điều khiển, thiết bị được phép còn gửi được yêu cầu nhẹ "screen_set" (bật/tắt màn hình ngay từ thẻ thiết bị);
+ * trạng thái màn hình đi kèm mỗi lần máy kia hỏi "status" ([screenMode], [canTurnScreenOff]).
+ * Trong phiên còn có: khoá cảm ứng vật lý (Shizuku) và tắt loa máy này để chỉ bên xem nghe ([HostMute]).
  */
-class RemoteControlHost(private val settings: SettingsStore, private val priv: ShizukuGate) {
+class RemoteControlHost(
+    app: Context,
+    private val settings: SettingsStore,
+    private val priv: ShizukuGate,
+    private val mute: HostMute,
+) {
+    private val power = app.applicationContext.getSystemService(PowerManager::class.java)
+
     @Volatile var capture: ScreenCapture? = null
 
     /** true khi dịch vụ ghi màn hình đang chạy (cho UI). */
@@ -41,6 +59,9 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
     val activeController = MutableStateFlow<String?>(null)
 
     private val busy = AtomicBoolean(false)
+
+    /** true nếu phiên hiện tại đã tự tắt màn hình máy này (để hết phiên biết có cần trả lại không). */
+    @Volatile private var sessionTurnedScreenOff = false
 
     /** Thông báo trạng thái gửi cho bên điều khiển ([Rc.PKT_NOTE]); chỉ luồng ghi mới được ghi ra socket nên xếp hàng ở đây. */
     private val notes = java.util.concurrent.ConcurrentLinkedQueue<String>()
@@ -72,15 +93,25 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
             conn.setTimeout(Rc.HOST_READ_TIMEOUT_MS)
             conn.setSendBuffer(128 * 1024)
             notes.clear()
+            sessionTurnedScreenOff = false
+            // Báo ngay trạng thái hiện có để giao diện bên xem khớp (vd. vào lại phiên khi máy kia đang tắt màn hình).
+            if (priv.screenOff.value) notes.add("screen:off")
+            if (priv.touchLocked.value) notes.add("touch:locked")
+            if (mute.muted.value) notes.add("mute:on")
             activeController.value = controllerName
             cap.addViewer()
             try {
                 coroutineScope {
-                    val writer = launch(Dispatchers.IO) { writeLoop(conn, cap) }
+                    // Hình và âm thanh có hai luồng ghi riêng (khoá [sendLock] để mỗi lần chỉ một bên ghi vào kết nối): tiếng
+                    // không phải xếp hàng sau cả loạt khung hình đang chờ, nên trễ âm giảm rõ rệt khi mạng chậm.
+                    val sendLock = Mutex()
+                    val writer = launch(Dispatchers.IO) { writeLoop(conn, cap, sendLock) }
+                    val audioWriter = launch(Dispatchers.IO) { audioLoop(conn, cap, sendLock) }
                     try {
                         readLoop(conn, cap, controllerFp)
                     } finally {
                         writer.cancel()
+                        audioWriter.cancel()
                         conn.close() // mở khóa luồng ghi đang chặn trên socket
                     }
                 }
@@ -90,7 +121,11 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
         } catch (e: IOException) {
             // Bên điều khiển đóng kết nối, rớt mạng hoặc quá hạn: phiên kết thúc bình thường.
         } finally {
-            priv.restoreScreen()
+            // Chỉ trả màn hình nếu CHÍNH phiên này đã tắt nó (màn hình tắt từ thẻ thiết bị thì giữ nguyên theo ý chủ máy).
+            if (sessionTurnedScreenOff) priv.restoreScreen()
+            sessionTurnedScreenOff = false
+            priv.restoreTouch() // khoá cảm ứng chỉ có hiệu lực trong phiên
+            mute.set(false) // trả loa
             cancelInput()
             activeController.value = null
             busy.set(false)
@@ -190,30 +225,32 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
         }
     }
 
-    private suspend fun writeLoop(conn: PeerConnection, cap: ScreenCapture) {
+    private suspend fun writeLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex) {
         // Luồng gửi mạng chạy ưu tiên cao: ra nền vẫn không bị nhường CPU cho tác vụ khác.
         val oldPrio = Process.getThreadPriority(Process.myTid())
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY) }
         try {
             var lastSendAt = SystemClock.uptimeMillis()
             while (true) {
-                drainNotes(conn)?.let { lastSendAt = it }
+                drainNotes(conn, lock)?.let { lastSendAt = it }
                 val r = withTimeoutOrNull(NOTE_POLL_MS) { cap.out.receiveCatching() }
                 val now = SystemClock.uptimeMillis()
                 if (r == null) {
                     if (now - lastSendAt >= Rc.HOST_KEEPALIVE_MS) {
-                        sendPacket(conn, Rc.PKT_PING, "")
+                        lock.withLock { sendPacket(conn, Rc.PKT_PING, "") }
                         lastSendAt = now
                     }
                 } else if (r.isClosed) {
-                    sendPacket(conn, Rc.PKT_END, "capture_stopped")
+                    lock.withLock { sendPacket(conn, Rc.PKT_END, "capture_stopped") }
                     return
                 } else {
                     val u = r.getOrNull() ?: continue
                     cap.onDequeued(u)
-                    for (p in u.parts) conn.sendFrame(p, 0, p.size)
-                    conn.flush()
-                    cap.onSent(u)
+                    lock.withLock {
+                        for (p in u.parts) conn.sendFrame(p, 0, p.size)
+                        conn.flush()
+                        cap.onSent(u)
+                    }
                     lastSendAt = SystemClock.uptimeMillis()
                 }
             }
@@ -221,6 +258,26 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
             // Socket đã đóng.
         } finally {
             runCatching { Process.setThreadPriority(oldPrio) }
+            conn.close() // báo cho luồng đọc dừng lại
+        }
+    }
+
+    /**
+     * Luồng ghi riêng cho âm thanh: gói tiếng nhỏ và nhạy độ trễ nên được chen vào giữa các khung hình thay vì đứng chờ
+     * sau hàng đợi video. Hàng đợi tiếng giữ tối đa vài chục gói và bỏ gói cũ nhất khi đầy (xem [ScreenCapture.audioOut]).
+     */
+    private suspend fun audioLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex) {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+        try {
+            while (true) {
+                val u = cap.audioOut.receiveCatching().getOrNull() ?: return
+                lock.withLock {
+                    for (p in u.parts) conn.sendFrame(p, 0, p.size)
+                    conn.flush()
+                    cap.onSent(u)
+                }
+            }
+        } catch (e: IOException) {
             conn.close() // báo cho luồng đọc dừng lại
         }
     }
@@ -244,6 +301,8 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
                 "key" -> routeKey(m.optString("k"))
                 "text" -> RemoteAccessibilityService.instance?.edit(m.optString("s"), m.optInt("bs"))
                 "screen" -> handleScreen(m.optBoolean("off"))
+                "touchlock" -> handleTouchLock(m.optBoolean("on"))
+                "hostmute" -> handleHostMute(m.optBoolean("on"))
                 "quality" -> cap.setQuality(RcQuality.byId(m.optString("q")))
                 "idr" -> cap.requestKeyFrame()
                 "ack" -> cap.onAck(m.optLong("b"))
@@ -255,11 +314,11 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
     }
 
     /** Gửi các thông báo đang chờ; trả thời điểm gửi gần nhất, hoặc null nếu không có gì. */
-    private fun drainNotes(conn: PeerConnection): Long? {
+    private suspend fun drainNotes(conn: PeerConnection, lock: Mutex): Long? {
         var sent: Long? = null
         while (true) {
             val n = notes.poll() ?: break
-            sendPacket(conn, Rc.PKT_NOTE, n)
+            lock.withLock { sendPacket(conn, Rc.PKT_NOTE, n) }
             sent = SystemClock.uptimeMillis()
         }
         return sent
@@ -274,8 +333,82 @@ class RemoteControlHost(private val settings: SettingsStore, private val priv: S
             notes.add("screen:denied")
             return
         }
+        if (off) sessionTurnedScreenOff = true
         priv.setScreenOff(off) { ok ->
             notes.add(if (ok) (if (off) "screen:off" else "screen:on") else "screen:error")
+        }
+    }
+
+    /**
+     * Bên điều khiển xin khoá/mở khoá cảm ứng vật lý máy này (chống loạn cảm ứng). Chỉ chạy khi chủ máy đã bật công tắc riêng
+     * và Shizuku sẵn sàng; hết phiên là tự mở khoá. Kết quả về qua [notes]: `touch:locked`, `touch:unlocked`, `touch:denied`,
+     * `touch:error:<mã>` (mã của PrivService, -1 = dịch vụ chưa sẵn sàng).
+     */
+    private fun handleTouchLock(on: Boolean) {
+        if (on && !settings.privTouchLock.value) {
+            notes.add("touch:denied")
+            return
+        }
+        priv.setTouchLock(on) { ok, code ->
+            notes.add(if (ok) (if (on) "touch:locked" else "touch:unlocked") else "touch:error:$code")
+        }
+    }
+
+    /** Bên điều khiển xin tắt/trả loa máy này để chỉ bên xem nghe. */
+    private fun handleHostMute(on: Boolean) {
+        val ok = mute.set(on)
+        notes.add(if (ok) (if (on) "mute:on" else "mute:off") else "mute:error")
+    }
+
+    // ---------------------------------------------------------------- bật/tắt màn hình ngoài phiên (từ thẻ thiết bị)
+
+    /** Trạng thái màn hình máy này: 0 = đang sáng, 1 = đang tắt bình thường (ngủ/khoá), 2 = đang bị tắt từ xa (máy vẫn thức). */
+    fun screenMode(): Int = when {
+        priv.screenOff.value -> 2
+        power?.isInteractive == false -> 1
+        else -> 0
+    }
+
+    /** Thiết bị [fp] đang nằm trong danh sách được phép điều khiển máy này. */
+    fun isAllowed(fp: String): Boolean = fp in settings.remoteAllowed.value
+
+    /** Thiết bị [fp] có tắt được màn hình máy này không (được phép điều khiển + chủ máy đã bật công tắc + Shizuku sẵn sàng). */
+    fun canTurnScreenOff(fp: String): Boolean = fp in settings.remoteAllowed.value && priv.screenService() != null
+
+    /**
+     * Yêu cầu nhẹ "screen_set" từ thẻ thiết bị, không cần mở phiên điều khiển. Trả JSON trả lời:
+     * `{"t":"screen_state","ok":true,"scr":0|1|2}` hoặc `{"t":"screen_state","ok":false,"reason":..}`.
+     * Tắt: cần được phép + công tắc Shizuku của chủ máy (giống trong phiên). Bật: được phép là đủ; nếu máy đang ngủ thì đánh thức
+     * (không mở khoá), nếu đang bị tắt từ xa thì trả lại.
+     */
+    suspend fun setScreenFromPeer(fp: String, off: Boolean): JSONObject {
+        fun deny(reason: String) = jsonOf("t" to "screen_state", "ok" to false, "reason" to reason)
+        if (fp !in settings.remoteAllowed.value) return deny("not_allowed")
+        if (off) {
+            if (!settings.privScreenOff.value) return deny("not_enabled")
+            if (priv.screenService() == null) return deny("no_shizuku")
+            val ok = suspendCancellableCoroutine<Boolean> { c ->
+                priv.setScreenOff(true) { r -> if (c.isActive) c.resume(r) }
+            }
+            if (!ok) return deny("error")
+        } else if (priv.screenOff.value) {
+            val ok = suspendCancellableCoroutine<Boolean> { c ->
+                priv.setScreenOff(false) { r -> if (c.isActive) c.resume(r) }
+            }
+            if (!ok) return deny("error")
+        } else if (power?.isInteractive == false) {
+            wakeScreen()
+        }
+        return jsonOf("t" to "screen_state", "ok" to true, "scr" to (if (off) 2 else 0))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreen() {
+        runCatching {
+            power?.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "wds:wake-screen",
+            )?.acquire(5_000L)
         }
     }
 

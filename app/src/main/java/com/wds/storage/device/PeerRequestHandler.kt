@@ -64,7 +64,13 @@ class PeerRequestHandler(
             "status" -> {
                 val (total, free) = repo.localStatus()
                 val (battery, charging) = repo.localBattery()
-                conn.send(jsonOf("t" to "status", "total" to total, "free" to free, "battery" to battery, "charging" to charging))
+                conn.send(
+                    jsonOf(
+                        "t" to "status", "total" to total, "free" to free, "battery" to battery, "charging" to charging,
+                        // Trạng thái màn hình + quyền bật/tắt của CHÍNH thiết bị đang hỏi (xem RemoteControlHost.screenMode).
+                        "scr" to remote.screenMode(), "scrOn" to remote.isAllowed(owner), "scrOff" to remote.canTurnScreenOff(owner),
+                    )
+                )
                 repo.onInbound(owner, conn.remoteAddress, msg.optInt("port", 0))
             }
             "blob_stat" -> {
@@ -92,6 +98,7 @@ class PeerRequestHandler(
                 conn.send(jsonOf("t" to "verify", "ok" to blobs.verify(owner, msg.getString("blobId"))))
             }
             "speed_test" -> handleSpeedTest(conn, msg)
+            "screen_set" -> conn.send(remote.setScreenFromPeer(owner, msg.optBoolean("off")))
             "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: "thiết bị khác", msg.optString("mode", "video"))
             "loc_open" -> location.serve(conn, owner, repo.nameOf(owner) ?: "thiết bị khác")
             "msg" -> conn.send(jsonOf("t" to if (chat.onIncoming(owner, msg)) "msg_ok" else "error", "reason" to "bad_message"))

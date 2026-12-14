@@ -49,6 +49,16 @@ class PrivService : IPrivService.Stub() {
     @Volatile private var leaseUntil = 0L
     private var watchdog: Thread? = null
 
+    // Khoá cảm ứng vật lý (bước 3): giữ độc quyền các thiết bị cảm ứng trong /dev/input bằng EVIOCGRAB.
+    private val touchLockObj = Any()
+    private val grabbed = ArrayList<java.io.FileInputStream>()
+    private var ioctlOs: Any? = null
+    private var ioctlMethod: Method? = null
+    private var ioctlRefCtor: java.lang.reflect.Constructor<*>? = null
+    @Volatile private var touchLockedNow = false
+    @Volatile private var touchLeaseUntil = 0L
+    private var touchWatchdog: Thread? = null
+
     init {
         initError = resolve()
     }
@@ -110,6 +120,7 @@ class PrivService : IPrivService.Stub() {
     override fun destroy() {
         cancelAll()
         if (screenOffNow) applyPower(false) // Shizuku gọi destroy khi app gỡ dịch vụ: luôn trả màn hình về như cũ
+        applyTouchLock(false) // và luôn nhả khoá cảm ứng
         exitProcess(0)
     }
 
@@ -123,6 +134,132 @@ class PrivService : IPrivService.Stub() {
 
     override fun screenLease() {
         if (screenOffNow) leaseUntil = SystemClock.uptimeMillis() + LEASE_MS
+    }
+
+    override fun setTouchLock(on: Boolean): Int = applyTouchLock(on)
+
+    override fun touchLockLease() {
+        if (touchLockedNow) touchLeaseUntil = SystemClock.uptimeMillis() + TOUCH_LEASE_MS
+    }
+
+    /**
+     * Khoá/mở khoá cảm ứng vật lý. Khoá: mở từng thiết bị cảm ứng rồi ioctl(EVIOCGRAB, 1) để kernel chỉ giao sự kiện cho ta
+     * (ta không đọc, chỉ giữ) nên InputReader của hệ thống không còn thấy chạm thật. Chạm do app chèn đi qua
+     * InputManager.injectInputEvent, không đi qua /dev/input nên vẫn hoạt động. Mở khoá = đóng các fd (kernel tự nhả grab);
+     * tiến trình chết cũng tự nhả, nên không thể kẹt khoá vĩnh viễn.
+     */
+    private fun applyTouchLock(on: Boolean): Int {
+        synchronized(touchLockObj) {
+            if (!on) {
+                for (f in grabbed) runCatching { f.close() }
+                grabbed.clear()
+                touchLockedNow = false
+                return 0
+            }
+            if (touchLockedNow) {
+                touchLeaseUntil = SystemClock.uptimeMillis() + TOUCH_LEASE_MS
+                return 0
+            }
+            val nodes = findTouchNodes()
+            if (nodes.isEmpty()) return 7
+            if (!resolveIoctl()) return 8
+            var opened = 0
+            for (path in nodes) {
+                val f = try {
+                    java.io.FileInputStream(path)
+                } catch (_: Throwable) {
+                    continue
+                }
+                opened++
+                if (grab(f.fd)) grabbed.add(f) else runCatching { f.close() }
+            }
+            if (opened == 0) return 9
+            if (grabbed.isEmpty()) return 8
+            touchLockedNow = true
+            touchLeaseUntil = SystemClock.uptimeMillis() + TOUCH_LEASE_MS
+            startTouchWatchdog()
+            return 0
+        }
+    }
+
+    private fun startTouchWatchdog() {
+        if (touchWatchdog?.isAlive == true) return
+        touchWatchdog = Thread({
+            while (touchLockedNow) {
+                try {
+                    Thread.sleep(1000)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                if (touchLockedNow && SystemClock.uptimeMillis() > touchLeaseUntil) applyTouchLock(false)
+            }
+        }, "touch-lease").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** ioctlInt của libcore (ẩn): Android 11+ là (fd, cmd), cũ hơn là (fd, cmd, Int32Ref). Cả hai đều truyền con trỏ khác null. */
+    private fun resolveIoctl(): Boolean {
+        if (ioctlMethod != null) return true
+        return try {
+            val os = Class.forName("libcore.io.Libcore").getField("os").get(null) ?: return false
+            val m = Class.forName("libcore.io.Os").methods.firstOrNull { it.name == "ioctlInt" } ?: return false
+            if (m.parameterTypes.size == 3) {
+                ioctlRefCtor = m.parameterTypes[2].getConstructor(Int::class.javaPrimitiveType)
+            }
+            m.isAccessible = true
+            ioctlOs = os
+            ioctlMethod = m
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun grab(fd: java.io.FileDescriptor): Boolean {
+        val m = ioctlMethod ?: return false
+        return try {
+            if (m.parameterTypes.size == 3) m.invoke(ioctlOs, fd, EVIOCGRAB, ioctlRefCtor!!.newInstance(1))
+            else m.invoke(ioctlOs, fd, EVIOCGRAB)
+            true
+        } catch (_: Throwable) {
+            false // EBUSY (đã có ai giữ), EPERM/EACCES (SELinux)...
+        }
+    }
+
+    /**
+     * Đường dẫn /dev/input/eventN của (các) màn hình cảm ứng, đọc từ /proc/bus/input/devices. Màn hình cảm ứng có
+     * INPUT_PROP_DIRECT (bit 1 của "B: PROP="); kernel cũ không in PROP thì dựa vào tên. Bỏ qua bút (e-pen).
+     */
+    private fun findTouchNodes(): List<String> {
+        val out = ArrayList<String>()
+        try {
+            val text = java.io.File("/proc/bus/input/devices").readText()
+            for (block in text.split("\n\n")) {
+                var name = ""
+                var event: String? = null
+                var prop: Long? = null
+                for (line in block.lines()) {
+                    when {
+                        line.startsWith("N: Name=") -> name = line.substringAfter("=").trim().trim('"')
+                        line.startsWith("H: Handlers=") ->
+                            event = line.substringAfter("=").trim().split(Regex("\\s+")).firstOrNull { it.startsWith("event") }
+                        line.startsWith("B: PROP=") ->
+                            prop = line.substringAfter("=").trim().split(Regex("\\s+")).lastOrNull()?.toLongOrNull(16)
+                    }
+                }
+                val ev = event ?: continue
+                val lower = name.lowercase()
+                if (lower.contains("e-pen") || lower.contains("stylus") || lower.contains("fingerprint")) continue
+                val direct = prop?.let { it and 2L != 0L }
+                val looksTouch = TOUCH_NAME.containsMatchIn(lower)
+                if (direct == true || (direct == null && looksTouch)) out.add("/dev/input/$ev")
+            }
+        } catch (_: Throwable) {
+            // Không đọc được: coi như không thấy thiết bị (mã 7).
+        }
+        return out
     }
 
     private fun applyPower(off: Boolean): Int {
@@ -334,5 +471,8 @@ class PrivService : IPrivService.Stub() {
         const val POWER_MODE_OFF = 0
         const val POWER_MODE_NORMAL = 2
         const val LEASE_MS = 15_000L
+        const val TOUCH_LEASE_MS = 20_000L
+        const val EVIOCGRAB = 0x40044590 // _IOW('E', 0x90, int)
+        val TOUCH_NAME = Regex("touch|(^|[_ -])ts([_ -]|$)|fts|goodix|synaptics|elan|himax|nvt|novatek|atmel|melfas|stm")
     }
 }

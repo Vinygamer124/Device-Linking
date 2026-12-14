@@ -40,3 +40,11 @@ Lớp đặc quyền **tuỳ chọn** trên máy BỊ điều khiển. Trợ nă
 
 ## Chưa làm
 Ghi hình không hộp thoại (VirtualDisplay qua Surface), khoá cảm ứng vật lý (EVIOCGRAB), âm thanh REMOTE_SUBMIX.
+
+## Khoá cảm ứng vật lý (chống loạn cảm ứng)
+Công tắc riêng "Cho thiết bị được phép khoá cảm ứng vật lý máy này" (Điều khiển từ xa → Nâng cao: Shizuku), mặc định tắt.
+Khi bên điều khiển bấm "Khoá cảm ứng", `PrivService` mở các thiết bị cảm ứng trong `/dev/input` (tìm trong `/proc/bus/input/devices`,
+thiết bị có INPUT_PROP_DIRECT) và `ioctl(EVIOCGRAB)` để giữ độc quyền: hệ thống không nhận chạm thật nữa, còn chạm do app chèn
+(`InputManager.injectInputEvent`, không đi qua `/dev/input`) vẫn chạy. Mở khoá = đóng fd. An toàn: hết phiên tự mở; mất heartbeat 20 giây
+tự mở; tiến trình dịch vụ chết thì kernel tự nhả. Mã lỗi: 7 không thấy màn hình cảm ứng, 8 ioctl/SELinux chặn, 9 không mở được `/dev/input`.
+**Chưa thử trên máy thật** — nếu một ROM trả mã 8, gửi lại tên máy + bản Android.

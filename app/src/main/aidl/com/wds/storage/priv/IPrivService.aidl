@@ -21,6 +21,14 @@ interface IPrivService {
      */
     int setScreenOff(boolean off) = 4;
 
+    /**
+     * Khoá (on = true) hoặc mở khoá cảm ứng VẬT LÝ của máy này: giữ độc quyền (EVIOCGRAB) các thiết bị màn hình cảm ứng
+     * trong /dev/input nên hệ thống không nhận được chạm thật (hết loạn cảm ứng), còn cảm ứng chèn qua [touch] vẫn chạy.
+     * Trả 0 nếu được; 7 = không thấy màn hình cảm ứng, 8 = không khoá được (SELinux/kernel/ioctl bị chặn), 9 = không mở được /dev/input.
+     * Khi khoá, dịch vụ tự mở khoá nếu quá 20 giây không có [touchLockLease]; tiến trình chết thì kernel tự nhả khoá.
+     */
+    int setTouchLock(boolean on) = 5;
+
     /** action: 0 down, 1 move, 2 up, 3 cancel. slot 0..5. nx, ny: toạ độ chuẩn hoá 0..1 theo toàn màn hình. */
     oneway void touch(int action, int slot, float nx, float ny) = 10;
 
@@ -32,4 +40,7 @@ interface IPrivService {
 
     /** Gia hạn thêm 15 giây cho trạng thái tắt màn hình (app gọi mỗi 5 giây). Không làm gì nếu màn hình đang bật. */
     oneway void screenLease() = 14;
+
+    /** Gia hạn thêm 20 giây cho trạng thái khoá cảm ứng (app gọi mỗi 5 giây). Không làm gì nếu đang không khoá. */
+    oneway void touchLockLease() = 15;
 }

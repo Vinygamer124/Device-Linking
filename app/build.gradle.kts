@@ -32,6 +32,10 @@ android {
         // Tăng theo số lần chạy CI để máy nào cũng coi là bản mới hơn; build trên máy giữ mức tối thiểu 3.
         versionCode = maxOf(3, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "1.3"
+        // Kho GitHub để hỏi Releases API ("owner/repo"). Trên GitHub Actions lấy tự động từ GITHUB_REPOSITORY; build cục bộ thì
+        // đặt wds.updateRepo trong gradle.properties (hoặc ~/.gradle/gradle.properties). Trống = tắt kiểm tra cập nhật.
+        val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("wds.updateRepo") as String?) ?: ""
+        buildConfigField("String", "UPDATE_REPO", "\"${updateRepo.trim()}\"")
         // libwds_iroh.so (Rust, Iroh 1.5.0) được CI build vào app/src/main/jniLibs/<abi>/.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -65,6 +69,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures {
+        buildConfig = true // BuildConfig.UPDATE_REPO
         compose = true
         aidl = true // IPrivService (Shizuku UserService)
     }

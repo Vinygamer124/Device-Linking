@@ -66,10 +66,13 @@ class AppContainer(private val app: Application) {
     val diagnostics = Diagnostics(dialer)
     val chat = ChatManager(app, appScope, db.deviceDao(), db.messageDao(), dialer)
     val privGate = com.wds.storage.priv.ShizukuGate(app, settings)
-    val remoteHost = RemoteControlHost(settings, privGate)
+    val hostMute = com.wds.storage.remote.HostMute(app)
+    val remoteHost = RemoteControlHost(app, settings, privGate, hostMute)
     val remoteClient = RemoteControlClient(dialer, db.deviceDao())
     val locationHost = LocationHost(app, settings)
     val locationClient = LocationClient(dialer, db.deviceDao())
+    /** Kiểm tra bản mới trên GitHub Releases (kho lấy từ BuildConfig.UPDATE_REPO; trống = tắt). */
+    val updates = com.wds.storage.update.UpdateChecker(app, BuildConfig.UPDATE_REPO)
     val deviceRepository = DeviceRepository(db.deviceDao(), db.blobDao(), localStorage, settings, dialer)
     init {
         deviceRepository.batteryReader = {
@@ -128,6 +131,13 @@ class AppContainer(private val app: Application) {
             usb.start()
             supervisor.start()
             launch {
+                delay(UPDATE_FIRST_DELAY_MS) // để app dựng xong và có mạng rồi mới hỏi GitHub
+                while (true) {
+                    updates.checkIfDue() // tự bỏ qua nếu chưa tới 6 giờ kể từ lần hỏi trước
+                    delay(UPDATE_POLL_MS)
+                }
+            }
+            launch {
                 delay(RECOVER_DELAY_MS) // chờ NSD cập nhật địa chỉ mới của các thiết bị
                 transferEngine.recover()
             }
@@ -141,6 +151,8 @@ class AppContainer(private val app: Application) {
     private companion object {
         const val STALE_BLOB_MS = 24L * 60 * 60 * 1000
         const val RECOVER_DELAY_MS = 3_000L
+        const val UPDATE_FIRST_DELAY_MS = 20_000L
+        const val UPDATE_POLL_MS = 30L * 60 * 1000
     }
 }
 
@@ -164,6 +176,7 @@ class WdsApplication : Application() {
                 delay(3_000)
             }
         }
+        container.hostMute.restoreIfPending() // lần trước bị giết khi đang tắt loa từ xa thì trả âm lượng
         container.start()
         container.privGate.start()
     }

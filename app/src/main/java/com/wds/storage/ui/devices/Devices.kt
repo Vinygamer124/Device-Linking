@@ -68,7 +68,9 @@ import com.wds.storage.ui.common.ConfirmWithPin
 import com.wds.storage.ui.common.GlassButton
 import com.wds.storage.ui.common.GlassCard
 import com.wds.storage.ui.common.GlassProgress
-import com.wds.storage.ui.common.GlassTile
+import com.wds.storage.ui.common.WdsSwitch
+import com.wds.storage.ui.common.iosClickable
+import androidx.compose.foundation.shape.CircleShape
 import com.wds.storage.ui.common.GlassIconButton
 import com.wds.storage.ui.common.SectionLabel
 import com.wds.storage.ui.widgets.WidgetActions
@@ -131,6 +133,23 @@ class DevicesViewModel(private val c: AppContainer) : ViewModel() {
     val unread = c.chat.unread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** Trạng thái màn hình các máy khác (từ câu trả lời "status") và các máy đang chờ đổi trạng thái màn hình. */
+    val screens: StateFlow<Map<String, com.wds.storage.device.ScreenInfo>> = repo.screens
+    val screenBusy = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Bản mới trên GitHub (null nếu không có) và tag đã bị người dùng tắt thẻ nhắc. */
+    val update: StateFlow<com.wds.storage.update.UpdateInfo?> = c.updates.available
+    val dismissedTag: StateFlow<String?> = c.updates.dismissedTag
+    fun dismissUpdate(info: com.wds.storage.update.UpdateInfo) = c.updates.dismiss(info)
+
+    fun setScreen(id: String, off: Boolean) = viewModelScope.launch {
+        screenBusy.value += id
+        val err = repo.setScreen(id, off)
+        message.value = err
+        if (err == null) repo.refreshStatus(id, markOffline = false)
+        screenBusy.value -= id
+    }
+
     fun setBackground(on: Boolean) = c.settings.update { it.copy(backgroundService = on) }
 
     /** Id thiết bị đang kiểm tra kết nối. */
@@ -173,6 +192,10 @@ fun DevicesScreen(
     val files by vm.files.collectAsStateWithLifecycle()
     val encrypted by vm.encrypted.collectAsStateWithLifecycle()
     val unread by vm.unread.collectAsStateWithLifecycle()
+    val screens by vm.screens.collectAsStateWithLifecycle()
+    val screenBusy by vm.screenBusy.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    val dismissedTag by vm.dismissedTag.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<DeviceEntity?>(null) }
     val ctx = LocalContext.current
     var enabledWidgets by remember { mutableStateOf(WidgetPrefs.load(ctx)) }
@@ -234,6 +257,11 @@ fun DevicesScreen(
             message?.let { m ->
                 item { Text(m, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
             }
+            update?.let { u ->
+                if (u.tag != dismissedTag) item(key = "update") {
+                    com.wds.storage.update.ui.UpdateBanner(u, onDismiss = { vm.dismissUpdate(u) })
+                }
+            }
             // Chỉ hiện khi chưa bật xong; bật rồi thì biến mất cho gọn.
             item { UnrestrictedCard(backgroundOn, hideWhenReady = true, onBackgroundChange = vm::setBackground) }
             items(buildWidgetRows(enabledWidgets), key = { row -> row.joinToString { it.id } }) { row ->
@@ -263,6 +291,9 @@ fun DevicesScreen(
                         onLocation = { ctx.startActivity(LocationActivity.intent(ctx, d.id, d.name)) },
                         unread = unread[d.id] ?: 0,
                         onChat = { onChat(d.id) },
+                        screen = screens[d.id],
+                        screenBusy = d.id in screenBusy,
+                        onScreen = { off -> vm.setScreen(d.id, off) },
                     )
                 }
             }
@@ -282,6 +313,9 @@ private fun DeviceCard(
     onLocation: () -> Unit,
     unread: Int,
     onChat: () -> Unit,
+    screen: com.wds.storage.device.ScreenInfo?,
+    screenBusy: Boolean,
+    onScreen: (off: Boolean) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val brand = remember(d.name, d.isLocal) { brandOf(d.name, d.isLocal) }
@@ -349,19 +383,14 @@ private fun DeviceCard(
             )
 
             if (!d.isLocal) {
-                GlassTile(
-                    Icons.Filled.ChatBubble,
-                    if (unread > 0) "Nhắn tin ($unread mới)" else "Nhắn tin",
-                    primary = unread > 0,
-                    Modifier.fillMaxWidth(),
-                    onChat,
-                    rememberGlassPalette().green,
-                )
                 if (d.isOnline) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassTile(Icons.Filled.Cast, "Điều khiển", primary = true, Modifier.weight(1f), onControl)
-                        GlassTile(Icons.Filled.GridView, "Khung dây", primary = false, Modifier.weight(1f), onControlTree, rememberGlassPalette().purple)
-                        GlassTile(Icons.Filled.LocationOn, "Vị trí GPS", primary = false, Modifier.weight(1f), onLocation, rememberGlassPalette().orange)
+                    if (screen != null) ScreenRow(screen, screenBusy, onScreen)
+                    val pal = rememberGlassPalette()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ActionItem(Icons.Filled.ChatBubble, "Nhắn tin", pal.green, Modifier.weight(1f), badge = unread, onClick = onChat)
+                        ActionItem(Icons.Filled.Cast, "Điều khiển", pal.blue, Modifier.weight(1f), onClick = onControl)
+                        ActionItem(Icons.Filled.GridView, "Khung dây", pal.purple, Modifier.weight(1f), onClick = onControlTree)
+                        ActionItem(Icons.Filled.LocationOn, "Vị trí", pal.orange, Modifier.weight(1f), onClick = onLocation)
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -378,6 +407,71 @@ private fun DeviceCard(
                 }
             }
         }
+    }
+}
+
+/** Một thao tác nhanh kiểu Control Center: chấm tròn tô nhạt chứa icon màu, nhãn trung tính bên dưới, huy hiệu số nếu có. */
+@Composable
+private fun ActionItem(
+    icon: ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    badge: Int = 0,
+    onClick: () -> Unit,
+) {
+    val p = rememberGlassPalette()
+    val a = if (p.dark) 0.2f else 0.13f
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).iosClickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(tint.copy(alpha = a)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = p.readable(tint, a), modifier = Modifier.size(22.dp))
+            }
+            if (badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).clip(CircleShape).background(p.red).padding(horizontal = 5.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (badge > 99) "99+" else "$badge", color = p.onInk, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Hàng trạng thái màn hình máy kia: chấm màu + chữ + công tắc bật/tắt ngay trên thẻ. */
+@Composable
+private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, onScreen: (off: Boolean) -> Unit) {
+    val p = rememberGlassPalette()
+    val on = info.mode == 0
+    val (state, dot) = when (info.mode) {
+        0 -> "Đang sáng" to p.green
+        2 -> "Đã tắt từ xa" to p.orange
+        else -> "Đang tắt" to p.inkSoft
+    }
+    val allowed = if (on) info.canOff else info.canOn
+    val hint = when {
+        allowed -> state
+        on -> "$state · cần bật Shizuku + cho phép trên máy kia"
+        else -> "$state · máy kia chưa cho phép điều khiển"
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.cardHigh).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        Column(Modifier.weight(1f)) {
+            Text("Màn hình", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
+        }
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        else WdsSwitch(checked = on, enabled = allowed, onCheckedChange = { turnOn -> onScreen(!turnOn) })
     }
 }
 
