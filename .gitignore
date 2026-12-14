@@ -2,3 +2,8 @@ build/
 .gradle/
 iroh-bridge/target/
 app/src/main/jniLibs/
+# Signing key: never commit (see docs/signing.md)
+*.jks
+*.keystore
+app/keystore/
+keystore.properties

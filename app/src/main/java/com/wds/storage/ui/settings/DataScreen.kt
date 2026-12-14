@@ -1,5 +1,7 @@
 package com.wds.storage.ui.settings
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -63,9 +65,9 @@ class DataViewModel(private val c: AppContainer) : ViewModel() {
         val byFp = devices.filter { !it.isLocal && it.fingerprint != null }.associateBy { it.fingerprint!! }
         usage.map { u ->
             if (u.ownerFingerprint == self) {
-                OwnerRow(u.ownerFingerprint, "Tệp của chính bạn (máy này)", u.blobs, u.bytes, true)
+                OwnerRow(u.ownerFingerprint, Loc.t(R.string.your_own_files_this_device), u.blobs, u.bytes, true)
             } else {
-                OwnerRow(u.ownerFingerprint, byFp[u.ownerFingerprint]?.name ?: "Thiết bị đã gỡ ghép nối", u.blobs, u.bytes, false)
+                OwnerRow(u.ownerFingerprint, byFp[u.ownerFingerprint]?.name ?: Loc.t(R.string.unpaired_device), u.blobs, u.bytes, false)
             }
         }.sortedByDescending { it.bytes }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -84,7 +86,7 @@ class DataViewModel(private val c: AppContainer) : ViewModel() {
     fun clearCache() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { cacheDirs().forEach { d -> d.listFiles()?.forEach { it.deleteRecursively() } } }
-            message.value = "Đã xóa bộ nhớ đệm"
+            message.value = Loc.t(R.string.cache_cleared)
             refreshCache()
         }
     }
@@ -98,7 +100,7 @@ class DataViewModel(private val c: AppContainer) : ViewModel() {
                 list.size
             }
             c.deviceRepository.refreshLocal()
-            message.value = "Đã xóa $n khối dữ liệu"
+            message.value = Loc.t(R.string.cleared_data_blocks, n)
         }
     }
 }
@@ -117,10 +119,10 @@ fun DataScreen(onBack: (() -> Unit)? = null) {
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Dữ liệu",
+                title = Loc.t(R.string.data),
                 progress = { (scroll.value / thresholdPx).coerceIn(0f, 1f) },
                 leading = {
-                    if (onBack != null) GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", onClick = onBack)
+                    if (onBack != null) GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, Loc.t(R.string.back), onClick = onBack)
                 },
             )
         },
@@ -132,33 +134,33 @@ fun DataScreen(onBack: (() -> Unit)? = null) {
             .padding(start = 16.dp, end = 16.dp, top = glassTopInset(), bottom = LocalBottomBarPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GlassLargeTitle("Dữ liệu")
+        GlassLargeTitle(Loc.t(R.string.data))
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Bộ nhớ đệm", style = MaterialTheme.typography.titleMedium)
+                Text(Loc.t(R.string.cache), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Đang dùng: ${formatBytes(cache)}. Chỉ là dữ liệu tạm, xóa không mất tệp nào.",
+                    Loc.t(R.string.in_use_temporary_data_only_clearing, formatBytes(cache)),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                GlassTonalButton(onClick = { vm.clearCache() }, enabled = cache > 0) { Text("Xóa bộ nhớ đệm") }
+                GlassTonalButton(onClick = { vm.clearCache() }, enabled = cache > 0) { Text(Loc.t(R.string.clear_cache)) }
             }
         }
 
-        Text("Dữ liệu từ thiết bị khác đang lưu trên máy này", style = MaterialTheme.typography.titleMedium)
-        if (rows.isEmpty()) Text("Chưa có dữ liệu nào.", style = MaterialTheme.typography.bodySmall)
+        Text(Loc.t(R.string.data_from_other_devices_stored_on), style = MaterialTheme.typography.titleMedium)
+        if (rows.isEmpty()) Text(Loc.t(R.string.no_data_yet), style = MaterialTheme.typography.bodySmall)
         rows.forEach { r ->
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.label, style = MaterialTheme.typography.titleMedium)
-                        Text("${r.blobs} khối · ${formatBytes(r.bytes)}", style = MaterialTheme.typography.bodySmall)
+                        Text(Loc.t(R.string.blocks, r.blobs, formatBytes(r.bytes)), style = MaterialTheme.typography.bodySmall)
                     }
                     if (r.isSelf) {
-                        Text("Quản lý ở tab Tệp", style = MaterialTheme.typography.bodySmall)
+                        Text(Loc.t(R.string.manage_in_the_files_tab), style = MaterialTheme.typography.bodySmall)
                     } else {
-                        GlassTonalButton(onClick = { deleting = r }) { Text("Xóa") }
+                        GlassTonalButton(onClick = { deleting = r }) { Text(Loc.t(R.string.delete_2)) }
                     }
                 }
             }
@@ -168,9 +170,8 @@ fun DataScreen(onBack: (() -> Unit)? = null) {
 
     deleting?.let { r ->
         ConfirmWithPin(
-            title = "Xóa dữ liệu của \"${r.label}\"?",
-            message = "Xóa ${r.blobs} khối (${formatBytes(r.bytes)}) mà thiết bị này đang gửi lưu ở máy bạn. " +
-                "Các tệp đó sẽ báo mất/hỏng ở phía họ và không thể hoàn tác.",
+            title = Loc.t(R.string.delete_the_data_for, r.label),
+            message = Loc.t(R.string.delete_blocks_that_this_device_has, r.blobs, formatBytes(r.bytes)),
             onDismiss = { deleting = null },
             onConfirm = { vm.deleteOwner(r.fingerprint); deleting = null },
         )

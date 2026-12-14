@@ -1,5 +1,7 @@
 package com.wds.storage.ui.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -167,9 +169,9 @@ fun RemoteHostScreen(onBack: () -> Unit) {
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Điều khiển từ xa",
+                title = Loc.t(R.string.remote_control),
                 progress = { (scroll.value / thresholdPx).coerceIn(0f, 1f) },
-                leading = { GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", onClick = onBack) },
+                leading = { GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, Loc.t(R.string.back), onClick = onBack) },
             )
         },
     ) {
@@ -180,32 +182,30 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             .padding(start = 16.dp, end = 16.dp, top = glassTopInset(), bottom = LocalBottomBarPadding.current + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GlassLargeTitle("Cho phép điều khiển từ xa")
+        GlassLargeTitle(Loc.t(R.string.allow_remote_control))
         Text(
-            "Cho một thiết bị đã ghép nối xem màn hình máy này và điều khiển bằng cảm ứng. Cần đủ ba thứ: trợ năng đang bật (hoặc bật cảm ứng Shizuku ở bên dưới), " +
-                "đang ghi màn hình, và thiết bị đó nằm trong danh sách được phép. Bạn dừng được bất cứ lúc nào.",
+            Loc.t(R.string.let_a_paired_device_see_this),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         GlassGroup {
           Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         controller?.let {
-            ViewerBanner("Đang được điều khiển bởi", it)
+            ViewerBanner(Loc.t(R.string.being_controlled_by_2), it)
         }
         HorizontalDivider()
 
-        Text("1. Trợ năng", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.s_1_accessibility), style = MaterialTheme.typography.titleMedium)
         Text(
-            if (accessibility) "Đã bật." else "Chưa bật. Trong Trợ năng, tìm \"Điều khiển từ xa\" (của app Device Linking) và bật.",
+            if (accessibility) Loc.t(R.string.enabled) else Loc.t(R.string.not_enabled_in_accessibility_find_remote),
             color = if (accessibility) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
         if (!accessibility) {
             GlassPrimaryButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }) { Text("Mở cài đặt trợ năng") }
+            }) { Text(Loc.t(R.string.open_accessibility_settings)) }
             Text(
-                "Nếu công tắc bị mờ (Android 13 trở lên, app cài ngoài cửa hàng): mở Thông tin ứng dụng, bấm dấu ⋮ rồi chọn " +
-                    "\"Cho phép cài đặt bị hạn chế\", sau đó quay lại bật trợ năng.",
+                Loc.t(R.string.if_the_switch_is_greyed_out),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             GlassTonalButton(onClick = {
@@ -213,48 +213,45 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            }) { Text("Mở thông tin ứng dụng") }
+            }) { Text(Loc.t(R.string.open_app_info)) }
         }
         HorizontalDivider()
 
-        Text("2. Ghi màn hình", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.s_2_screen_recording), style = MaterialTheme.typography.titleMedium)
         Text(
-            if (sharing) "Đang ghi màn hình." else "Chưa ghi. Hệ thống sẽ hỏi xác nhận; hãy chọn chia sẻ toàn màn hình.",
+            if (sharing) Loc.t(R.string.recording_the_screen) else Loc.t(R.string.not_recording_the_system_will_ask),
             color = if (sharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
         if (sharing) {
-            GlassTonalButton(onClick = { ScreenCaptureService.stop(ctx) }) { Text("Dừng ghi màn hình") }
+            GlassTonalButton(onClick = { ScreenCaptureService.stop(ctx) }) { Text(Loc.t(R.string.stop_screen_recording)) }
         } else {
             GlassPrimaryButton(onClick = {
                 val hasAudio = Build.VERSION.SDK_INT < 29 ||
                     ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (hasAudio) consent.launch(ScreenCaptureService.consentIntent(ctx))
                 else askAudio.launch(Manifest.permission.RECORD_AUDIO)
-            }) { Text("Bật ghi màn hình") }
+            }) { Text(Loc.t(R.string.start_screen_recording)) }
         }
         Text(
-            "Android 14 trở lên: mỗi lần dừng là phải bật lại. Màn hình chia sẻ hiện cả thông báo, mật khẩu đang nhập " +
-                "và nội dung riêng tư. Ứng dụng đặt cờ chặn chụp màn hình (ví dụ app ngân hàng) sẽ hiện màn đen.",
+            Loc.t(R.string.android_14_you_have_to_turn),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            "Âm thanh: máy này truyền cả tiếng đang phát cho bên xem (Android 10 trở lên, cần quyền Ghi âm). " +
-                "Bạn có thể tắt tiếng hoặc giảm âm lượng máy này, bên xem vẫn nghe. " +
-                "Ứng dụng chặn bắt âm thanh (một số app nhạc/gọi điện) sẽ im lặng.",
+            Loc.t(R.string.audio_this_device_sends_the_sound),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider()
 
-        Text("Nâng cao: Shizuku (tuỳ chọn)", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.advanced_shizuku_optional), style = MaterialTheme.typography.titleMedium)
         Text(
             when (privState) {
-                PrivState.NOT_INSTALLED -> "Chưa cài Shizuku."
-                PrivState.NOT_RUNNING -> "Đã cài nhưng Shizuku chưa chạy. Mở Shizuku và khởi động (cần bật lại sau mỗi lần khởi động máy nếu không root)."
-                PrivState.NEED_PERMISSION -> "Shizuku đang chạy. App này chưa được cấp quyền."
-                PrivState.IDLE -> "Sẵn sàng. Bật công tắc bên dưới để dùng."
-                PrivState.CONNECTING -> "Đang kết nối dịch vụ đặc quyền…"
-                PrivState.READY -> "Dịch vụ Shizuku đã sẵn sàng."
-                PrivState.UNSUPPORTED -> privError ?: "Máy này không dùng được Shizuku."
+                PrivState.NOT_INSTALLED -> Loc.t(R.string.shizuku_isn_t_installed)
+                PrivState.NOT_RUNNING -> Loc.t(R.string.installed_but_shizuku_isn_t_running)
+                PrivState.NEED_PERMISSION -> Loc.t(R.string.shizuku_is_running_this_app_hasn)
+                PrivState.IDLE -> Loc.t(R.string.ready_turn_on_the_switch_below)
+                PrivState.CONNECTING -> Loc.t(R.string.connecting_to_the_privileged_service)
+                PrivState.READY -> Loc.t(R.string.the_shizuku_service_is_ready)
+                PrivState.UNSUPPORTED -> privError ?: Loc.t(R.string.shizuku_can_t_be_used_on)
             },
             color = when (privState) {
                 PrivState.READY -> MaterialTheme.colorScheme.primary
@@ -265,14 +262,14 @@ fun RemoteHostScreen(onBack: () -> Unit) {
         when (privState) {
             PrivState.NOT_INSTALLED, PrivState.NOT_RUNNING ->
                 GlassTonalButton(onClick = { vm.privOpen() }) {
-                    Text(if (privState == PrivState.NOT_INSTALLED) "Tải Shizuku" else "Mở Shizuku")
+                    Text(if (privState == PrivState.NOT_INSTALLED) Loc.t(R.string.get_shizuku) else Loc.t(R.string.open_shizuku))
                 }
-            PrivState.NEED_PERMISSION -> GlassPrimaryButton(onClick = { vm.privRequest() }) { Text("Cấp quyền Shizuku") }
+            PrivState.NEED_PERMISSION -> GlassPrimaryButton(onClick = { vm.privRequest() }) { Text(Loc.t(R.string.grant_shizuku_permission)) }
             else -> Unit
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Chèn cảm ứng bằng Shizuku thay cho trợ năng",
+                Loc.t(R.string.inject_touch_with_shizuku_instead_of),
                 Modifier.weight(1f),
                 color = if (privOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -284,7 +281,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Cho thiết bị được phép tắt màn hình máy này từ xa",
+                Loc.t(R.string.allow_permitted_devices_to_turn_this),
                 Modifier.weight(1f),
                 color = if (privScreenOff) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -295,18 +292,16 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             )
         }
         if (screenIsOff) Text(
-            "Màn hình đang bị tắt từ xa. Bấm nút nguồn để bật lại ngay.",
+            Loc.t(R.string.the_screen_is_turned_off_remotely),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         )
         Text(
-            "Tắt màn hình: máy vẫn thức, không khoá, vẫn ghi hình và nhận cảm ứng (như scrcpy). Công tắc này riêng, mặc định tắt. " +
-                "Máy rung 1 lần mỗi khi bị tắt màn hình. Màn hình tự bật lại khi phiên kết thúc, khi mất kết nối quá 15 giây, " +
-                "khi bạn tắt công tắc, hoặc bấm nút nguồn. Một số máy có thể làm hình ghi bị đứng khi màn hình tắt; nếu vậy hãy bật lại.",
+            Loc.t(R.string.screen_off_the_device_stays_awake),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Cho thiết bị được phép khoá cảm ứng vật lý máy này (chống loạn cảm ứng)",
+                Loc.t(R.string.allow_permitted_devices_to_lock_this),
                 Modifier.weight(1f),
                 color = if (privTouchLock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -317,46 +312,38 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             )
         }
         if (touchIsLocked) Text(
-            "Cảm ứng máy này đang bị khoá từ xa. Tự mở khi phiên kết thúc hoặc mất kết nối quá 20 giây.",
+            Loc.t(R.string.this_device_s_touch_is_locked),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         )
         Text(
-            "Khoá cảm ứng: bên điều khiển bấm \"Khoá cảm ứng\" thì máy này bỏ qua mọi chạm thật bằng ngón tay (hết loạn cảm ứng), " +
-                "còn chạm từ xa vẫn hoạt động. Dùng Shizuku để giữ độc quyền thiết bị cảm ứng; nút nguồn/âm lượng vẫn dùng được. " +
-                "Công tắc riêng, mặc định tắt. Đừng đặt ngón tay lên màn hình đúng lúc khoá/mở khoá. Một số máy/ROM có thể chặn việc này.",
+            Loc.t(R.string.touch_lock_when_the_controller_taps),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            "Đây là lựa chọn của riêng bạn trên máy này: không thiết bị nào bật được từ xa. Khi bật, thiết bị được phép (danh sách bên dưới) " +
-                "chạm bằng quyền shell, nên nhiều ngón, vuốt nhanh và game mượt hơn trợ năng. Tắt công tắc là ngắt ngay và quay về trợ năng. " +
-                "Vẫn cần đang ghi màn hình; thông báo và rung khi có thiết bị kết nối không đổi. Nếu không có trợ năng, nhãn đỏ nổi " +
-                "sẽ không hiện, chỉ còn thông báo.",
+            Loc.t(R.string.this_is_your_own_choice_on),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider()
 
-        Text("Hoặc: chế độ khung dây (không ghi màn hình)", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.or_wireframe_mode_no_screen_recording), style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (tree) "Đang bật." else "Đang tắt.",
+                if (tree) Loc.t(R.string.enabled_2) else Loc.t(R.string.disabled),
                 Modifier.weight(1f),
                 color = if (tree) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             WdsSwitch(checked = tree, enabled = accessibility, onCheckedChange = { vm.setTree(it) })
         }
         Text(
-            "Không ghi hình và không cần hộp thoại ghi màn hình: thiết bị được phép chỉ thấy chữ và vị trí các nút trên màn hình " +
-                "(vẽ lại thành khung) và vẫn chạm điều khiển được. Ô mật khẩu bị che. Game, video, ảnh gần như không có phần tử " +
-                "giao diện nên sẽ hiện trống. Cần bật trợ năng (bước 1) và thiết bị phải nằm trong danh sách bên dưới. " +
-                "Tắt công tắc này là ngắt phiên ngay; khi có thiết bị kết nối, màn hình hiện nhãn đỏ và máy báo rung.",
+            Loc.t(R.string.no_recording_and_no_screen_recording),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider()
 
-        Text("Chia sẻ vị trí (GPS)", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.location_sharing_gps), style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (locSharing) "Đang bật." else "Đang tắt.",
+                if (locSharing) Loc.t(R.string.enabled_2) else Loc.t(R.string.disabled),
                 Modifier.weight(1f),
                 color = if (locSharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -368,7 +355,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
         }
         if (locSharing && !bgLocation) {
             Text(
-                "Để vẫn định vị được khi bạn thoát app / vuốt tắt app, hãy đặt quyền Vị trí thành \"Luôn cho phép\".",
+                Loc.t(R.string.to_keep_locating_even_after_you),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
             )
             GlassPrimaryButton(onClick = {
@@ -377,26 +364,24 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            }) { Text("Luôn cho phép vị trí") }
+            }) { Text(Loc.t(R.string.always_allow_location)) }
             if (Build.VERSION.SDK_INT >= 30) Text(
-                "Trong trang mở ra: Quyền → Vị trí → Luôn cho phép (và bật \"Dùng vị trí chính xác\").",
+                Loc.t(R.string.on_the_page_that_opens_permissions),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         locViewer?.let {
-            ViewerBanner("Đang được xem vị trí bởi", it)
+            ViewerBanner(Loc.t(R.string.location_being_viewed_by), it)
         }
         Text(
-            "Cho thiết bị trong danh sách bên dưới xem vị trí máy này trên bản đồ. Định vị chỉ chạy lúc họ đang mở màn hình \"Xem vị trí\" " +
-                "và tắt ngay khi họ thoát; máy hiện thông báo trong lúc có người xem. Công tắc tự tắt khi khởi động lại app. " +
-                "Muốn theo dõi ổn định khi tắt màn hình, nên bật \"không hạn chế\" (chạy nền) cho app.",
+            Loc.t(R.string.let_the_devices_in_the_list),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider()
 
-        Text("3. Thiết bị được phép điều khiển", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.s_3_devices_allowed_to_control), style = MaterialTheme.typography.titleMedium)
         if (devices.isEmpty()) {
-            Text("Chưa có thiết bị nào được ghép nối.", style = MaterialTheme.typography.bodyMedium)
+            Text(Loc.t(R.string.no_devices_are_paired_yet), style = MaterialTheme.typography.bodyMedium)
         }
         devices.forEach { d ->
             val fp = d.fingerprint ?: return@forEach
@@ -406,8 +391,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             }
         }
         Text(
-            "Thiết bị được bật ở đây có thể thấy và chạm vào mọi thứ trên màn hình khi bạn đang chia sẻ. " +
-                "Chỉ bật cho máy của chính bạn. Gỡ ghép nối một thiết bị cũng thu hồi quyền này.",
+            Loc.t(R.string.devices_turned_on_here_can_see),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
           }

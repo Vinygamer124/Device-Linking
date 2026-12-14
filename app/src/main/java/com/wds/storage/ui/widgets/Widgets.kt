@@ -1,5 +1,8 @@
 package com.wds.storage.ui.widgets
 
+import androidx.annotation.StringRes
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.ui.common.GlassAlertDialog
 import com.wds.storage.ui.common.GlassTextButton
 import android.content.Context
@@ -95,28 +98,35 @@ import kotlinx.coroutines.delay
 // Danh mục widget
 // ---------------------------------------------------------------------------------------------
 
-enum class WidgetSize(val label: String) { SMALL("Nhỏ"), MEDIUM("Vừa"), LARGE("Lớn") }
+enum class WidgetSize(@StringRes val labelRes: Int) {
+    SMALL(R.string.small), MEDIUM(R.string.medium), LARGE(R.string.large);
+
+    val label: String get() = Loc.t(labelRes)
+}
 
 /** Mọi loại widget. Thứ tự khai báo = thứ tự hiển thị trên màn hình chính. */
 enum class WidgetKind(
     val id: String,
-    val title: String,
-    val desc: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descRes: Int,
     val size: WidgetSize,
     val icon: ImageVector,
     val defaultOn: Boolean,
 ) {
-    STORAGE("storage", "Dung lượng", "Vòng tròn dùng/trống của các máy online", WidgetSize.SMALL, Icons.Filled.Storage, true),
-    BATTERY("battery", "Pin", "Pin của các máy đã ghép nối", WidgetSize.SMALL, Icons.Filled.BatteryChargingFull, true),
-    NETWORK("network", "Mạng", "Kiểu kết nối và số máy online", WidgetSize.SMALL, Icons.Filled.Wifi, true),
-    SPEED("speed", "Tốc độ", "Tốc độ truyền trực tiếp, kèm biểu đồ", WidgetSize.SMALL, Icons.Filled.Speed, true),
-    QUICK("quick", "Thao tác nhanh", "Ghép nối, Tệp, Truyền, Cài đặt", WidgetSize.MEDIUM, Icons.Filled.Bolt, true),
-    TRANSFER("transfer", "Đang truyền", "Tiến trình truyền tệp hiện tại", WidgetSize.MEDIUM, Icons.Filled.SwapVert, true),
-    DEVICES("devices", "Thiết bị", "Dải biểu tượng các máy và trạng thái", WidgetSize.MEDIUM, Icons.Filled.PhoneAndroid, true),
-    CATEGORY("category", "Loại tệp", "Phân bổ dung lượng theo Video/Ảnh/Tài liệu", WidgetSize.LARGE, Icons.Filled.PieChart, true),
-    RECENT("recent", "Tệp gần đây", "Các tệp mới thêm", WidgetSize.LARGE, Icons.Filled.Schedule, true),
-    SECURITY("security", "Mã hóa", "Số tệp đã mã hóa AES-256", WidgetSize.SMALL, Icons.Filled.Lock, false),
-    FILES("files", "Tệp", "Tổng số tệp và dung lượng", WidgetSize.SMALL, Icons.Filled.Folder, false),
+    STORAGE("storage", R.string.storage, R.string.used_free_circle_for_online_devices, WidgetSize.SMALL, Icons.Filled.Storage, true),
+    BATTERY("battery", R.string.battery_label, R.string.battery_of_paired_devices, WidgetSize.SMALL, Icons.Filled.BatteryChargingFull, true),
+    NETWORK("network", R.string.network, R.string.connection_type_and_number_of_devices, WidgetSize.SMALL, Icons.Filled.Wifi, true),
+    SPEED("speed", R.string.speed, R.string.live_transfer_speed_with_a_graph, WidgetSize.SMALL, Icons.Filled.Speed, true),
+    QUICK("quick", R.string.quick_actions, R.string.pair_files_transfers_settings, WidgetSize.MEDIUM, Icons.Filled.Bolt, true),
+    TRANSFER("transfer", R.string.transferring, R.string.progress_of_the_current_file_transfer, WidgetSize.MEDIUM, Icons.Filled.SwapVert, true),
+    DEVICES("devices", R.string.devices, R.string.a_strip_of_device_icons_and, WidgetSize.MEDIUM, Icons.Filled.PhoneAndroid, true),
+    CATEGORY("category", R.string.file_types, R.string.storage_breakdown_by_video_photos_docume, WidgetSize.LARGE, Icons.Filled.PieChart, true),
+    RECENT("recent", R.string.recent_files, R.string.newly_added_files, WidgetSize.LARGE, Icons.Filled.Schedule, true),
+    SECURITY("security", R.string.encryption, R.string.number_of_aes_256_encrypted_files, WidgetSize.SMALL, Icons.Filled.Lock, false),
+    FILES("files", R.string.files, R.string.total_number_of_files_and_storage, WidgetSize.SMALL, Icons.Filled.Folder, false);
+
+    val title: String get() = Loc.t(titleRes)
+    val desc: String get() = Loc.t(descRes)
 }
 
 /** Lưu widget nào đang bật (SharedPreferences, không đụng tới cơ sở dữ liệu/cài đặt chính). */
@@ -296,7 +306,7 @@ private fun usageColor(fraction: Float): Color {
 private fun StorageWidget(d: WidgetData) {
     val p = rememberGlassPalette()
     val f = if (d.totalBytes > 0) d.usedBytes.toFloat() / d.totalBytes else 0f
-    SmallShell("Dung lượng", Icons.Filled.Storage, usageColor(f)) {
+    SmallShell(Loc.t(R.string.storage), Icons.Filled.Storage, usageColor(f)) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
             Ring(f, usageColor(f), Modifier.fillMaxHeight().aspectRatio(1f), stroke = 9.dp) {
                 Text(
@@ -307,7 +317,7 @@ private fun StorageWidget(d: WidgetData) {
             }
         }
         Text(
-            if (d.totalBytes > 0) "Trống ${formatBytes((d.totalBytes - d.usedBytes).coerceAtLeast(0))}" else "Chưa có máy online",
+            if (d.totalBytes > 0) Loc.t(R.string.free_2, formatBytes((d.totalBytes - d.usedBytes).coerceAtLeast(0))) else Loc.t(R.string.no_devices_online),
             style = MaterialTheme.typography.bodySmall,
             color = p.inkSoft,
             maxLines = 1,
@@ -320,10 +330,10 @@ private fun StorageWidget(d: WidgetData) {
 private fun BatteryWidget(d: WidgetData) {
     val p = rememberGlassPalette()
     val list = d.devices.filter { !it.isLocal && it.batteryPct >= 0 }.take(3)
-    SmallShell("Pin", Icons.Filled.BatteryChargingFull, p.green) {
+    SmallShell(Loc.t(R.string.battery_label), Icons.Filled.BatteryChargingFull, p.green) {
         if (list.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Chưa có dữ liệu pin", style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
+                Text(Loc.t(R.string.no_battery_data_yet), style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.SpaceEvenly) {
@@ -365,7 +375,7 @@ private fun NetworkWidget(d: WidgetData) {
     val net = d.network.trim()
     val isWifi = net.contains("wi", ignoreCase = true)
     val online = net.isNotEmpty()
-    SmallShell("Mạng", if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt, p.indigo) {
+    SmallShell(Loc.t(R.string.network), if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt, p.indigo) {
         Spacer(Modifier.weight(1f))
         Box(
             Modifier.size(44.dp).clip(CircleShape).background(p.indigo.copy(alpha = if (p.dark) 0.25f else 0.14f)),
@@ -378,12 +388,12 @@ private fun NetworkWidget(d: WidgetData) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (online) net else "Ngoại tuyến",
+            if (online) net else Loc.t(R.string.offline),
             style = MaterialTheme.typography.titleMedium,
             color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "${d.onlineRemote}/${d.totalRemote} máy online",
+            Loc.t(R.string.devices_online_2, d.onlineRemote, d.totalRemote),
             style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 1,
         )
     }
@@ -402,7 +412,7 @@ private fun SpeedWidget(d: WidgetData, a: WidgetActions) {
             delay(1_000)
         }
     }
-    SmallShell("Tốc độ", Icons.Filled.Speed, p.orange, onClick = a.onTransfer) {
+    SmallShell(Loc.t(R.string.speed), Icons.Filled.Speed, p.orange, onClick = a.onTransfer) {
         Spacer(Modifier.weight(1f))
         Text(
             formatSpeed(current),
@@ -433,17 +443,17 @@ private fun SpeedWidget(d: WidgetData, a: WidgetActions) {
 @Composable
 private fun SecurityWidget(d: WidgetData) {
     val p = rememberGlassPalette()
-    SmallShell("Mã hóa", Icons.Filled.Lock, p.green) {
+    SmallShell(Loc.t(R.string.encryption), Icons.Filled.Lock, p.green) {
         Spacer(Modifier.weight(1f))
         Text(d.encryptedCount.toString(), style = MaterialTheme.typography.headlineLarge, color = p.ink)
-        Text("tệp đã mã hóa AES-256", style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
+        Text(Loc.t(R.string.aes_256_encrypted_files), style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
     }
 }
 
 @Composable
 private fun FilesCountWidget(d: WidgetData, a: WidgetActions) {
     val p = rememberGlassPalette()
-    SmallShell("Tệp", Icons.Filled.Folder, p.orange, onClick = a.onFiles) {
+    SmallShell(Loc.t(R.string.files), Icons.Filled.Folder, p.orange, onClick = a.onFiles) {
         Spacer(Modifier.weight(1f))
         Text(d.files.size.toString(), style = MaterialTheme.typography.headlineLarge, color = p.ink)
         Text(
@@ -460,22 +470,22 @@ private fun FilesCountWidget(d: WidgetData, a: WidgetActions) {
 @Composable
 private fun QuickActionsWidget(a: WidgetActions) {
     val p = rememberGlassPalette()
-    WidgetShell("Thao tác nhanh", Icons.Filled.Bolt, p.yellow, Modifier.fillMaxWidth()) {
+    WidgetShell(Loc.t(R.string.quick_actions), Icons.Filled.Bolt, p.yellow, Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassTile(Icons.Filled.Add, "Ghép nối", false, Modifier.weight(1f), a.onPair, p.blue)
-            GlassTile(Icons.Filled.Folder, "Tệp", false, Modifier.weight(1f), a.onFiles, p.orange)
-            GlassTile(Icons.Filled.SwapVert, "Truyền", false, Modifier.weight(1f), a.onTransfer, p.green)
-            GlassTile(Icons.Filled.Settings, "Cài đặt", false, Modifier.weight(1f), a.onSettings, p.inkSoft)
+            GlassTile(Icons.Filled.Add, Loc.t(R.string.pair), false, Modifier.weight(1f), a.onPair, p.blue)
+            GlassTile(Icons.Filled.Folder, Loc.t(R.string.files), false, Modifier.weight(1f), a.onFiles, p.orange)
+            GlassTile(Icons.Filled.SwapVert, Loc.t(R.string.transfers), false, Modifier.weight(1f), a.onTransfer, p.green)
+            GlassTile(Icons.Filled.Settings, Loc.t(R.string.settings), false, Modifier.weight(1f), a.onSettings, p.inkSoft)
         }
     }
 }
 
 private fun directionLabel(dir: String) = when (dir) {
-    TransferDirection.UPLOAD -> "Tải lên"
-    TransferDirection.COPY -> "Sao chép"
-    TransferDirection.MOVE -> "Di chuyển"
-    else -> "Tải xuống"
+    TransferDirection.UPLOAD -> Loc.t(R.string.upload)
+    TransferDirection.COPY -> Loc.t(R.string.copy)
+    TransferDirection.MOVE -> Loc.t(R.string.move)
+    else -> Loc.t(R.string.download)
 }
 
 @Composable
@@ -485,8 +495,8 @@ private fun TransferWidget(d: WidgetData, a: WidgetActions) {
         .ifEmpty { d.transfers.filter { it.state in setOf(TransferState.QUEUED, TransferState.WAITING, TransferState.PAUSED) } }
     val cur = active.firstOrNull()
     WidgetShell(
-        "Đang truyền", Icons.Filled.SwapVert, p.green, Modifier.fillMaxWidth(),
-        trailing = if (active.size > 1) "+${active.size - 1} nữa" else null,
+        Loc.t(R.string.transferring), Icons.Filled.SwapVert, p.green, Modifier.fillMaxWidth(),
+        trailing = if (active.size > 1) Loc.t(R.string.more, active.size - 1) else null,
         onClick = a.onTransfer,
     ) {
         Spacer(Modifier.height(10.dp))
@@ -494,8 +504,8 @@ private fun TransferWidget(d: WidgetData, a: WidgetActions) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = p.green, modifier = Modifier.size(28.dp))
                 Column {
-                    Text("Không có tiến trình nào", style = MaterialTheme.typography.titleMedium, color = p.ink)
-                    Text("Mọi tệp đã truyền xong", style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
+                    Text(Loc.t(R.string.no_transfers_in_progress_2), style = MaterialTheme.typography.titleMedium, color = p.ink)
+                    Text(Loc.t(R.string.all_files_have_finished_transferring), style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
                 }
             }
         } else {
@@ -525,7 +535,7 @@ private fun TransferWidget(d: WidgetData, a: WidgetActions) {
 private fun DevicesWidget(d: WidgetData) {
     val p = rememberGlassPalette()
     WidgetShell(
-        "Thiết bị", Icons.Filled.PhoneAndroid, p.blue, Modifier.fillMaxWidth(),
+        Loc.t(R.string.devices), Icons.Filled.PhoneAndroid, p.blue, Modifier.fillMaxWidth(),
         trailing = "${d.onlineRemote}/${d.totalRemote} online",
     ) {
         Spacer(Modifier.height(12.dp))
@@ -541,7 +551,7 @@ private fun DevicesWidget(d: WidgetData) {
                         ) { StatusDot(dev.isOnline) }
                     }
                     Text(
-                        if (dev.isLocal) "Máy này" else dev.name,
+                        if (dev.isLocal) Loc.t(R.string.this_device_3) else dev.name,
                         style = MaterialTheme.typography.labelMedium, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -593,14 +603,14 @@ private fun CategoryWidget(d: WidgetData, a: WidgetActions) {
     }
     val total = sums.first.values.sum()
     WidgetShell(
-        "Loại tệp", Icons.Filled.PieChart, p.purple, Modifier.fillMaxWidth(),
-        trailing = "${d.files.size} tệp", onClick = a.onFiles,
+        Loc.t(R.string.file_types), Icons.Filled.PieChart, p.purple, Modifier.fillMaxWidth(),
+        trailing = Loc.t(R.string.files_3, d.files.size), onClick = a.onFiles,
     ) {
         Spacer(Modifier.height(8.dp))
         Text(formatBytes(total), style = MaterialTheme.typography.headlineMedium, color = p.ink)
         Spacer(Modifier.height(10.dp))
         if (total <= 0L) {
-            Text("Chưa có tệp nào.", style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
+            Text(Loc.t(R.string.no_files_yet), style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
         } else {
             Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 cats.forEach { c ->
@@ -628,10 +638,10 @@ private fun CategoryWidget(d: WidgetData, a: WidgetActions) {
 private fun RecentFilesWidget(d: WidgetData, a: WidgetActions) {
     val p = rememberGlassPalette()
     val recent = remember(d.files) { d.files.sortedByDescending { it.createdAt }.take(4) }
-    WidgetShell("Tệp gần đây", Icons.Filled.Schedule, p.pink, Modifier.fillMaxWidth(), onClick = a.onFiles) {
+    WidgetShell(Loc.t(R.string.recent_files), Icons.Filled.Schedule, p.pink, Modifier.fillMaxWidth(), onClick = a.onFiles) {
         Spacer(Modifier.height(6.dp))
         if (recent.isEmpty()) {
-            Text("Chưa có tệp nào.", style = MaterialTheme.typography.bodySmall, color = p.inkSoft, modifier = Modifier.padding(vertical = 8.dp))
+            Text(Loc.t(R.string.no_files_yet), style = MaterialTheme.typography.bodySmall, color = p.inkSoft, modifier = Modifier.padding(vertical = 8.dp))
         }
         recent.forEachIndexed { i, f ->
             val c = FileCategory.of(f.mimeType)
@@ -668,12 +678,12 @@ fun WidgetPickerDialog(
     val p = rememberGlassPalette()
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Widget màn hình chính") },
+        title = { Text(Loc.t(R.string.home_screen_widgets)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 WidgetSize.entries.forEach { size ->
                     Text(
-                        "Cỡ ${size.label.lowercase()}",
+                        Loc.t(R.string.size, size.label.lowercase()),
                         style = MaterialTheme.typography.bodySmall, color = p.inkSoft, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                     )
@@ -696,7 +706,7 @@ fun WidgetPickerDialog(
                 }
             }
         },
-        confirmButton = { GlassTextButton(onClick = onDismiss) { Text("Xong", fontWeight = FontWeight.SemiBold) } },
-        dismissButton = { GlassTextButton(onClick = { onChange(WidgetPrefs.defaults()) }) { Text("Mặc định") } },
+        confirmButton = { GlassTextButton(onClick = onDismiss) { Text(Loc.t(R.string.done_label), fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { GlassTextButton(onClick = { onChange(WidgetPrefs.defaults()) }) { Text(Loc.t(R.string.default_label)) } },
     )
 }

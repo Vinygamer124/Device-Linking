@@ -1,5 +1,7 @@
 package com.wds.storage.rendezvous
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.network.PeerClient
 import com.wds.storage.network.PeerConnection
@@ -32,7 +34,7 @@ class PeerDialer(
     private fun setRoute(id: String, r: Route) = _routes.update { it + (id to r) }
 
     suspend fun connect(d: DeviceEntity): PeerConnection {
-        val fp = d.fingerprint ?: throw ConnectException("Thiết bị chưa được ghép nối")
+        val fp = d.fingerprint ?: throw ConnectException(Loc.t(R.string.the_device_isn_t_paired))
         val host = d.host?.takeIf { it.isNotBlank() && d.port in 1..65535 }
         val c = client.connect(host, d.port, fp)
         setRoute(d.id, classify(host, c))

@@ -1,5 +1,8 @@
 package com.wds.storage.remote
 
+import androidx.annotation.StringRes
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.network.Frames
 
 /**
@@ -76,18 +79,20 @@ object Rc {
  */
 enum class RcQuality(
     val id: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val maxEdge: Int,
     val fps: Int,
     val startBps: Int,
     val minBps: Int,
     val maxBps: Int,
 ) {
-    AUTO("auto", "Tự động (khuyên dùng)", 1280, 60, 2_500_000, 500_000, 5_000_000),
-    LOW("low", "Thấp — mượt, tiết kiệm mạng", 854, 24, 1_000_000, 300_000, 1_500_000),
-    BALANCED("medium", "Cân bằng", 1280, 30, 3_000_000, 800_000, 4_000_000),
-    HIGH("high", "Cao", 1920, 30, 6_000_000, 2_000_000, 8_000_000),
-    ULTRA("ultra", "Rất nét (cần mạng LAN tốt)", 2560, 60, 12_000_000, 4_000_000, 16_000_000);
+    AUTO("auto", R.string.auto_recommended, 1280, 60, 2_500_000, 500_000, 5_000_000),
+    LOW("low", R.string.low_smooth_saves_data, 854, 24, 1_000_000, 300_000, 1_500_000),
+    BALANCED("medium", R.string.balanced, 1280, 30, 3_000_000, 800_000, 4_000_000),
+    HIGH("high", R.string.quality_high, 1920, 30, 6_000_000, 2_000_000, 8_000_000),
+    ULTRA("ultra", R.string.very_sharp_needs_a_good_lan, 2560, 60, 12_000_000, 4_000_000, 16_000_000);
+
+    val label: String get() = Loc.t(labelRes)
 
     companion object {
         fun byId(id: String?): RcQuality = values().firstOrNull { it.id == id } ?: AUTO

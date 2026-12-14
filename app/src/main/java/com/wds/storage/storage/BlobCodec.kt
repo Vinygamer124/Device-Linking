@@ -1,5 +1,7 @@
 package com.wds.storage.storage
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -100,7 +102,7 @@ object NoneCodec : BlobCodec {
                 val magic = ByteArray(4).also { bb.get(it) }
                 val ok = magic.contentEquals(MAGIC) && bb.get() == VERSION && bb.get() == CIPHER_NONE &&
                     bb.short.toInt() == 0 && bb.long == plainSize
-                if (!ok) throw IOException("Blob có định dạng không hợp lệ")
+                if (!ok) throw IOException(Loc.t(R.string.the_blob_has_an_invalid_format))
             }
 
             override fun flush() = out.flush()

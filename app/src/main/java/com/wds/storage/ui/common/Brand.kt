@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +24,7 @@ import androidx.compose.ui.unit.dp
 /** Hãng thiết bị (Samsung, Xiaomi…) kèm màu nhận diện. */
 data class Brand(val name: String, val color: Color)
 
-private val UNKNOWN = Brand("Khác", Color(0xFF78909C))
+private val UNKNOWN: Brand get() = Brand(Loc.t(R.string.other), Color(0xFF78909C))
 
 private val BRANDS: List<Pair<Brand, Regex>> = listOf(
     Brand("Samsung", Color(0xFF1428A0)) to Regex("samsung|galaxy|\\bsm-[a-z0-9]"),

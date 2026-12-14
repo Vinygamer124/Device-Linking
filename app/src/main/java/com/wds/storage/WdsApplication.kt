@@ -1,6 +1,7 @@
 package com.wds.storage
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.wds.storage.chat.ChatManager
@@ -133,7 +134,7 @@ class AppContainer(private val app: Application) {
             launch {
                 delay(UPDATE_FIRST_DELAY_MS) // để app dựng xong và có mạng rồi mới hỏi GitHub
                 while (true) {
-                    updates.checkIfDue() // tự bỏ qua nếu chưa tới 6 giờ kể từ lần hỏi trước
+                    updates.checkIfDue() // skipped automatically if the last check was less than an hour ago
                     delay(UPDATE_POLL_MS)
                 }
             }
@@ -162,8 +163,15 @@ class WdsApplication : Application() {
 
     val viewModelFactory: ViewModelProvider.Factory by lazy { AppViewModelFactory(container) }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Loc.init(base) // language must be known before anything else builds a user-visible string
+    }
+
     override fun onCreate() {
         super.onCreate()
+        Loc.init(this)
+        Loc.syncSystem()
         container = AppContainer(this)
         // Giữ bản ghi thiết bị cục bộ luôn khớp với cài đặt (tên, quota).
         container.appScope.launch {

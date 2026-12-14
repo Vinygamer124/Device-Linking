@@ -1,5 +1,7 @@
 package com.wds.storage.network
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.util.Log
 import com.wds.storage.database.DeviceDao
 import com.wds.storage.device.DeviceRepository
@@ -133,7 +135,7 @@ class UsbDiscovery(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Nghe beacon USB lỗi: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.usb_beacon_listener_error, e.javaClass.simpleName, e.message))
                 delay(5_000)
             }
         }

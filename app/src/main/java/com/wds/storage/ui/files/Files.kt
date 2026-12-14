@@ -1,5 +1,7 @@
 package com.wds.storage.ui.files
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -191,11 +193,11 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
                 val views = byFile[f.fileId].orEmpty().map { r ->
                     val d = byId[r.deviceId]
                     ReplicaView(
-                        r.deviceId, d?.name ?: "Thiết bị đã xóa", r.state,
+                        r.deviceId, d?.name ?: Loc.t(R.string.removed_device), r.state,
                         d != null && (d.isLocal || d.isOnline), r.deviceId == f.storageDeviceId,
                     )
                 }.sortedByDescending { it.primary }
-                FileRow(f, byId[f.storageDeviceId]?.name ?: "Thiết bị đã xóa", views)
+                FileRow(f, byId[f.storageDeviceId]?.name ?: Loc.t(R.string.removed_device), views)
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -207,7 +209,7 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
                 val d = byId[id]
                 FileGroup(
                     deviceId = id,
-                    deviceName = d?.name ?: "Thiết bị đã xóa",
+                    deviceName = d?.name ?: Loc.t(R.string.removed_device),
                     brand = if (d != null) brandOf(d.name, d.isLocal) else brandOf("", false),
                     isLocal = d?.isLocal == true,
                     online = d != null && (d.isLocal || d.isOnline),
@@ -226,12 +228,12 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
     fun uploadAll(uris: List<Uri>, deviceId: String) = viewModelScope.launch {
         val errors = mutableListOf<String>()
         for (uri in uris) {
-            c.transferEngine.enqueueUpload(uri, deviceId).exceptionOrNull()?.let { errors += it.message ?: "Lỗi không xác định" }
+            c.transferEngine.enqueueUpload(uri, deviceId).exceptionOrNull()?.let { errors += it.message ?: Loc.t(R.string.unknown_error) }
         }
         message.value = when {
             errors.isEmpty() -> null
             uris.size == 1 -> errors.first()
-            else -> "${errors.size}/${uris.size} tệp không tải lên được: ${errors.first()}"
+            else -> Loc.t(R.string.files_couldn_t_be_uploaded, errors.size, uris.size, errors.first())
         }
     }
 
@@ -351,11 +353,11 @@ fun FilesScreen() {
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Tệp",
+                title = Loc.t(R.string.files),
                 progress = titleProgress,
                 trailing = {
                     Box {
-                        GlassIconButton(Icons.Filled.FilterList, "Lọc và cách xem", onClick = { filterMenu = true })
+                        GlassIconButton(Icons.Filled.FilterList, Loc.t(R.string.filter_and_view), onClick = { filterMenu = true })
                         GlassDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                             FileCategory.entries.forEach { c ->
                                 DropdownMenuItem(
@@ -365,7 +367,7 @@ fun FilesScreen() {
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text(if (grid) "Xem dạng danh sách" else "Xem dạng thẻ") },
+                                text = { Text(if (grid) Loc.t(R.string.list_view) else Loc.t(R.string.card_view)) },
                                 leadingIcon = {
                                     Icon(if (grid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView, contentDescription = null)
                                 },
@@ -400,17 +402,17 @@ fun FilesScreen() {
                             cursorBrush = SolidColor(pal.blue),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
-                                    if (query.isEmpty()) Text("Tìm kiếm", style = MaterialTheme.typography.bodyLarge, color = pal.inkSoft)
+                                    if (query.isEmpty()) Text(Loc.t(R.string.search), style = MaterialTheme.typography.bodyLarge, color = pal.inkSoft)
                                     inner()
                                 }
                             },
                         )
                     }
-                    GlassFab(Icons.Filled.Close, "Đóng tìm kiếm", onClick = { vm.query.value = ""; searchOpen = false })
+                    GlassFab(Icons.Filled.Close, Loc.t(R.string.close_search), onClick = { vm.query.value = ""; searchOpen = false })
                 } else {
-                    GlassFab(Icons.Filled.Search, "Tìm kiếm", onClick = { searchOpen = true })
+                    GlassFab(Icons.Filled.Search, Loc.t(R.string.search), onClick = { searchOpen = true })
                     Spacer(Modifier.weight(1f))
-                    GlassFab(Icons.Filled.Upload, "Tải lên", onClick = { openLauncher.launch(arrayOf("*/*")) }, primary = true)
+                    GlassFab(Icons.Filled.Upload, Loc.t(R.string.upload), onClick = { openLauncher.launch(arrayOf("*/*")) }, primary = true)
                 }
             }
         },
@@ -423,13 +425,13 @@ fun FilesScreen() {
             verticalItemSpacing = 12.dp,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title", span = StaggeredGridItemSpan.FullLine) { GlassLargeTitle("Tệp") }
+            item(key = "title", span = StaggeredGridItemSpan.FullLine) { GlassLargeTitle(Loc.t(R.string.files)) }
             message?.let { m ->
                 item(key = "message", span = StaggeredGridItemSpan.FullLine) { Text(m, color = MaterialTheme.colorScheme.error) }
             }
             if (rows.isEmpty()) {
                 item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                    EmptyState("Chưa có tệp nào. Bấm nút tải lên ở góc dưới để chọn một hoặc nhiều tệp.")
+                    EmptyState(Loc.t(R.string.no_files_yet_tap_the_upload))
                 }
             }
             groups.forEach { g ->
@@ -493,11 +495,11 @@ fun FilesScreen() {
         val uris = pickedUris
         GlassAlertDialog(
             onDismissRequest = { pickedUris = emptyList() },
-            title = { Text(if (uris.size == 1) "Lưu tệp vào thiết bị nào?" else "Lưu ${uris.size} tệp vào thiết bị nào?") },
+            title = { Text(if (uris.size == 1) Loc.t(R.string.which_device_should_store_the_file) else Loc.t(R.string.which_device_should_store_files, uris.size)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val remote = targets.filter { !it.isLocal }
-                    if (remote.isEmpty()) Text("Chưa có điện thoại nào online để lưu. Hãy ghép nối và bật máy kia.")
+                    if (remote.isEmpty()) Text(Loc.t(R.string.no_phone_is_online_to_store))
                     remote.forEach { d ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
@@ -506,15 +508,15 @@ fun FilesScreen() {
                             }.padding(vertical = 8.dp),
                         ) {
                             Column {
-                                Text(if (d.isLocal) "${d.name} (máy này)" else d.name)
-                                Text("Còn trống: ${formatBytes(d.freeBytes)}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (d.isLocal) Loc.t(R.string.this_device, d.name) else d.name)
+                                Text(Loc.t(R.string.free, formatBytes(d.freeBytes)), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { GlassTextButton(onClick = { pickedUris = emptyList() }) { Text("Hủy") } },
+            dismissButton = { GlassTextButton(onClick = { pickedUris = emptyList() }) { Text(Loc.t(R.string.cancel_2)) } },
         )
     }
 
@@ -525,25 +527,24 @@ fun FilesScreen() {
         val stored = detail.replicas.count { it.state == ReplicaState.STORED }
         GlassAlertDialog(
             onDismissRequest = { detailId = null },
-            title = { Text("Vị trí lưu: ${f.originalName}") },
+            title = { Text(Loc.t(R.string.storage_location, f.originalName)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Kích thước lưu trên mỗi máy: ${formatBytes(f.blobSize)} (đã mã hóa). " +
-                            "Tải xuống sẽ lấy từ bản sao đang online, ưu tiên bản chính.",
+                        Loc.t(R.string.stored_size_on_each_device_encrypted, formatBytes(f.blobSize)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     detail.replicas.forEach { rep ->
                         GlassCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(8.dp)) {
                                 Text(
-                                    rep.deviceName + if (rep.primary) " (bản chính)" else "",
+                                    rep.deviceName + if (rep.primary) Loc.t(R.string.primary) else "",
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 val stateText = when (rep.state) {
-                                    ReplicaState.STORED -> "Đã lưu"
-                                    ReplicaState.PENDING -> "Đang chép"
-                                    else -> "Mất/hỏng"
+                                    ReplicaState.STORED -> Loc.t(R.string.stored)
+                                    ReplicaState.PENDING -> Loc.t(R.string.copying)
+                                    else -> Loc.t(R.string.missing_corrupted)
                                 }
                                 Text(
                                     "$stateText · ${if (rep.online) "online" else "offline"}",
@@ -551,7 +552,7 @@ fun FilesScreen() {
                                 )
                                 results[rep.deviceId]?.let {
                                     Text(
-                                        "Kiểm tra: ${it.detail}",
+                                        Loc.t(R.string.check, it.detail),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (it.ok == false) MaterialTheme.colorScheme.error
                                         else MaterialTheme.colorScheme.onSurface,
@@ -560,14 +561,14 @@ fun FilesScreen() {
                                 if (rep.state == ReplicaState.STORED) {
                                     Row {
                                         GlassTextButton(onClick = { picker = Triple(f.fileId, rep.deviceId, true); detailId = null }) {
-                                            Text("Di chuyển")
+                                            Text(Loc.t(R.string.move))
                                         }
                                         GlassTextButton(onClick = { picker = Triple(f.fileId, rep.deviceId, false); detailId = null }) {
-                                            Text("Sao chép")
+                                            Text(Loc.t(R.string.copy))
                                         }
                                         if (stored > 1) {
                                             GlassTextButton(onClick = { removeReplica = f.fileId to rep; detailId = null }) {
-                                                Text("Xóa bản này")
+                                                Text(Loc.t(R.string.delete_this_copy))
                                             }
                                         }
                                     }
@@ -576,16 +577,16 @@ fun FilesScreen() {
                         }
                     }
                     if (verifying == f.fileId) {
-                        Text("Đang kiểm tra…", style = MaterialTheme.typography.labelMedium)
+                        Text(Loc.t(R.string.checking), style = MaterialTheme.typography.labelMedium)
                     } else {
                         Row {
-                            GlassTextButton(onClick = { vm.verify(f.fileId, false) }) { Text("Kiểm tra nhanh") }
-                            GlassTextButton(onClick = { vm.verify(f.fileId, true) }) { Text("Kiểm tra sâu") }
+                            GlassTextButton(onClick = { vm.verify(f.fileId, false) }) { Text(Loc.t(R.string.quick_check)) }
+                            GlassTextButton(onClick = { vm.verify(f.fileId, true) }) { Text(Loc.t(R.string.deep_check)) }
                         }
                     }
                 }
             },
-            confirmButton = { GlassTextButton(onClick = { detailId = null }) { Text("Đóng") } },
+            confirmButton = { GlassTextButton(onClick = { detailId = null }) { Text(Loc.t(R.string.close)) } },
         )
     }
 
@@ -594,11 +595,11 @@ fun FilesScreen() {
             ?.filter { it.state == ReplicaState.STORED }?.map { it.deviceId }.orEmpty()
         GlassAlertDialog(
             onDismissRequest = { picker = null },
-            title = { Text(if (move) "Di chuyển tới thiết bị nào?" else "Sao chép tới thiết bị nào?") },
+            title = { Text(if (move) Loc.t(R.string.move_to_which_device) else Loc.t(R.string.copy_to_which_device)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val options = targets.filter { it.id != sourceId && it.id !in existing }
-                    if (options.isEmpty()) Text("Không có thiết bị online nào khác chưa giữ bản sao.")
+                    if (options.isEmpty()) Text(Loc.t(R.string.no_other_online_device_is_missing))
                     options.forEach { d ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
@@ -607,27 +608,26 @@ fun FilesScreen() {
                             }.padding(vertical = 8.dp),
                         ) {
                             Column {
-                                Text(if (d.isLocal) "${d.name} (máy này)" else d.name)
-                                Text("Còn trống: ${formatBytes(d.freeBytes)}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (d.isLocal) Loc.t(R.string.this_device, d.name) else d.name)
+                                Text(Loc.t(R.string.free, formatBytes(d.freeBytes)), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                     Text(
-                        "Nếu cả nguồn và đích đều là máy khác, hai máy đó phải đã ghép nối với nhau; " +
-                            "dữ liệu sẽ chuyển thẳng giữa chúng.",
+                        Loc.t(R.string.if_both_the_source_and_target),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             },
             confirmButton = {},
-            dismissButton = { GlassTextButton(onClick = { picker = null }) { Text("Hủy") } },
+            dismissButton = { GlassTextButton(onClick = { picker = null }) { Text(Loc.t(R.string.cancel_2)) } },
         )
     }
 
     removeReplica?.let { (fileId, rep) ->
         ConfirmWithPin(
-            title = "Xóa bản sao trên ${rep.deviceName}?",
-            message = "Các bản sao còn lại được giữ nguyên.",
+            title = Loc.t(R.string.delete_the_copy_on, rep.deviceName),
+            message = Loc.t(R.string.the_remaining_copies_are_kept),
             onDismiss = { removeReplica = null },
             onConfirm = { vm.removeReplica(fileId, rep.deviceId); removeReplica = null },
         )
@@ -635,8 +635,8 @@ fun FilesScreen() {
 
     deleteFile?.let { f ->
         ConfirmWithPin(
-            title = "Xóa \"${f.originalName}\"?",
-            message = "Dữ liệu sẽ bị xóa khỏi tất cả thiết bị đang giữ bản sao. Không thể hoàn tác.",
+            title = Loc.t(R.string.delete_3, f.originalName),
+            message = Loc.t(R.string.the_data_will_be_deleted_from),
             onDismiss = { deleteFile = null },
             onConfirm = { vm.delete(f.fileId); deleteFile = null },
         )
@@ -654,11 +654,11 @@ private fun DeviceHeader(g: FileGroup, collapsed: Boolean, onToggle: () -> Unit)
         BrandAvatar(g.brand, 36.dp)
         Column(Modifier.weight(1f)) {
             Text(
-                if (g.isLocal) "${g.deviceName} (máy này)" else g.deviceName,
+                if (g.isLocal) Loc.t(R.string.this_device, g.deviceName) else g.deviceName,
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                "${g.brand.name} · ${g.rows.size} tệp · ${formatBytes(g.bytes)}",
+                Loc.t(R.string.files_2, g.brand.name, g.rows.size, formatBytes(g.bytes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -666,7 +666,7 @@ private fun DeviceHeader(g: FileGroup, collapsed: Boolean, onToggle: () -> Unit)
         StatusDot(g.online)
         Icon(
             if (collapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-            contentDescription = if (collapsed) "Mở nhóm" else "Thu gọn nhóm",
+            contentDescription = if (collapsed) Loc.t(R.string.expand_group) else Loc.t(R.string.collapse_group),
         )
     }
 }
@@ -703,8 +703,8 @@ private fun FileListRow(
             val extra = r.replicas.count { !it.primary && it.state == ReplicaState.STORED }
             Text(
                 if (f.status == FileStatus.STORED) {
-                    "${formatBytes(f.size)} · ${formatDate(f.createdAt)}" + if (extra > 0) " · +$extra bản sao" else ""
-                } else "Đang tải lên (xem tab Truyền)",
+                    "${formatBytes(f.size)} · ${formatDate(f.createdAt)}" + if (extra > 0) Loc.t(R.string.copies, extra) else ""
+                } else Loc.t(R.string.uploading_see_the_transfers_tab),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -712,7 +712,7 @@ private fun FileListRow(
             )
             // Tệp mới nào cũng được mã hóa nên chỉ báo khi gặp tệp cũ chưa mã hóa.
             if (f.encryptionInfo?.contains("aes-256-gcm") != true) {
-                Text("Chưa mã hóa (tệp cũ)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                Text(Loc.t(R.string.not_encrypted_old_file), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
         }
         FileMenu(f.status == FileStatus.STORED, LocalContentColor.current, onDownload, onLocation, onDelete)
@@ -775,14 +775,14 @@ private fun FileNoteCard(
             val extra = r.replicas.count { !it.primary && it.state == ReplicaState.STORED }
             Text(
                 if (f.status == FileStatus.STORED) {
-                    formatBytes(f.size) + if (extra > 0) " · +$extra bản sao" else ""
-                } else "Đang tải lên (xem tab Truyền)",
+                    formatBytes(f.size) + if (extra > 0) Loc.t(R.string.copies, extra) else ""
+                } else Loc.t(R.string.uploading_see_the_transfers_tab),
                 style = MaterialTheme.typography.bodySmall,
                 color = p.inkSoft,
             )
             // Tệp mới nào cũng được mã hóa nên chỉ báo khi gặp tệp cũ chưa mã hóa.
             if (f.encryptionInfo?.contains("aes-256-gcm") != true) {
-                Text("Chưa mã hóa (tệp cũ)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                Text(Loc.t(R.string.not_encrypted_old_file), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -846,15 +846,15 @@ private fun FileMenu(
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menuOpen = true }, modifier = modifier) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Tùy chọn", tint = tint)
+            Icon(Icons.Filled.MoreVert, contentDescription = Loc.t(R.string.options), tint = tint)
         }
         GlassDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             if (stored) {
-                DropdownMenuItem(text = { Text("Tải xuống") }, onClick = { menuOpen = false; onDownload() })
-                DropdownMenuItem(text = { Text("Vị trí lưu") }, onClick = { menuOpen = false; onLocation() })
+                DropdownMenuItem(text = { Text(Loc.t(R.string.download)) }, onClick = { menuOpen = false; onDownload() })
+                DropdownMenuItem(text = { Text(Loc.t(R.string.storage_location_2)) }, onClick = { menuOpen = false; onLocation() })
             }
             DropdownMenuItem(
-                text = { Text("Xóa", color = MaterialTheme.colorScheme.error) },
+                text = { Text(Loc.t(R.string.delete_2), color = MaterialTheme.colorScheme.error) },
                 onClick = { menuOpen = false; onDelete() },
             )
         }
@@ -877,7 +877,7 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
         progress = 0f
         vm.previews.open(file) { progress = it }.fold(
             onSuccess = { path = it },
-            onFailure = { error = it.message ?: "Không mở được tệp" },
+            onFailure = { error = it.message ?: Loc.t(R.string.couldn_t_open_the_file) },
         )
     }
 
@@ -895,12 +895,12 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(err, color = Ios.colors.onMedia, textAlign = TextAlign.Center)
-                        GlassPrimaryButton(onClick = { retry++ }) { Text("Thử lại") }
+                        GlassPrimaryButton(onClick = { retry++ }) { Text(Loc.t(R.string.try_again)) }
                     }
                     else -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(progress = { progress })
                         Text(
-                            "Đang giải mã ${(progress * 100).toInt()}%",
+                            Loc.t(R.string.decrypting, (progress * 100).toInt()),
                             color = Ios.colors.onMedia, style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -911,7 +911,7 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                     Modifier.fillMaxWidth().align(Alignment.TopStart).background(Ios.colors.mediaScrim).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Đóng", tint = Ios.colors.onMedia) }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = Loc.t(R.string.close), tint = Ios.colors.onMedia) }
                     Text(
                         file.originalName, color = Ios.colors.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
@@ -923,10 +923,10 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                 }
                 if (files.size > 1) {
                     if (index > 0) IconButton(onClick = { index-- }, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Trước", tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = Loc.t(R.string.previous), tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
                     }
                     if (index < files.lastIndex) IconButton(onClick = { index++ }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                        Icon(Icons.Filled.ChevronRight, contentDescription = "Sau", tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Filled.ChevronRight, contentDescription = Loc.t(R.string.next_label), tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
                     }
                 }
             }
@@ -961,6 +961,6 @@ private fun ZoomableImage(file: File, vm: FilesViewModel) {
                 ),
             )
         }
-        if (failed) Text("Không đọc được ảnh này", color = Ios.colors.onMedia)
+        if (failed) Text(Loc.t(R.string.couldn_t_read_this_image), color = Ios.colors.onMedia)
     }
 }

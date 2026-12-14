@@ -1,5 +1,7 @@
 package com.wds.storage.discovery
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -56,10 +58,10 @@ class NsdDiscovery(
         info.setAttribute("name", name.take(40))
         runCatching { info.setAttribute("eid", endpointId()) }
         val l = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(i: NsdServiceInfo) { Log.i(TAG, "Đã đăng ký ${i.serviceName}") }
+            override fun onServiceRegistered(i: NsdServiceInfo) { Log.i(TAG, Loc.t(R.string.registered, i.serviceName)) }
             override fun onRegistrationFailed(i: NsdServiceInfo, code: Int) {
                 val self = this
-                Log.w(TAG, "Đăng ký lỗi $code (lần ${attempt + 1})")
+                Log.w(TAG, Loc.t(R.string.registration_error_attempt, code, attempt + 1))
                 // Một số máy (Samsung...) hay trả lỗi thoáng qua: không đăng ký được thì các máy khác không thấy ta.
                 if (attempt < REGISTER_RETRIES) {
                     scope.launch {
@@ -104,7 +106,7 @@ class NsdDiscovery(
                 found.update { it - info.serviceName }
             }
             override fun onDiscoveryStopped(type: String) {}
-            override fun onStartDiscoveryFailed(type: String, code: Int) { Log.w(TAG, "Discovery lỗi $code") }
+            override fun onStartDiscoveryFailed(type: String, code: Int) { Log.w(TAG, Loc.t(R.string.discovery_error, code)) }
             override fun onStopDiscoveryFailed(type: String, code: Int) {}
         }
         discListener = l

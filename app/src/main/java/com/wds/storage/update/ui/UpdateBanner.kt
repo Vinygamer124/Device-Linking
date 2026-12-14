@@ -1,5 +1,7 @@
 package com.wds.storage.update.ui
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,15 +53,15 @@ fun UpdateBanner(info: UpdateInfo, onDismiss: (() -> Unit)?, modifier: Modifier 
     ) {
         Icon(Icons.Filled.NewReleases, contentDescription = null, tint = p.readable(p.blue, 0.14f), modifier = Modifier.size(26.dp))
         Column(Modifier.weight(1f)) {
-            Text("Có bản cập nhật mới", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(Loc.t(R.string.new_update_available), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "${info.title} · nhấn để mở trang Release",
+                Loc.t(R.string.tap_to_open_the_release_page_2, info.title),
                 style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         if (onDismiss != null) {
             IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = "Ẩn", tint = p.inkSoft, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Close, contentDescription = Loc.t(R.string.hide), tint = p.inkSoft, modifier = Modifier.size(20.dp))
             }
         }
     }

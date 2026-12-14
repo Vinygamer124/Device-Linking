@@ -1,5 +1,7 @@
 package com.wds.storage.service
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.util.Log
 import com.wds.storage.database.DeviceDao
 import com.wds.storage.device.DeviceRepository
@@ -48,11 +50,11 @@ class ConnectionSupervisor(
             network.state.collectLatest { st ->
                 connected = st.connected
                 if (!st.connected) {
-                    Log.i(TAG, "Mất mạng")
+                    Log.i(TAG, Loc.t(R.string.network_lost))
                     deviceDao.setAllRemoteOffline()
                     return@collectLatest
                 }
-                Log.i(TAG, "Có mạng: ${st.transport}")
+                Log.i(TAG, Loc.t(R.string.network_available, st.transport))
                 delay(NETWORK_SETTLE_MS) // mạng hay chập chờn khi vừa đổi: gom các sự kiện liên tiếp
                 val port = serverPort()
                 if (port != 0) {
@@ -75,7 +77,7 @@ class ConnectionSupervisor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Tick lỗi: ${e.javaClass.simpleName}: ${e.message}")
+                    Log.w(TAG, Loc.t(R.string.tick_error, e.javaClass.simpleName, e.message))
                 }
             }
         }

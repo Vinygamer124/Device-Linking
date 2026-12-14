@@ -1,5 +1,7 @@
 package com.wds.storage.device
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.os.SystemClock
 import com.wds.storage.chat.ChatManager
 import com.wds.storage.network.Frames
@@ -99,8 +101,8 @@ class PeerRequestHandler(
             }
             "speed_test" -> handleSpeedTest(conn, msg)
             "screen_set" -> conn.send(remote.setScreenFromPeer(owner, msg.optBoolean("off")))
-            "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: "thiết bị khác", msg.optString("mode", "video"))
-            "loc_open" -> location.serve(conn, owner, repo.nameOf(owner) ?: "thiết bị khác")
+            "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device), msg.optString("mode", "video"))
+            "loc_open" -> location.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device))
             "msg" -> conn.send(jsonOf("t" to if (chat.onIncoming(owner, msg)) "msg_ok" else "error", "reason" to "bad_message"))
             "blob_claim" -> {
                 blobs.claim(owner, msg.getString("blobId"), Crypto.unb64(msg.getString("secret")))

@@ -1,5 +1,6 @@
 package com.wds.storage.widget
 
+import com.wds.storage.Loc
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -90,8 +91,8 @@ object WdsWidgets {
         v.setTextViewText(R.id.percent, if (pool.total > 0) "${(pool.fraction * 100).roundToInt()}%" else "—")
         v.setTextViewText(
             R.id.sub,
-            if (pool.total > 0) "${formatBytes(pool.free)} trống\n${pool.online}/${pool.remotes} máy online"
-            else "Chưa có dữ liệu",
+            if (pool.total > 0) Loc.t(R.string.free_devices_online, formatBytes(pool.free), pool.online, pool.remotes)
+            else Loc.t(R.string.no_data_yet_2),
         )
         v.setOnClickPendingIntent(R.id.widget_root, openApp(ctx, 1))
         return v
@@ -162,10 +163,10 @@ object WdsWidgets {
             val live = d.isLocal || d.isOnline
             v.setViewVisibility(rowIds[i], View.VISIBLE)
             v.setImageViewResource(dotIds[i], if (live) R.drawable.widget_dot_online else R.drawable.widget_dot_offline)
-            v.setTextViewText(nameIds[i], if (d.isLocal) "${d.name} (máy này)" else d.name)
+            v.setTextViewText(nameIds[i], if (d.isLocal) Loc.t(R.string.this_device, d.name) else d.name)
             v.setTextViewText(
                 freeIds[i],
-                if (live && d.freeBytes != null) "${formatBytes(d.freeBytes)} trống" else "offline",
+                if (live && d.freeBytes != null) Loc.t(R.string.free_3, formatBytes(d.freeBytes)) else "offline",
             )
             v.setTextViewText(
                 batIds[i],

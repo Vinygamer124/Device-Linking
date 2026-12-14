@@ -1,5 +1,7 @@
 package com.wds.storage.iroh
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.util.Log
 import com.wds.storage.rendezvous.RdvState
 import com.wds.storage.security.TlsIdentity
@@ -47,12 +49,12 @@ class IrohNode(
                 break
             } catch (e: IOException) {
                 last = e
-                Log.w(TAG, "Mở cổng $want lỗi (lần ${attempt + 1}): ${e.message}")
+                Log.w(TAG, Loc.t(R.string.failed_to_open_port_attempt, want, attempt + 1, e.message))
                 want = 0
             }
         }
         last?.let {
-            state.value = RdvState.Error(it.message ?: "Không khởi động được Iroh")
+            state.value = RdvState.Error(it.message ?: Loc.t(R.string.couldn_t_start_iroh))
             throw it
         }
         state.value = RdvState.Connecting
@@ -100,7 +102,7 @@ class IrohNode(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, "Kết nối đến bị bỏ: ${e.javaClass.simpleName}: ${e.message}")
+            Log.d(TAG, Loc.t(R.string.incoming_connection_dropped, e.javaClass.simpleName, e.message))
         } finally {
             if (link != null) link.close() else runCatching { IrohNative.nativeCloseConn(conn) }
         }
@@ -121,22 +123,22 @@ class IrohNode(
      */
     suspend fun connect(endpointId: String, hint: String?, timeoutMs: Int): IrohLink =
         withContext(Dispatchers.IO) {
-            if (!running) throw ConnectException("Iroh chưa khởi động")
+            if (!running) throw ConnectException(Loc.t(R.string.iroh_hasn_t_started))
             val conn = try {
                 IrohNative.nativeConnect(endpointId, hint ?: "", timeoutMs)
             } catch (e: ConnectException) {
                 throw e
             } catch (e: IOException) {
-                throw ConnectException(e.message ?: "Không kết nối được")
+                throw ConnectException(e.message ?: Loc.t(R.string.couldn_t_connect))
             }
             try {
                 val stream = IrohNative.nativeOpenBi(conn)
                 val peer = IrohNative.nativeRemoteId(conn)
-                if (!peer.equals(endpointId, ignoreCase = true)) throw SecurityException("EndpointId không khớp")
+                if (!peer.equals(endpointId, ignoreCase = true)) throw SecurityException(Loc.t(R.string.endpointid_mismatch))
                 IrohLink(conn, stream, peer, IrohNative.nativeHasIpPath(conn))
             } catch (e: Exception) {
                 runCatching { IrohNative.nativeCloseConn(conn) }
-                if (e is IOException && e !is ConnectException) throw ConnectException(e.message ?: "Không mở được luồng")
+                if (e is IOException && e !is ConnectException) throw ConnectException(e.message ?: Loc.t(R.string.couldn_t_open_a_stream))
                 throw e
             }
         }
@@ -157,7 +159,7 @@ class IrohNode(
                 state.value = when {
                     ok -> RdvState.Online(identity.fingerprint.take(8), "")
                     wasOnline -> RdvState.Connecting
-                    else -> RdvState.Error("Chưa nối được relay Iroh (kiểm tra Internet). Vẫn kết nối được trong cùng LAN/USB.")
+                    else -> RdvState.Error(Loc.t(R.string.couldn_t_reach_the_iroh_relay))
                 }
                 wasOnline = ok
                 delay(15_000)

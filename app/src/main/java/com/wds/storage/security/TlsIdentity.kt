@@ -1,5 +1,7 @@
 package com.wds.storage.security
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -63,7 +65,7 @@ class TlsIdentity(private val context: Context) {
         val out = c.iv + c.doFinal(s)
         val tmp = File(file.parentFile, "$FILE.tmp")
         tmp.writeBytes(out)
-        if (!tmp.renameTo(file)) throw IOException("Không lưu được danh tính")
+        if (!tmp.renameTo(file)) throw IOException(Loc.t(R.string.couldn_t_save_the_identity))
         return s
     }
 
@@ -79,7 +81,7 @@ class TlsIdentity(private val context: Context) {
                 .apply { init(spec) }
                 .generateKey()
         }
-        return ks.getKey(ALIAS, null) as? SecretKey ?: throw IOException("Không truy cập được khóa Keystore")
+        return ks.getKey(ALIAS, null) as? SecretKey ?: throw IOException(Loc.t(R.string.couldn_t_access_the_keystore_key))
     }
 
     private companion object {

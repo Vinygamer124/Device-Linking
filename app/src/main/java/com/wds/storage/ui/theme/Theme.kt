@@ -1,5 +1,7 @@
 package com.wds.storage.ui.theme
 
+import androidx.annotation.StringRes
+import com.wds.storage.Loc
 import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -233,10 +235,12 @@ private val IosShapes = Shapes(
 )
 
 /** Chọn giao diện của app: theo hệ thống, luôn sáng hoặc luôn tối. */
-enum class ThemeMode(val label: String) {
-    SYSTEM("Hệ thống"),
-    LIGHT("Sáng"),
-    DARK("Tối"),
+enum class ThemeMode(@StringRes val labelRes: Int) {
+    SYSTEM(R.string.system),
+    LIGHT(R.string.light_2),
+    DARK(R.string.dark);
+
+    val label: String get() = Loc.t(labelRes)
 }
 
 /** Lưu lựa chọn giao diện (SharedPreferences "wds_theme"); mọi Activity cùng đọc một luồng nên đổi là áp dụng ngay. */

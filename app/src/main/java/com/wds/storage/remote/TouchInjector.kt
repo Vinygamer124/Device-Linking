@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
@@ -217,7 +219,7 @@ internal class TouchInjector(private val svc: AccessibilityService, private val 
         }
         if (!news || round.isEmpty()) return
         if (round.size > GestureDescription.getMaxStrokeCount()) {
-            Log.w(TAG, "Quá nhiều ngón: ${round.size}")
+            Log.w(TAG, Loc.t(R.string.too_many_fingers, round.size))
             reset()
             return
         }
@@ -235,7 +237,7 @@ internal class TouchInjector(private val svc: AccessibilityService, private val 
             }
             b.build()
         } catch (e: Exception) {
-            Log.w(TAG, "Dựng gesture lỗi: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.gesture_build_error, e.javaClass.simpleName, e.message))
             reset()
             return
         }
@@ -267,7 +269,7 @@ internal class TouchInjector(private val svc: AccessibilityService, private val 
         val ok = try {
             svc.dispatchGesture(gesture, callback, main)
         } catch (e: Exception) {
-            Log.w(TAG, "dispatchGesture lỗi: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.dispatchgesture_error, e.javaClass.simpleName, e.message))
             false
         }
         if (!ok) {

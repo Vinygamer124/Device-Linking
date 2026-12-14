@@ -1,5 +1,8 @@
 package com.wds.storage.ui.location
 
+import androidx.annotation.StringRes
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -108,20 +111,20 @@ class LocationActivity : ComponentActivity() {
 }
 
 private fun reasonText(code: String): String = when (code) {
-    "not_allowed" -> "Máy kia chưa cho phép thiết bị này xem vị trí. Trên máy kia: Cài đặt → Điều khiển từ xa → bật tên máy này trong danh sách."
-    "not_sharing" -> "Máy kia chưa bật chia sẻ vị trí (Cài đặt → Điều khiển từ xa → Chia sẻ vị trí)."
-    "no_permission" -> "Máy kia chưa cấp quyền vị trí cho app."
-    "gps_off" -> "Dịch vụ vị trí của máy kia đang tắt."
-    "stopped" -> "Máy kia đã dừng chia sẻ vị trí."
-    "disconnected" -> "Mất kết nối với máy kia."
-    else -> "Không mở được phiên vị trí ($code)."
+    "not_allowed" -> Loc.t(R.string.the_other_device_hasn_t_allowed_3)
+    "not_sharing" -> Loc.t(R.string.the_other_device_hasn_t_turned)
+    "no_permission" -> Loc.t(R.string.the_other_device_hasn_t_granted)
+    "gps_off" -> Loc.t(R.string.location_services_are_off_on_the)
+    "stopped" -> Loc.t(R.string.the_other_device_stopped_sharing_its)
+    "disconnected" -> Loc.t(R.string.lost_connection_to_the_other_device)
+    else -> Loc.t(R.string.couldn_t_open_the_location_session, code)
 }
 
 @Composable
 fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     val ctx = LocalContext.current
     val container = (ctx.applicationContext as WdsApplication).container
-    var status by remember { mutableStateOf("Đang kết nối…") }
+    var status by remember { mutableStateOf(Loc.t(R.string.connecting)) }
     var fix by remember { mutableStateOf<LocationFix?>(null) }
     var follow by remember { mutableStateOf(true) }
     var ended by remember { mutableStateOf(false) }
@@ -132,10 +135,10 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
         try {
             val s = container.locationClient.open(deviceId)
             session = s
-            status = "Đang xác định vị trí của máy kia…"
+            status = Loc.t(R.string.locating_the_other_device)
             val reason = s.run(
                 onFix = { fix = it; status = "" },
-                onWait = { if (fix == null) status = "Đang xác định vị trí (nếu lâu, máy kia nên ra chỗ thoáng hoặc bật Wi-Fi)…" },
+                onWait = { if (fix == null) status = Loc.t(R.string.locating_if_it_takes_long_the) },
             )
             ended = true
             status = reasonText(reason)
@@ -144,7 +147,7 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
             status = reasonText(e.code)
         } catch (e: IOException) {
             ended = true
-            status = "Không kết nối được tới máy kia."
+            status = Loc.t(R.string.couldn_t_connect_to_the_other)
         }
     }
     DisposableEffect(deviceId) { onDispose { session?.close() } }
@@ -223,7 +226,7 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                MapRoundButton(Icons.Filled.Close, "Thoát", onClick = onExit)
+                MapRoundButton(Icons.Filled.Close, Loc.t(R.string.exit), onClick = onExit)
                 Row(
                     Modifier.weight(1f).mapPanel(CircleShape).padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -231,7 +234,7 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (deviceName.isBlank()) "Vị trí thiết bị" else deviceName,
+                            if (deviceName.isBlank()) Loc.t(R.string.device_location) else deviceName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -239,9 +242,9 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                         )
                         Text(
                             when {
-                                ended -> "Đã ngắt"
-                                fix != null -> "Trực tiếp"
-                                else -> "Đang kết nối…"
+                                ended -> Loc.t(R.string.disconnected)
+                                fix != null -> Loc.t(R.string.live)
+                                else -> Loc.t(R.string.connecting)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -283,13 +286,13 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                     }
                 }
             }
-            MapRoundButton(Icons.Filled.Layers, "Kiểu bản đồ") { showStyles = !showStyles }
+            MapRoundButton(Icons.Filled.Layers, Loc.t(R.string.map_style)) { showStyles = !showStyles }
             fix?.let { f ->
-                MapRoundButton(Icons.Filled.MyLocation, "Về giữa") {
+                MapRoundButton(Icons.Filled.MyLocation, Loc.t(R.string.re_center)) {
                     map.controller.animateTo(GeoPoint(f.lat, f.lon))
                     map.controller.setZoom(17.0)
                 }
-                MapRoundButton(Icons.Filled.Navigation, "Mở bằng ứng dụng bản đồ") {
+                MapRoundButton(Icons.Filled.Navigation, Loc.t(R.string.open_in_a_maps_app)) {
                     runCatching {
                         ctx.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f", f.lat, f.lon, f.lat, f.lon)))
@@ -318,11 +321,11 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (f.accuracy > 0) InfoChip("Sai số", "±${f.accuracy.toInt()} m", Modifier.weight(1f))
-                        if (f.speed >= 0) InfoChip("Tốc độ", String.format(Locale.US, "%.0f km/h", f.speed * 3.6), Modifier.weight(1f))
+                        if (f.accuracy > 0) InfoChip(Loc.t(R.string.accuracy), "±${f.accuracy.toInt()} m", Modifier.weight(1f))
+                        if (f.speed >= 0) InfoChip(Loc.t(R.string.speed), String.format(Locale.US, "%.0f km/h", f.speed * 3.6), Modifier.weight(1f))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Tự bám theo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(Loc.t(R.string.follow_automatically), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         WdsSwitch(checked = follow, onCheckedChange = { follow = it })
                     }
                 }
@@ -341,7 +344,15 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
  * Kiểu bản đồ, đều KHÔNG cần khoá API: Esri World Street Map (sáng, hiện đại), OpenStreetMap đảo màu (tối, vẫn có nhãn) và ảnh vệ tinh Esri.
  * (CARTO đã yêu cầu API key nên bỏ.) [invert] = đảo màu ô bản đồ để thành nền tối.
  */
-private class MapStyle(val label: String, val attribution: String, val source: OnlineTileSourceBase, val invert: Boolean = false)
+private class MapStyle(
+    @StringRes private val labelRes: Int,
+    private val attr: () -> String,
+    val source: OnlineTileSourceBase,
+    val invert: Boolean = false,
+) {
+    val label: String get() = Loc.t(labelRes)
+    val attribution: String get() = attr()
+}
 
 private object MapStyles {
     private const val ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/"
@@ -357,9 +368,9 @@ private object MapStyles {
     private const val OSM_ATTR = "© OpenStreetMap contributors"
 
     val all = listOf(
-        MapStyle("Sáng", "Esri, HERE, Garmin, $OSM_ATTR", esri("EsriStreet", "World_Street_Map", 19, ".jpg")),
-        MapStyle("Tối", OSM_ATTR, TileSourceFactory.MAPNIK, invert = true),
-        MapStyle("Vệ tinh", "Ảnh: Esri, Maxar, Earthstar Geographics", esri("EsriImagery", "World_Imagery", 19, ".jpg")),
+        MapStyle(R.string.light_2, { "Esri, HERE, Garmin, $OSM_ATTR" }, esri("EsriStreet", "World_Street_Map", 19, ".jpg")),
+        MapStyle(R.string.dark, { OSM_ATTR }, TileSourceFactory.MAPNIK, invert = true),
+        MapStyle(R.string.satellite, { Loc.t(R.string.imagery_esri_maxar_earthstar_geographics) }, esri("EsriImagery", "World_Imagery", 19, ".jpg")),
     )
 }
 

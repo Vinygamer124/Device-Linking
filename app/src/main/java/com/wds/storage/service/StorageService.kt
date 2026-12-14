@@ -1,5 +1,6 @@
 package com.wds.storage.service
 
+import com.wds.storage.Loc
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -134,14 +135,14 @@ class StorageService : Service() {
                 ServiceCompat.startForeground(this, NOTIFICATION_ID, n, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
                 return true
             } catch (e: Exception) {
-                Log.w(TAG, "Không bật được loại location (${e.javaClass.simpleName}); dùng connectedDevice")
+                Log.w(TAG, Loc.t(R.string.couldn_t_enable_the_location_type, e.javaClass.simpleName))
             }
         }
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, n, base)
             true
         } catch (e: Exception) {
-            Log.w(TAG, "Không vào được foreground: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.couldn_t_enter_foreground, e.javaClass.simpleName, e.message))
             false
         }
     }
@@ -149,8 +150,8 @@ class StorageService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Lưu trữ nền", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Giữ kết nối với các thiết bị và tiếp tục truyền tệp khi app ở nền"
+            NotificationChannel(CHANNEL_ID, Loc.t(R.string.background_storage), NotificationManager.IMPORTANCE_LOW).apply {
+                description = Loc.t(R.string.keeps_connections_with_devices_and_conti)
                 setShowBadge(false)
             }
         )
@@ -166,20 +167,20 @@ class StorageService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val text = buildString {
-            append("$devicesOnline thiết bị online")
-            if ((application as WdsApplication).container.settings.locationSharing.value) append(" · đang bật chia sẻ vị trí")
-            if (active > 0) append(" · $active giao dịch đang chạy (${formatBytes(speed)}/s)")
-            if (waiting > 0) append(" · $waiting đang chờ kết nối")
+            append(Loc.t(R.string.devices_online, devicesOnline))
+            if ((application as WdsApplication).container.settings.locationSharing.value) append(Loc.t(R.string.location_sharing_is_on))
+            if (active > 0) append(Loc.t(R.string.jobs_running_s, active, formatBytes(speed)))
+            if (waiting > 0) append(Loc.t(R.string.waiting_for_connection, waiting))
         }
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(getString(R.string.app_name) + " đang chạy")
+            .setContentTitle(getString(R.string.app_name) + Loc.t(R.string.running))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, "Dừng", stop)
+            .addAction(0, Loc.t(R.string.stop), stop)
         if (active > 0 && pct >= 0) b.setProgress(100, pct, false)
         return b.build()
     }

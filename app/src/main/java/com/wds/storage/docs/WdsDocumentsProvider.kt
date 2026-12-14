@@ -1,5 +1,6 @@
 package com.wds.storage.docs
 
+import com.wds.storage.Loc
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.os.CancellationSignal
@@ -42,7 +43,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
             .add(Root.COLUMN_ROOT_ID, ROOT_ID)
             .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_SEARCH)
             .add(Root.COLUMN_TITLE, "Device Linking")
-            .add(Root.COLUMN_SUMMARY, "Tệp trên các máy đã ghép nối")
+            .add(Root.COLUMN_SUMMARY, Loc.t(R.string.files_on_paired_devices))
             .add(Root.COLUMN_DOCUMENT_ID, DOC_ROOT)
             .add(Root.COLUMN_MIME_TYPES, "*/*")
             .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
@@ -56,12 +57,12 @@ class WdsDocumentsProvider : DocumentsProvider() {
             documentId.startsWith(DEV_PREFIX) -> {
                 val id = documentId.removePrefix(DEV_PREFIX)
                 val d = runBlocking(Dispatchers.IO) { container.db.deviceDao().get(id) }
-                    ?: throw FileNotFoundException("Không có thiết bị này")
+                    ?: throw FileNotFoundException(Loc.t(R.string.no_such_device))
                 addDir(c, documentId, deviceLabel(d.name, d.isLocal))
             }
             documentId.startsWith(FILE_PREFIX) -> {
                 val f = runBlocking(Dispatchers.IO) { container.fileDao.get(documentId.removePrefix(FILE_PREFIX)) }
-                    ?: throw FileNotFoundException("Không có tệp này")
+                    ?: throw FileNotFoundException(Loc.t(R.string.no_such_file))
                 addFile(c, f)
             }
             else -> throw FileNotFoundException(documentId)
@@ -77,7 +78,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
                 val names = runBlocking(Dispatchers.IO) { container.db.deviceDao().allOnce() }.associateBy { it.id }
                 for (devId in stored.map { it.storageDeviceId }.distinct()) {
                     val d = names[devId]
-                    addDir(c, DEV_PREFIX + devId, deviceLabel(d?.name ?: "Thiết bị đã gỡ", d?.isLocal == true))
+                    addDir(c, DEV_PREFIX + devId, deviceLabel(d?.name ?: Loc.t(R.string.device_removed), d?.isLocal == true))
                 }
             }
             parentDocumentId.startsWith(DEV_PREFIX) -> {
@@ -109,12 +110,12 @@ class WdsDocumentsProvider : DocumentsProvider() {
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
         // Chỉ đọc: kho tệp là của chủ máy, app khác không được sửa hay ghi đè.
-        if (mode.any { it == 'w' || it == 'a' }) throw SecurityException("Kho tệp Device Linking chỉ cho đọc")
-        if (!documentId.startsWith(FILE_PREFIX)) throw FileNotFoundException("Đây là thư mục")
+        if (mode.any { it == 'w' || it == 'a' }) throw SecurityException(Loc.t(R.string.the_device_linking_file_store_is))
+        if (!documentId.startsWith(FILE_PREFIX)) throw FileNotFoundException(Loc.t(R.string.this_is_a_folder))
         val c = container
         val file = runBlocking(Dispatchers.IO) { c.fileDao.get(documentId.removePrefix(FILE_PREFIX)) }
-            ?: throw FileNotFoundException("Không có tệp này")
-        if (file.status != FileStatus.STORED) throw FileNotFoundException("Tệp chưa tải lên xong")
+            ?: throw FileNotFoundException(Loc.t(R.string.no_such_file))
+        if (file.status != FileStatus.STORED) throw FileNotFoundException(Loc.t(R.string.the_file_hasn_t_finished_uploading))
         val result = try {
             runBlocking(Dispatchers.IO) {
                 val work = async { c.previews.open(file) { } }
@@ -122,15 +123,15 @@ class WdsDocumentsProvider : DocumentsProvider() {
                 work.await()
             }
         } catch (e: CancellationException) {
-            throw FileNotFoundException("Đã huỷ")
+            throw FileNotFoundException(Loc.t(R.string.cancelled_2))
         }
         val local = result.getOrElse {
-            throw FileNotFoundException(it.message ?: "Không lấy được tệp (máy lưu tệp có đang online không?)")
+            throw FileNotFoundException(it.message ?: Loc.t(R.string.couldn_t_get_the_file_is))
         }
         return ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    private fun deviceLabel(name: String, isLocal: Boolean) = if (isLocal) "$name (máy này)" else name
+    private fun deviceLabel(name: String, isLocal: Boolean) = if (isLocal) Loc.t(R.string.this_device, name) else name
 
     private fun addDir(c: MatrixCursor, id: String, name: String) {
         c.newRow()

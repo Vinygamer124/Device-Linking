@@ -1,5 +1,7 @@
 package com.wds.storage.storage
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.database.FileEntity
 import com.wds.storage.security.Crypto
 import com.wds.storage.security.KeyVault
@@ -34,13 +36,13 @@ class CodecFactory(private val vault: KeyVault) {
             "none" -> NoneCodec
             AES -> {
                 val seg = o.getInt("seg")
-                if (seg !in 4096..(1 shl 20)) throw IOException("Cỡ đoạn không hợp lệ")
+                if (seg !in 4096..(1 shl 20)) throw IOException(Loc.t(R.string.invalid_chunk_size))
                 val prefix = Crypto.unb64(o.getString("np"))
-                if (prefix.size != 8) throw IOException("Nonce prefix không hợp lệ")
+                if (prefix.size != 8) throw IOException(Loc.t(R.string.invalid_nonce_prefix))
                 val dek = vault.unwrap(file.fileId, Crypto.unb64(o.getString("wk")))
                 AesGcmCodec(dek, prefix, file.size, seg, json)
             }
-            else -> throw IOException("Thuật toán chưa được hỗ trợ: $cipher")
+            else -> throw IOException(Loc.t(R.string.unsupported_algorithm, cipher))
         }
     }
 
@@ -53,15 +55,15 @@ class CodecFactory(private val vault: KeyVault) {
                 AES, o.getInt("seg"), Crypto.unb64(o.getString("np")),
                 vault.unwrap(file.fileId, Crypto.unb64(o.getString("wk"))),
             )
-            else -> throw IOException("Thuật toán chưa được hỗ trợ: $cipher")
+            else -> throw IOException(Loc.t(R.string.unsupported_algorithm, cipher))
         }
     }
 
     /** encryptionInfo lưu trên máy này: DEK được bọc bằng khóa chủ Keystore của máy này. */
     fun infoFor(fileId: String, km: FileKeyMaterial): String {
         if (km.cipher == "none") return NoneCodec.infoJson()
-        val dek = km.dek ?: throw IOException("Thiếu DEK")
-        val prefix = km.noncePrefix ?: throw IOException("Thiếu nonce prefix")
+        val dek = km.dek ?: throw IOException(Loc.t(R.string.missing_dek))
+        val prefix = km.noncePrefix ?: throw IOException(Loc.t(R.string.missing_nonce_prefix))
         return JSONObject()
             .put("v", 1).put("cipher", AES).put("seg", km.segment)
             .put("np", Crypto.b64(prefix))

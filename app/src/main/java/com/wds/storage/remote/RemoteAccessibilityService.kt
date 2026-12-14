@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.accessibilityservice.AccessibilityService
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
@@ -113,7 +115,7 @@ class RemoteAccessibilityService : AccessibilityService() {
                 }
                 val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(TextView(this).apply {
-                    text = if (screenMode) "Đang được xem màn hình" else "Đang được xem khung giao diện"
+                    text = if (screenMode) Loc.t(R.string.your_screen_is_being_viewed) else Loc.t(R.string.your_ui_wireframe_is_being_viewed)
                     setTextColor(0xB3FFFFFF.toInt())
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                     isSingleLine = true
@@ -149,7 +151,7 @@ class RemoteAccessibilityService : AccessibilityService() {
                 wm.updateViewLayout(root, lp)
             }
         } catch (e: Exception) {
-            Log.w("RemoteA11y", "Không cập nhật được cửa sổ nổi: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w("RemoteA11y", Loc.t(R.string.couldn_t_update_the_floating_window, e.javaClass.simpleName, e.message))
         }
     }
 
@@ -157,8 +159,8 @@ class RemoteAccessibilityService : AccessibilityService() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(ALERT_CHANNEL_ID, "Có thiết bị đang xem", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Báo nổi và rung khi một thiết bị vừa kết nối để xem/điều khiển màn hình"
+                NotificationChannel(ALERT_CHANNEL_ID, Loc.t(R.string.a_device_is_viewing), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = Loc.t(R.string.shows_a_heads_up_alert_and)
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 300, 150, 300)
                     setShowBadge(false)
@@ -172,16 +174,16 @@ class RemoteAccessibilityService : AccessibilityService() {
                 ALERT_NOTIFICATION_ID,
                 NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle("$controller đang xem khung giao diện màn hình của bạn")
-                    .setContentText("Không phải bạn? Bấm Dừng để ngắt ngay.")
+                    .setContentTitle(Loc.t(R.string.is_viewing_your_screen_s_ui, controller))
+                    .setContentText(Loc.t(R.string.not_you_tap_stop_to_disconnect))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setAutoCancel(true)
-                    .addAction(0, "Dừng", stop)
+                    .addAction(0, Loc.t(R.string.stop), stop)
                     .build(),
             )
         } catch (e: Exception) {
-            Log.w("RemoteA11y", "Không báo được thiết bị kết nối: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w("RemoteA11y", Loc.t(R.string.couldn_t_notify_about_the_connected, e.javaClass.simpleName, e.message))
         }
     }
 
@@ -215,7 +217,7 @@ class RemoteAccessibilityService : AccessibilityService() {
             }
             JSONObject().put("w", w).put("h", h).put("pkg", pkg).put("n", out).toString()
         } catch (e: Exception) {
-            Log.w("RemoteA11y", "Không đọc được cây giao diện: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w("RemoteA11y", Loc.t(R.string.couldn_t_read_the_ui_tree, e.javaClass.simpleName, e.message))
             null
         }
     }

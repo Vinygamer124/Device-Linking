@@ -1,56 +1,72 @@
-# Mô hình đe dọa và rà soát bảo mật (Giai đoạn 8)
+# Threat model and security review (Phase 8)
 
-## Tài sản cần bảo vệ
-1. Nội dung tệp (bí mật). 2. Toàn vẹn tệp (không bị sửa ngầm). 3. Khóa: DEK từng tệp, khóa chủ Keystore, khóa danh tính TLS.
-4. Quyền truy cập blob trên máy lưu trữ. 5. Dung lượng và pin của máy lưu trữ (chống lạm dụng). 6. Siêu dữ liệu (tên tệp, ai nối với ai).
+> Note: this review was written for the earlier TLS/rendezvous network layer. Device identity is now an Iroh Ed25519 key
+> (EndpointId) and transport is QUIC/TLS 1.3 through Iroh; the same principles apply (mutual authentication, per-peer pinning,
+> end-to-end AES-GCM inside the transport), but terms like "TLS certificate fingerprint" now mean the EndpointId.
 
-## Kẻ tấn công và biện pháp
-| Kẻ tấn công | Biện pháp đã có | Rủi ro còn lại |
+## Assets to protect
+1. File contents (confidentiality). 2. File integrity (no silent modification). 3. Keys: per-file DEKs, the Keystore master
+key, the device identity key. 4. Access to blobs on storage devices. 5. Storage space and battery of storage devices (abuse
+resistance). 6. Metadata (file names, who connects to whom).
+
+## Attackers and mitigations
+| Attacker | Existing mitigations | Residual risk |
 |---|---|---|
-| Người lạ trong LAN/Wi-Fi công cộng | TLS 1.3/1.2 tương hỗ; server chỉ phục vụ chứng chỉ có dấu vân tay đã ghép nối, kiểm tra lại ở **mỗi** yêu cầu; kết nối chưa ghép nối chỉ được phép làm ghép nối; giới hạn 16 bắt tay và 48 kết nối đồng thời; timeout bắt tay 20 giây, rỗi 60 giây; khung tin ≤ 64 KiB | Một kẻ lạ vẫn mở được vài kết nối bắt tay (tốn CPU nhỏ); không có chống brute-force theo IP ở tầng TCP |
-| Kẻ chen giữa (MITM) khi ghép nối | QR: mã mang dấu vân tay chứng chỉ + bí mật 128 bit dùng một lần, TTL 120 giây, HMAC. PIN: cam kết–tiết lộ + so khớp số, kẻ chen giữa không đoán trước được mã | Quét QR trước mặt người lạ lộ bí mật trong 120 giây; màn hình ghép nối đã chặn chụp/ghi màn hình (FLAG_SECURE) |
-| Thiết bị đã ghép nối nhưng độc hại | Phân quyền theo blob (chỉ owner; ủy quyền chỉ stat+ghi một blob và tự hết); blob chỉ nhận UUID (chống path traversal); dung lượng giữ chỗ bị chặn bởi hạn mức | Nó có thể chiếm hết hạn mức bạn cấp và làm đầy đĩa của máy lưu trữ; chưa có hạn mức riêng cho từng thiết bị đối tác |
-| Máy lưu trữ độc hại / bị chiếm | Dữ liệu mã hóa AES-256-GCM trước khi gửi; khóa không rời máy owner; sửa/hoán đổi/thừa đoạn đều bị GCM phát hiện; SHA-256 hai tầng | Máy đó thấy kích thước blob và thời điểm; có thể xóa hoặc từ chối trả dữ liệu (không có dự phòng nếu chỉ một bản sao) |
-| Vận hành máy chủ rendezvous / kẻ nghe trên đường | TLS ghim chứng chỉ tới máy chủ; TLS tương hỗ ghim giữa hai điện thoại chạy bên trong relay/đục NAT; AES-GCM bên trong nữa | Thấy siêu dữ liệu: ID, IP, ai nối ai, lượng byte. Có thể từ chối dịch vụ. Lần đầu thấy một ID là TOFU |
-| Mất/bị đánh cắp điện thoại owner | Khóa nằm trong Android Keystore (không xuất được); DEK được bọc; có thể bỏ ghép nối thiết bị ở máy khác; nhận lại quyền sở hữu blob bằng bản sao lưu khóa để loại danh tính cũ | Khóa Keystore **không** gắn với khóa màn hình/sinh trắc học: ai mở được máy và app thì tải được tệp. Chưa dùng StrongBox/`setUserAuthenticationRequired` |
-| App khác trên cùng máy | `allowBackup=false`, dữ liệu trong vùng riêng của app, các thành phần không xuất (trừ BootReceiver chỉ nhận BOOT_COMPLETED) | Máy root hoặc có malware đặc quyền thì ngoài phạm vi |
-| Bản sao lưu khóa `.wdskeys` bị lấy | PBKDF2-HMAC-SHA256 600.000 vòng, salt ngẫu nhiên, AES-GCM, passphrase ≥ 12 ký tự | Passphrase yếu bị dò offline; không có cách khôi phục passphrase |
+| Stranger on the LAN / public Wi-Fi | Mutual TLS; the server only serves peers whose fingerprint is paired, re-checked on **every** request; unpaired connections may only pair; limits of 16 handshakes and 48 concurrent connections; 20 s handshake and 60 s idle timeouts; frames ≤ 64 KiB | A stranger can still open a few handshake connections (small CPU cost); no per-IP brute-force protection at the TCP layer |
+| Man in the middle during pairing | QR: the code carries the certificate fingerprint plus a 128-bit one-time secret, TTL 120 s, HMAC. PIN: commit–reveal plus number matching, so a MITM can't predict the code | Scanning the QR in front of a stranger exposes the secret for 120 s; the pairing screen blocks screenshots/recording (FLAG_SECURE) |
+| Malicious paired device | Per-blob permissions (owner only; delegation allows stat + write of a single blob and expires); blobs are addressed by UUID only (no path traversal); reserved space is bounded by the quota | It can use up the whole quota you grant and fill the storage device's disk; no per-peer quota yet |
+| Malicious / compromised storage device | Data is AES-256-GCM encrypted before sending; keys never leave the owner's device; modified, swapped or extra chunks are detected by GCM; two-level SHA-256 | It sees blob sizes and timing; it can delete or refuse to return data (no redundancy if there is only one copy) |
+| Rendezvous server operator / on-path observer | Pinned TLS to the server; pinned mutual TLS between the two phones inside the relay/hole-punched channel; AES-GCM inside that | Sees metadata: IDs, IPs, who connects to whom, byte counts. Can deny service. First sight of an ID is TOFU |
+| Owner's phone lost or stolen | Keys live in the Android Keystore (non-exportable); DEKs are wrapped; the device can be unpaired from another phone; blob ownership can be reclaimed with a key backup to retire the old identity | The Keystore key is **not** bound to the screen lock/biometrics: anyone who can open the phone and the app can download files. StrongBox/`setUserAuthenticationRequired` not used yet |
+| Other apps on the same phone | `allowBackup=false`, data in the app's private area, no exported components (except BootReceiver, which only accepts BOOT_COMPLETED) | Rooted devices or privileged malware are out of scope |
+| Stolen `.wdskeys` key backup | PBKDF2-HMAC-SHA256 600,000 iterations, random salt, AES-GCM, passphrase ≥ 12 characters | A weak passphrase can be brute-forced offline; there is no way to recover a forgotten passphrase |
+| Anyone who can read this repository | The release signing key is not in the repository: it lives in GitHub Actions secrets (`docs/signing.md`) | If the key was ever committed, it stays in the Git history. Anyone who can still read that history can sign APKs as this app; purge the history or rotate the key if the repository was public |
 
-## Lỗi tìm thấy và đã sửa trong Giai đoạn 8
-1. **Máy chủ rendezvous sập bởi một gói tin chưa xác thực.** Khung JSON `null` (hoặc số, mảng) gây `TypeError` chưa bắt trong luồng đọc,
-   hạ cả tiến trình. Tìm ra bằng `test/security-load.test.js`. Sửa: chỉ nhận đối tượng JSON thuần, bọc xử lý từng kết nối trong try/catch,
-   thêm lưới an toàn `uncaughtException`.
-2. **Hai bên ghi cùng một blob cùng lúc** (chủ thử lại khi kết nối cũ còn treo): có thể cắt và ghi chồng lên nhau. Hash bắt được nhưng làm hỏng
-   cả lần truyền. Sửa: mỗi blob chỉ một bên ghi, bên mới thay thế bên cũ (`superseded`). Có test `newWriterSupersedesOldWriter`.
-3. Không giới hạn kết nối: thêm giới hạn bắt tay/đồng thời ở app; giới hạn kết nối chưa xác thực theo IP, tổng kết nối, timeout ở máy chủ.
-4. Màn hình QR/PIN chụp được màn hình: thêm `FLAG_SECURE`.
+## Bugs found and fixed in Phase 8
+1. **The rendezvous server crashed on one unauthenticated packet.** A JSON frame of `null` (or a number or array) caused an
+   uncaught `TypeError` in the read loop and took down the whole process. Found with `test/security-load.test.js`. Fix: accept
+   only plain JSON objects, wrap each connection's handling in try/catch, add an `uncaughtException` safety net.
+2. **Two writers on the same blob at once** (the owner retrying while the old connection was still hanging): they could cut
+   into and overwrite each other. The hash caught it but ruined the whole transfer. Fix: one writer per blob, a new writer
+   replaces the old one (`superseded`). Test: `newWriterSupersedesOldWriter`.
+3. No connection limits: added handshake/concurrency limits in the app; per-IP unauthenticated limits, total connections and
+   timeouts on the server.
+4. The QR/PIN screens could be captured: added `FLAG_SECURE`.
 
-## Hành vi cần biết (không phải lỗi, đã khóa bằng test)
-- Cắt cụt container đúng ở ranh giới đoạn **không** làm decoder ném lỗi. Bị chặn bởi kiểm tra số byte nhận == `blobSize` và SHA-256 plaintext
-  ở `TransferEngine` (cả hai phải có). `AesGcmCodecTest.truncationYieldsShortOutput…` ghi lại điều này.
-- Máy lưu trữ không xác minh được plaintext: nó chỉ xác minh SHA-256 container. Chỉ owner phát hiện được nội dung sai (GCM + SHA-256 plaintext).
+## Behaviours to know about (not bugs, locked in by tests)
+- Truncating a container exactly at a chunk boundary does **not** make the decoder throw. It is stopped by checking that
+  received bytes == `blobSize` and the plaintext SHA-256 in `TransferEngine` (both are required).
+  `AesGcmCodecTest.truncationYieldsShortOutput…` documents this.
+- A storage device can't verify plaintext: it only verifies the container's SHA-256. Only the owner can detect wrong content
+  (GCM + plaintext SHA-256).
 
-## Khuyến nghị chưa làm
-- Bật StrongBox khi có, và tùy chọn gắn khóa chủ với xác thực người dùng (đánh đổi: không giải mã được khi chạy nền mà chưa mở khóa).
-- Hạn mức dung lượng riêng cho từng thiết bị đối tác; giới hạn tốc độ ghép nối theo IP.
-- Xoay vòng/thu hồi chứng chỉ danh tính (hiện chỉ có bỏ ghép nối rồi ghép lại).
-- Kiểm thử xâm nhập độc lập và đánh giá mật mã bởi bên thứ ba trước khi dùng cho dữ liệu nhạy cảm thật.
+## Recommendations not yet implemented
+- Turn on StrongBox when available, and optionally bind the master key to user authentication (trade-off: no decryption in
+  the background while locked).
+- Per-peer storage quotas; per-IP pairing rate limits.
+- Identity key rotation/revocation (today: unpair, then pair again).
+- Independent penetration testing and a third-party cryptography review before using it for truly sensitive data.
 
-## Danh sách kiểm tra rà soát (tick khi test trên máy thật)
-- [ ] `scripts/rogue-peer.py <ip> <cổng>`: ĐẠT, app không crash, không blob/dung lượng bị giữ chỗ.
-- [ ] Dựng một máy chủ TLS giả với chứng chỉ khác, chặn đường tới thiết bị đã ghép nối (DNS/ARP hoặc hotspot riêng): app **từ chối** (lỗi chứng chỉ không khớp), không gửi byte dữ liệu nào.
-- [ ] `adb shell run-as com.wds.storage ls -R files/` không có tên tệp gốc nào; blob là UUID.
-- [ ] Mở `.blob` bằng `xxd`: 32 byte header rồi dữ liệu ngẫu nhiên.
-- [ ] Sửa 1 byte trong blob: tải xuống báo lỗi giải mã, không trả dữ liệu sai.
-- [ ] `adb logcat -d | grep -iE "dek|secret|passphrase|sha256:"` không lộ khóa/bí mật.
-- [ ] Màn hình ghép nối: chụp màn hình trả ảnh đen/bị chặn; Recents hiện trống.
-- [ ] Bỏ ghép nối trên A: B không còn phục vụ A (not_paired) ngay ở yêu cầu kế tiếp.
+## Review checklist (tick when tested on real devices)
+- [ ] `scripts/rogue-peer.py <ip> <port>`: PASS, the app doesn't crash, no blob/space is reserved.
+- [ ] Stand up a fake TLS server with a different certificate and intercept traffic to a paired device (DNS/ARP or a separate
+      hotspot): the app **refuses** (certificate mismatch) and sends no data bytes.
+- [ ] `adb shell run-as com.wds.storage ls -R files/` shows no original file names; blobs are UUIDs.
+- [ ] Open a `.blob` with `xxd`: a 32-byte header followed by random-looking data.
+- [ ] Change one byte of a blob: the download reports a decryption error and returns no wrong data.
+- [ ] `adb logcat -d | grep -iE "dek|secret|passphrase|sha256:"` shows no keys or secrets.
+- [ ] Pairing screen: a screenshot is black/blocked; Recents is blank.
+- [ ] Unpair on A: B stops serving A (`not_paired`) at the very next request.
 
-
-## Điều khiển từ xa (Giai đoạn 9)
-- Rủi ro mới: một thiết bị đã ghép nối vốn chỉ được lưu blob mờ, nay có thể xem và chạm vào toàn bộ màn hình. Vì vậy ghép nối
-  KHÔNG tự cấp quyền này: cần chủ máy bật công tắc từng thiết bị (danh sách theo dấu vân tay chứng chỉ, mặc định rỗng).
-- Điều kiện cứng: chủ máy tự bật trợ năng và tự đồng ý hộp thoại ghi màn hình của hệ thống; không có đường nào bật từ xa.
-- Thông báo thường trực hiện tên thiết bị đang điều khiển, có nút Dừng; một người điều khiển mỗi lần; thu quyền/tắt chia sẻ ngắt ngay.
-- Chưa có xác nhận từng phiên trên máy B (vì B có thể không ai cầm). Nếu cần, thêm hộp thoại "Cho phép A điều khiển?" ở `RemoteControlHost.serve`.
-- Khung gửi đi nằm trong TLS hai chiều ghim chứng chỉ như mọi yêu cầu khác; relay chỉ thấy bản mã.
+## Remote control (Phase 9)
+- New risk: a paired device that could only store opaque blobs can now see and tap the whole screen. So pairing does **not**
+  grant this permission: the owner must switch on each device individually (a list keyed by device fingerprint, empty by
+  default).
+- Hard requirements: the owner turns on accessibility and accepts the system screen-recording dialog themselves; there is no
+  way to enable either remotely.
+- A persistent notification names the controlling device and has a Stop button; one controller at a time; revoking
+  permission or turning sharing off disconnects immediately.
+- There is no per-session confirmation on device B yet (B may be unattended). If needed, add an "Allow A to control?" dialog
+  in `RemoteControlHost.serve`.
+- Frames travel inside the same mutually authenticated, pinned connection as any other request; the relay sees only
+  ciphertext.

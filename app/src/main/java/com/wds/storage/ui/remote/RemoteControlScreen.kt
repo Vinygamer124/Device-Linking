@@ -1,5 +1,7 @@
 package com.wds.storage.ui.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.ui.graphics.toArgb
 import com.wds.storage.ui.common.iosClickable
 import com.wds.storage.ui.theme.Ios
@@ -173,7 +175,7 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                 _state.value = RcUiState.Failed(describeDenied(e.code))
                 return@launch
             } catch (e: Exception) {
-                _state.value = RcUiState.Failed("Không kết nối được: ${e.message ?: e.javaClass.simpleName}")
+                _state.value = RcUiState.Failed(Loc.t(R.string.couldn_t_connect_2, e.message ?: e.javaClass.simpleName))
                 return@launch
             }
             session = s
@@ -182,17 +184,17 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                 when (note) {
                     "screen:off" -> _screenOff.value = true
                     "screen:on" -> _screenOff.value = false
-                    "screen:denied" -> _notice.value = "Máy kia chưa cho tắt màn hình. Trên máy kia: Cho phép điều khiển từ xa → Nâng cao: Shizuku → bật \"tắt màn hình từ xa\"."
-                    "screen:error" -> _notice.value = "Máy kia không đổi được trạng thái màn hình (máy hoặc bản Android không hỗ trợ)."
+                    "screen:denied" -> _notice.value = Loc.t(R.string.the_other_device_doesn_t_allow)
+                    "screen:error" -> _notice.value = Loc.t(R.string.the_other_device_can_t_change_2)
                     "touch:locked" -> _touchLocked.value = true
                     "touch:unlocked" -> _touchLocked.value = false
-                    "touch:denied" -> _notice.value = "Máy kia chưa cho khoá cảm ứng. Trên máy kia: Điều khiển từ xa → Nâng cao: Shizuku → bật \"khoá cảm ứng từ xa\"."
-                    "mute:error" -> _notice.value = "Máy kia không tắt được loa (đang ở chế độ Không làm phiền hoặc máy chặn đổi âm lượng)."
+                    "touch:denied" -> _notice.value = Loc.t(R.string.the_other_device_doesn_t_allow_2)
+                    "mute:error" -> _notice.value = Loc.t(R.string.the_other_device_couldn_t_mute)
                     else -> if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
-                        "7" -> "Không tìm thấy màn hình cảm ứng trong /dev/input của máy kia."
-                        "8" -> "Máy kia không cho khoá cảm ứng kiểu này (SELinux hoặc kernel chặn)."
-                        "9" -> "Không mở được thiết bị cảm ứng của máy kia."
-                        else -> "Shizuku trên máy kia chưa sẵn sàng."
+                        "7" -> Loc.t(R.string.no_touchscreen_found_in_dev_input)
+                        "8" -> Loc.t(R.string.the_other_device_doesn_t_allow_3)
+                        "9" -> Loc.t(R.string.couldn_t_open_the_other_device)
+                        else -> Loc.t(R.string.shizuku_isn_t_ready_on_the)
                     }
                 }
             }
@@ -275,21 +277,21 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private fun describeDenied(code: String): String = when (code) {
-        "not_allowed" -> "Máy kia chưa cho phép máy này điều khiển.\nTrên máy kia: Cài đặt → Điều khiển từ xa → bật cho thiết bị này."
-        "not_sharing" -> "Máy kia chưa bật ghi màn hình.\nTrên máy kia: Cài đặt → Điều khiển từ xa → Bật ghi màn hình."
-        "no_accessibility" -> "Máy kia chưa bật trợ năng (hoặc cảm ứng Shizuku).\nTrên máy kia: Cài đặt → Điều khiển từ xa → Mở cài đặt trợ năng."
-        "tree_off" -> "Máy kia chưa bật chế độ khung dây.\nTrên máy kia: Cài đặt → Điều khiển từ xa → bật \"chế độ khung dây\"."
-        "busy" -> "Máy kia đang được một thiết bị khác điều khiển."
-        "not_paired" -> "Máy kia không còn ghép nối với máy này. Hãy ghép nối lại."
-        "unknown_device" -> "Không tìm thấy thiết bị này trong danh sách."
-        else -> "Máy kia từ chối ($code)."
+        "not_allowed" -> Loc.t(R.string.the_other_device_hasn_t_allowed_4)
+        "not_sharing" -> Loc.t(R.string.the_other_device_hasn_t_turned_2)
+        "no_accessibility" -> Loc.t(R.string.the_other_device_hasn_t_enabled_3)
+        "tree_off" -> Loc.t(R.string.the_other_device_hasn_t_turned_3)
+        "busy" -> Loc.t(R.string.the_other_device_is_already_being)
+        "not_paired" -> Loc.t(R.string.the_other_device_is_no_longer)
+        "unknown_device" -> Loc.t(R.string.this_device_wasn_t_found_in)
+        else -> Loc.t(R.string.the_other_device_refused, code)
     }
 
     private fun describeEnd(reason: String): String = when (reason) {
-        "capture_stopped" -> "Máy kia đã dừng chia sẻ màn hình."
-        "closed" -> "Đã ngắt kết nối."
-        "disconnected" -> "Mất kết nối với máy kia."
-        else -> "Phiên điều khiển đã kết thúc."
+        "capture_stopped" -> Loc.t(R.string.the_other_device_stopped_sharing_its_2)
+        "closed" -> Loc.t(R.string.disconnected_2)
+        "disconnected" -> Loc.t(R.string.lost_connection_to_the_other_device)
+        else -> Loc.t(R.string.the_control_session_has_ended)
     }
 }
 
@@ -331,17 +333,17 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
         when (val s = state) {
             RcUiState.Connecting -> Overlay {
                 CircularProgressIndicator()
-                Text("Đang kết nối…", color = Ios.colors.onMedia)
+                Text(Loc.t(R.string.connecting), color = Ios.colors.onMedia)
             }
             is RcUiState.Failed -> Overlay {
                 Text(s.message, color = Ios.colors.onMedia, textAlign = TextAlign.Center)
-                GlassPrimaryButton(onClick = { vm.connect(deviceId, mode, force = true) }) { Text("Thử lại") }
-                GlassTonalButton(onClick = onExit) { Text("Thoát") }
+                GlassPrimaryButton(onClick = { vm.connect(deviceId, mode, force = true) }) { Text(Loc.t(R.string.try_again)) }
+                GlassTonalButton(onClick = onExit) { Text(Loc.t(R.string.exit)) }
             }
             is RcUiState.Ended -> Overlay {
                 Text(s.message, color = Ios.colors.onMedia, textAlign = TextAlign.Center)
-                GlassPrimaryButton(onClick = { vm.connect(deviceId, mode, force = true) }) { Text("Kết nối lại") }
-                GlassTonalButton(onClick = onExit) { Text("Thoát") }
+                GlassPrimaryButton(onClick = { vm.connect(deviceId, mode, force = true) }) { Text(Loc.t(R.string.reconnect)) }
+                GlassTonalButton(onClick = onExit) { Text(Loc.t(R.string.exit)) }
             }
             // Đang phát: không phủ lớp "Đang nhận hình…" nữa (nó chỉ nháy lên trong tích tắc mỗi lần đổi hình).
             RcUiState.Streaming -> Unit
@@ -356,7 +358,7 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
                 onType = { typing = true },
                 onBackspace = { vm.text("", 1) },
                 onQuality = { pickQuality = true },
-                blurLabel = RcMotionBlur.byId(blur).label + if (blur != RcMotionBlur.OFF.id && blurLevel > 0) " (máy yếu: đã giảm)" else "",
+                blurLabel = RcMotionBlur.byId(blur).label + if (blur != RcMotionBlur.OFF.id && blurLevel > 0) Loc.t(R.string.weak_device_reduced) else "",
                 onBlur = { pickBlur = true },
                 audioOn = audioOn,
                 onAudio = { vm.setAudio(!audioOn) },
@@ -374,7 +376,7 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
     if (pickQuality) {
         GlassAlertDialog(
             onDismissRequest = { pickQuality = false },
-            title = { Text("Chất lượng hình") },
+            title = { Text(Loc.t(R.string.video_quality)) },
             text = {
                 Column {
                     RcQuality.values().forEach { q ->
@@ -384,13 +386,13 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
                         }
                     }
                     Text(
-                        "Mạng chậm thì app tự hạ băng thông để hình không bị trễ dồn; mạng khá lên thì tự tăng lại.",
+                        Loc.t(R.string.on_a_slow_network_the_app),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             },
-            confirmButton = { GlassTextButton(onClick = { pickQuality = false }) { Text("Đóng") } },
+            confirmButton = { GlassTextButton(onClick = { pickQuality = false }) { Text(Loc.t(R.string.close)) } },
         )
     }
 
@@ -407,16 +409,13 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
                         }
                     }
                     Text(
-                        "Kiểu game: phần đang chuyển động bị kéo mờ theo hướng di chuyển, chỗ đứng yên (chữ, giao diện) vẫn nét. " +
-                            "Chỉ xử lý trên máy này (GPU máy xem); máy kia không tốn thêm gì. Vận tốc được ước lượng từ hình " +
-                            "nên có thể sai ở cảnh quá nhanh hoặc lặp hoa văn. Máy xem yếu: app tự đo và giảm chi tiết, nếu vẫn không theo kịp thì " +
-                            "tự bỏ hẳn hiệu ứng (đổi mức hoặc kết nối lại để thử lại).",
+                        Loc.t(R.string.game_style_moving_parts_are_smeared),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             },
-            confirmButton = { GlassTextButton(onClick = { pickBlur = false }) { Text("Đóng") } },
+            confirmButton = { GlassTextButton(onClick = { pickBlur = false }) { Text(Loc.t(R.string.close)) } },
         )
     }
 
@@ -424,14 +423,14 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
         var text by remember { mutableStateOf("") }
         GlassAlertDialog(
             onDismissRequest = { typing = false },
-            title = { Text("Nhập chữ vào ô đang chọn trên máy kia") },
+            title = { Text(Loc.t(R.string.type_text_into_the_field_selected)) },
             text = {
                 OutlinedTextField(text, { text = it.take(500) }, modifier = Modifier.padding(top = 4.dp))
             },
             confirmButton = {
-                GlassTextButton(onClick = { if (text.isNotEmpty()) vm.text(text); typing = false }) { Text("Gửi") }
+                GlassTextButton(onClick = { if (text.isNotEmpty()) vm.text(text); typing = false }) { Text(Loc.t(R.string.send)) }
             },
-            dismissButton = { GlassTextButton(onClick = { typing = false }) { Text("Huỷ") } },
+            dismissButton = { GlassTextButton(onClick = { typing = false }) { Text(Loc.t(R.string.cancel)) } },
         )
     }
 }
@@ -569,7 +568,7 @@ private fun RemoteWireframe(tree: RcTree, vm: RemoteControlViewModel) {
         }
         if (tree.nodes.isEmpty()) {
             Text(
-                "Màn hình này không có phần tử giao diện để vẽ (game, video hoặc ảnh toàn màn hình).\nBạn vẫn chạm được.",
+                Loc.t(R.string.this_screen_has_no_ui_elements),
                 color = Ios.colors.secondaryLabel,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
@@ -642,7 +641,7 @@ private fun Toolbar(
                 tonalElevation = 4.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Menu, contentDescription = "Mở bảng công cụ", Modifier.size(22.dp))
+                    Icon(Icons.Filled.Menu, contentDescription = Loc.t(R.string.open_toolbox), Modifier.size(22.dp))
                 }
             }
             return@BoxWithConstraints
@@ -651,53 +650,53 @@ private fun Toolbar(
         val groups = buildList {
             add(
                 ToolGroup(
-                    "Điều hướng",
+                    Loc.t(R.string.navigation),
                     listOf(
-                        Tool(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") { onKey("back") },
+                        Tool(Icons.AutoMirrored.Filled.ArrowBack, Loc.t(R.string.back)) { onKey("back") },
                         Tool(Icons.Filled.Home, "Home") { onKey("home") },
-                        Tool(Icons.Filled.CropSquare, "Đa nhiệm") { onKey("recents") },
-                        Tool(Icons.Filled.Notifications, "Thông báo") { onKey("notifications") },
+                        Tool(Icons.Filled.CropSquare, Loc.t(R.string.recents)) { onKey("recents") },
+                        Tool(Icons.Filled.Notifications, Loc.t(R.string.notifications)) { onKey("notifications") },
                     ),
                 )
             )
             add(
                 ToolGroup(
-                    "Nhập liệu",
+                    Loc.t(R.string.input),
                     listOf(
-                        Tool(Icons.Filled.Keyboard, "Nhập chữ", onClick = onType),
-                        Tool(Icons.AutoMirrored.Filled.Backspace, "Xóa lùi", onClick = onBackspace),
+                        Tool(Icons.Filled.Keyboard, Loc.t(R.string.type_text), onClick = onType),
+                        Tool(Icons.AutoMirrored.Filled.Backspace, Loc.t(R.string.backspace), onClick = onBackspace),
                     ),
                 )
             )
             if (!treeMode) {
                 add(
                     ToolGroup(
-                        "Máy được điều khiển",
+                        Loc.t(R.string.controlled_device),
                         listOf(
                             Tool(
-                                Icons.Filled.PowerSettingsNew, "Màn hình",
-                                sub = if (screenOff) "Đang tắt" else "Đang bật", active = screenOff, onClick = onScreenOff,
+                                Icons.Filled.PowerSettingsNew, Loc.t(R.string.screen),
+                                sub = if (screenOff) Loc.t(R.string.off_2) else Loc.t(R.string.on_2), active = screenOff, onClick = onScreenOff,
                             ),
                             Tool(
-                                if (touchLocked) Icons.Filled.Lock else Icons.Filled.LockOpen, "Khoá cảm ứng",
-                                sub = if (touchLocked) "Đã khoá" else "Mở", active = touchLocked, onClick = onTouchLock,
+                                if (touchLocked) Icons.Filled.Lock else Icons.Filled.LockOpen, Loc.t(R.string.touch_lock),
+                                sub = if (touchLocked) Loc.t(R.string.locked_2) else Loc.t(R.string.open), active = touchLocked, onClick = onTouchLock,
                             ),
                             Tool(
-                                Icons.Filled.SpeakerPhone, "Loa máy kia",
-                                sub = if (hostMuted) "Đã tắt" else "Đang bật", active = hostMuted, onClick = onHostMute,
+                                Icons.Filled.SpeakerPhone, Loc.t(R.string.other_device_s_speaker),
+                                sub = if (hostMuted) Loc.t(R.string.muted) else Loc.t(R.string.on_2), active = hostMuted, onClick = onHostMute,
                             ),
                         ),
                     )
                 )
                 add(
                     ToolGroup(
-                        "Hình & âm thanh",
+                        Loc.t(R.string.video_audio),
                         listOf(
-                            Tool(Icons.Filled.HighQuality, "Chất lượng", onClick = onQuality),
+                            Tool(Icons.Filled.HighQuality, Loc.t(R.string.quality), onClick = onQuality),
                             Tool(Icons.Filled.BlurOn, "Motion Blur", sub = blurLabel, onClick = onBlur),
                             Tool(
                                 if (audioOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                "Tôi nghe", sub = if (audioOn) "Bật" else "Tắt", active = audioOn, onClick = onAudio,
+                                Loc.t(R.string.i_listen), sub = if (audioOn) Loc.t(R.string.on_3) else Loc.t(R.string.off), active = audioOn, onClick = onAudio,
                             ),
                         ),
                     )
@@ -706,7 +705,7 @@ private fun Toolbar(
         }
         // Ngang: màn hình thấp nên gộp nhóm, lưới 3 cột, ô thấp hơn để cả bảng vừa không cần cuộn.
         val shown = if (landscape && groups.size >= 2) {
-            listOf(ToolGroup("Điều hướng & nhập liệu", groups[0].tools + groups[1].tools)) + groups.drop(2)
+            listOf(ToolGroup(Loc.t(R.string.navigation_input), groups[0].tools + groups[1].tools)) + groups.drop(2)
         } else groups
         val cols = if (landscape) 3 else 4
         val tileHeight = if (landscape) 54.dp else 62.dp
@@ -727,17 +726,17 @@ private fun Toolbar(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Điều khiển", style = MaterialTheme.typography.titleSmall,
+                        Loc.t(R.string.control), style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
                     IconButton(onClick = onExit, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Thoát",
+                            Icons.AutoMirrored.Filled.ExitToApp, contentDescription = Loc.t(R.string.exit),
                             tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp),
                         )
                     }
                     IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Ẩn bảng", modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.Close, contentDescription = Loc.t(R.string.hide_panel), modifier = Modifier.size(22.dp))
                     }
                 }
                 shown.forEach { g ->

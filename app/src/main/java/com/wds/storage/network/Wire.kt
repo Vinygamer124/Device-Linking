@@ -1,5 +1,7 @@
 package com.wds.storage.network
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -46,7 +48,7 @@ class PeerConnection(
 
     fun send(msg: JSONObject) {
         val bytes = msg.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= MAX_MESSAGE) { "Tin quá lớn" }
+        require(bytes.size <= MAX_MESSAGE) { Loc.t(R.string.message_too_large) }
         output.writeInt(bytes.size)
         output.write(bytes)
         output.flush()
@@ -54,7 +56,7 @@ class PeerConnection(
 
     fun receive(): JSONObject {
         val n = input.readInt()
-        if (n !in 1..MAX_MESSAGE) throw IOException("Độ dài tin không hợp lệ: $n")
+        if (n !in 1..MAX_MESSAGE) throw IOException(Loc.t(R.string.invalid_message_length, n))
         val buf = ByteArray(n)
         input.readFully(buf)
         return JSONObject(String(buf, Charsets.UTF_8))
@@ -62,7 +64,7 @@ class PeerConnection(
 
     /** Khung dữ liệu nhị phân: [4 byte độ dài > 0][dữ liệu]; độ dài 0 báo hết luồng. */
     fun sendFrame(buf: ByteArray, off: Int, len: Int) {
-        require(len in 1..Frames.SIZE) { "Cỡ khung không hợp lệ" }
+        require(len in 1..Frames.SIZE) { Loc.t(R.string.invalid_frame_size) }
         output.writeInt(len)
         output.write(buf, off, len)
     }
@@ -81,7 +83,7 @@ class PeerConnection(
     fun receiveFrame(buf: ByteArray): Int {
         val n = input.readInt()
         if (n == 0) return 0
-        if (n < 0 || n > buf.size || n > Frames.SIZE) throw IOException("Cỡ khung không hợp lệ: $n")
+        if (n < 0 || n > buf.size || n > Frames.SIZE) throw IOException(Loc.t(R.string.invalid_frame_size_2, n))
         input.readFully(buf, 0, n)
         return n
     }

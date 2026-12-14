@@ -1,5 +1,7 @@
 package com.wds.storage.storage
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.security.Crypto
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -64,7 +66,7 @@ class AesGcmCodec(
 
     private fun requireAligned(from: Long) {
         require(from == 0L || (from >= HEADER && (from - HEADER) % segTotal == 0L)) {
-            "Offset $from không nằm trên ranh giới đoạn"
+            Loc.t(R.string.offset_isn_t_on_a_chunk, from)
         }
     }
 
@@ -93,7 +95,7 @@ class AesGcmCodec(
                 var got = 0
                 while (got < n) {
                     val r = plain.read(p, got, n - got)
-                    if (r < 0) throw IOException("Tệp nguồn ngắn hơn dự kiến")
+                    if (r < 0) throw IOException(Loc.t(R.string.the_source_file_is_shorter_than))
                     got += r
                 }
                 plainLeft -= n

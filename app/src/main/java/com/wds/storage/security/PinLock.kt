@@ -1,5 +1,7 @@
 package com.wds.storage.security
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +47,7 @@ class PinLock(context: Context) {
     }
 
     fun set(pin: String) {
-        require(valid(pin)) { "PIN gồm 4-8 chữ số" }
+        require(valid(pin)) { Loc.t(R.string.pin_must_be_4_8_digits) }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         prefs.edit()
             .putString(KEY_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))

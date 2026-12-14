@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -114,11 +116,11 @@ class ScreenCapture(
                         handler.post { release(); onStopped() }
                     }
                 }, handler)
-                if (!applyEncoder(captureSize(quality))) throw IllegalStateException("Không dựng được bộ mã hoá H.264")
+                if (!applyEncoder(captureSize(quality))) throw IllegalStateException(Loc.t(R.string.couldn_t_create_the_h_264))
                 startAudio()
                 handler.postDelayed(tick, ADAPT_MS)
             } catch (e: Exception) {
-                Log.w(TAG, "Không bắt đầu ghi màn hình được: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.couldn_t_start_screen_recording, e.message))
                 release()
                 onStopped()
             }
@@ -263,7 +265,7 @@ class ScreenCapture(
                         onEncoded(mc, index, info)
                     }
                     override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
-                        Log.w(TAG, "Bộ mã hoá lỗi: ${e.message}")
+                        Log.w(TAG, Loc.t(R.string.encoder_error, e.message))
                         handler.post { if (mc === encoder && !stopped) applyEncoder(_size.value) }
                     }
                     override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) = Unit
@@ -274,7 +276,7 @@ class ScreenCapture(
                 encFps = quality.fps
                 return Pair(c, surface)
             } catch (e: Exception) {
-                Log.w(TAG, "Bộ mã hoá cấu hình mức $level lỗi: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.encoder_configuration_at_level_failed, level, e.javaClass.simpleName, e.message))
                 runCatching { codec?.release() }
             }
         }
@@ -302,7 +304,7 @@ class ScreenCapture(
                 d.surface = surface
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Gắn VirtualDisplay lỗi: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.virtualdisplay_attach_error, e.message))
             runCatching { codec.release() }
             encoder = oldCodec
             inputSurface = oldSurface
@@ -331,7 +333,7 @@ class ScreenCapture(
             }
             mc.releaseOutputBuffer(index, false)
         } catch (e: Exception) {
-            Log.w(TAG, "Xử lý đầu ra bộ mã hoá lỗi: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.error_processing_encoder_output, e.javaClass.simpleName, e.message))
         }
     }
 
@@ -445,7 +447,7 @@ class ScreenCapture(
             ceilBps = max(quality.minBps, (bitrate * 0.85f).toInt())
             ceilUntil = now + 30_000
             if (next != bitrate) {
-                Log.i(TAG, "Mạng nghẽn: hạ băng thông $bitrate → $next")
+                Log.i(TAG, Loc.t(R.string.network_congested_lowering_bitrate, bitrate, next))
                 setBitrate(next)
             }
         } else if (now - lastDownAt > 5_000 && now - lastUpAt > 2_500 && netLagMs() < 250) {
@@ -474,7 +476,7 @@ class ScreenCapture(
             a.start()
             a.setActive(viewers.get() > 0)
         } catch (e: Exception) {
-            Log.w(TAG, "Không bắt được âm thanh (chỉ truyền hình): ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.couldn_t_capture_audio_video_only, e.javaClass.simpleName, e.message))
             audio = null
         }
     }

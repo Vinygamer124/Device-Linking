@@ -15,19 +15,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # --- Iroh 1.5.0 (Rust) -> libwds_iroh.so cho từng ABI ---
+      # --- Iroh 1.5.0 (Rust) -> libwds_iroh.so for each ABI ---
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: iroh-bridge
-      - name: Cài cargo-ndk
+      - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
-      - name: Build thư viện Iroh
+      - name: Build the Iroh library
         working-directory: iroh-bridge
         run: |
-          # ANDROID_NDK_LATEST_HOME là biến của máy chạy CI, phải đọc bằng shell (không đọc được qua ngữ cảnh env của workflow).
+          # ANDROID_NDK_LATEST_HOME is a variable of the CI runner and must be read by the shell (it is not available through the workflow env context).
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           echo "NDK: $ANDROID_NDK_HOME"
           cargo ndk --platform 26 \
@@ -38,14 +38,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleRelease --no-daemon
-      - name: Lấy versionName
+      - name: Prepare the signing key (from repository secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Signing secrets are missing. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings > Secrets and variables > Actions (see docs/signing.md). Building without them would produce an APK that can't update installed copies."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/wds.jks"
+      - name: Build the APK
+        env:
+          WDS_KEYSTORE_FILE: ${{ runner.temp }}/wds.jks
+          WDS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          WDS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          WDS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Get versionName
         id: ver
         run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
-      # Mỗi lần build là MỘT release riêng với tag "build-<số lần chạy>" (số này cũng là versionCode của APK, xem app/build.gradle.kts).
-      # App so tag này với versionCode đang cài để biết có bản mới và mở trang Release khi người dùng bấm thông báo.
-      # (Trước đây dùng tag cố định "latest" nên không có gì để so sánh.)
+      # Every build is ONE separate release tagged "build-<run number>" (this number is also the APK versionCode, see app/build.gradle.kts).
+      # The app compares this tag with the installed versionCode to know there is a new version, and opens the Release page when the user taps the notification.
+      # (Earlier a fixed "latest" tag was used, so there was nothing to compare.)
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

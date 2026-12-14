@@ -1,5 +1,9 @@
 package com.wds.storage.ui.settings
 
+import android.content.ContextWrapper
+import android.app.Activity
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
@@ -118,26 +122,26 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     private fun diag(block: suspend () -> String) = viewModelScope.launch {
         if (diagBusy.value) return@launch
         diagBusy.value = true
-        val line = try { block() } catch (e: Exception) { "Lỗi: ${e.message ?: e.javaClass.simpleName}" }
+        val line = try { block() } catch (e: Exception) { Loc.t(R.string.error, e.message ?: e.javaClass.simpleName) }
         diagLines.value = (listOf(line) + diagLines.value).take(8)
         diagBusy.value = false
     }
 
     fun benchCrypto() = diag {
         val r = c.diagnostics.crypto()
-        "Máy này: AES-256-GCM %.0f MiB/s, SHA-256 %.0f MiB/s (trần tốc độ mã hóa/băm)".format(r.aesGcmMiBps, r.sha256MiBps)
+        Loc.t(R.string.this_device_aes_256_gcm_0f).format(r.aesGcmMiBps, r.sha256MiBps)
     }
 
     fun benchPeer(d: DeviceEntity) = diag {
         val r = c.diagnostics.peer(d)
         val route = when (r.route) {
             com.wds.storage.rendezvous.Route.LAN -> "LAN"
-            com.wds.storage.rendezvous.Route.DIRECT -> "đục NAT"
+            com.wds.storage.rendezvous.Route.DIRECT -> Loc.t(R.string.nat_hole_punching)
             com.wds.storage.rendezvous.Route.RELAY -> "relay"
             com.wds.storage.rendezvous.Route.USB -> "USB"
             null -> "?"
         }
-        "${d.name} ($route): gửi %.1f MiB/s, nhận %.1f MiB/s".format(r.upMiBps, r.downMiBps)
+        Loc.t(R.string.speed_line, d.name, route, r.upMiBps, r.downMiBps)
     }
     val routes = c.dialer.routes
     val deviceNames: StateFlow<Map<String, String>> = c.deviceRepository.devices
@@ -167,7 +171,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         message.value = try {
             block()
         } catch (e: IOException) {
-            e.message ?: "Lỗi không xác định"
+            e.message ?: Loc.t(R.string.unknown_error)
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
         } finally {
@@ -178,21 +182,21 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun exportKeys(uri: Uri, passphrase: String) = runBusy {
         val data = c.keyBackup.export(passphrase.toCharArray())
         withContext(Dispatchers.IO) {
-            (c.resolver.openOutputStream(uri, "wt") ?: throw IOException("Không ghi được tệp sao lưu"))
+            (c.resolver.openOutputStream(uri, "wt") ?: throw IOException(Loc.t(R.string.couldn_t_write_the_backup_file)))
                 .use { it.write(data) }
         }
         c.settings.update { it.copy(lastBackupAt = System.currentTimeMillis()) }
-        "Đã lưu bản sao lưu khóa. Hãy cất tệp này ngoài điện thoại và nhớ passphrase."
+        Loc.t(R.string.key_backup_saved_keep_this_file)
     }
 
     fun importKeys(uri: Uri, passphrase: String) = runBusy {
         val data = withContext(Dispatchers.IO) {
-            val s = c.resolver.openInputStream(uri) ?: throw IOException("Không đọc được tệp sao lưu")
+            val s = c.resolver.openInputStream(uri) ?: throw IOException(Loc.t(R.string.couldn_t_read_the_backup_file))
             s.use { it.readBytes() }
         }
-        if (data.size > 64 * 1024 * 1024) throw IOException("Tệp quá lớn để là bản sao lưu khóa")
+        if (data.size > 64 * 1024 * 1024) throw IOException(Loc.t(R.string.the_file_is_too_large_to))
         val n = c.keyBackup.import(passphrase.toCharArray(), data)
-        "Đã khôi phục $n tệp. Hãy ghép nối lại với các thiết bị lưu trữ rồi bấm \"Nhận lại quyền sở hữu\"."
+        Loc.t(R.string.restored_files_pair_again_with_the, n)
     }
 
     fun claimAll() = runBusy { c.transferEngine.claimAll() }
@@ -210,9 +214,9 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
     var confirmRemoveAll by remember { mutableStateOf(false) }
     if (confirmRemoveAll) {
         ConfirmWithPin(
-            title = "Gỡ tất cả thiết bị đã ghép nối?",
-            message = "Các máy này sẽ không còn truy cập được vào máy bạn và bạn phải ghép nối lại từ đầu.",
-            confirmLabel = "Gỡ tất cả",
+            title = Loc.t(R.string.remove_all_paired_devices),
+            message = Loc.t(R.string.these_devices_will_no_longer_be),
+            confirmLabel = Loc.t(R.string.remove_all),
             onDismiss = { confirmRemoveAll = false },
             onConfirm = { vm.removeAllPaired(); confirmRemoveAll = false },
         )
@@ -227,7 +231,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
     val titleProgress = { (scroll.value / thresholdPx).coerceIn(0f, 1f) }
     val pal = rememberGlassPalette()
 
-    GlassScreen(overlay = { GlassTitleBar(title = "Cài đặt", progress = titleProgress) }) {
+    GlassScreen(overlay = { GlassTitleBar(title = Loc.t(R.string.settings), progress = titleProgress) }) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -235,13 +239,13 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 .padding(start = 16.dp, end = 16.dp, top = glassTopInset(), bottom = LocalBottomBarPadding.current + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            GlassLargeTitle("Cài đặt")
+            GlassLargeTitle(Loc.t(R.string.settings))
 
             // ----- Giao diện
-            SectionLabel("Giao diện")
+            SectionLabel(Loc.t(R.string.appearance))
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Giao diện: Hệ thống / Sáng / Tối", style = MaterialTheme.typography.bodyLarge)
+                    Text(Loc.t(R.string.appearance_system_light_dark), style = MaterialTheme.typography.bodyLarge)
                     GlassSegmented(
                         options = ThemeMode.entries.map { it.label },
                         selected = themeMode.ordinal,
@@ -250,14 +254,34 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
             }
 
+            // ----- Language
+            SectionLabel(Loc.t(R.string.language))
+            GlassGroup {
+                var langIdx by remember { mutableStateOf(Loc.LANGUAGES.indexOf(Loc.language())) }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(Loc.t(R.string.app_language), style = MaterialTheme.typography.bodyLarge)
+                    GlassSegmented(
+                        options = listOf("English", "Tiếng Việt"),
+                        selected = langIdx,
+                        onSelect = { i ->
+                            langIdx = i
+                            Loc.set(ctx, Loc.LANGUAGES[i])
+                            // Android 13+ recreates the activity by itself when the app locale changes; older versions need a nudge.
+                            if (Loc.needsManualRecreate()) ctx.findActivity()?.recreate()
+                        },
+                    )
+                    Text(Loc.t(R.string.language_hint), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
             // ----- Cơ bản
-            SectionLabel("Thiết bị này")
+            SectionLabel(Loc.t(R.string.this_device_2))
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         name,
                         { name = it; if (it.isNotBlank()) vm.update { cur -> cur.copy(deviceName = it.trim()) } },
-                        label = { Text("Tên thiết bị này") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(Loc.t(R.string.this_device_s_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         quota,
@@ -266,7 +290,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                             quota = digits
                             vm.update { cur -> cur.copy(quotaBytes = (digits.toLongOrNull() ?: 0L) * GB) }
                         },
-                        label = { Text("Giới hạn cung cấp (GB, trống = không giới hạn)") },
+                        label = { Text(Loc.t(R.string.offering_limit_gb_empty_unlimited)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
@@ -276,8 +300,8 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             UnrestrictedCard(s.backgroundService) { v -> vm.update { it.copy(backgroundService = v) } }
             GlassGroup {
                 GlassRow(
-                    title = "Điều khiển từ xa",
-                    subtitle = "Cho thiết bị khác điều khiển máy này",
+                    title = Loc.t(R.string.remote_control),
+                    subtitle = Loc.t(R.string.let_other_devices_control_this_device),
                     icon = Icons.Filled.Cast,
                     iconTint = pal.indigo,
                     onClick = onOpenRemoteHost,
@@ -285,8 +309,8 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 )
                 GlassDivider()
                 GlassRow(
-                    title = "Dữ liệu",
-                    subtitle = "Bộ nhớ đệm, dữ liệu từ thiết bị khác",
+                    title = Loc.t(R.string.data),
+                    subtitle = Loc.t(R.string.cache_data_from_other_devices),
                     icon = Icons.Filled.Storage,
                     iconTint = pal.orange,
                     onClick = onOpenData,
@@ -295,23 +319,22 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             }
 
             // ----- Cập nhật
-            SectionLabel("Cập nhật")
+            SectionLabel(Loc.t(R.string.updates))
             GlassGroup { Column(Modifier.padding(16.dp)) { UpdateSection(vm) } }
 
             // ----- Mạng
-            SectionLabel("Mạng")
+            SectionLabel(Loc.t(R.string.network))
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToggleRow("Truyền tệp bằng dữ liệu di động", !s.wifiOnly) { v -> vm.update { it.copy(wifiOnly = !v) } }
-                    ToggleRow("Tự tải ảnh/video xem trước bằng dữ liệu di động", s.thumbsOnMobile && !s.wifiOnly, enabled = !s.wifiOnly) { v ->
+                    ToggleRow(Loc.t(R.string.transfer_files_over_mobile_data), !s.wifiOnly) { v -> vm.update { it.copy(wifiOnly = !v) } }
+                    ToggleRow(Loc.t(R.string.auto_load_preview_images_videos_over), s.thumbsOnMobile && !s.wifiOnly, enabled = !s.wifiOnly) { v ->
                         vm.update { it.copy(thumbsOnMobile = v) }
                     }
                     Text(
                         if (s.wifiOnly) {
-                            "Đang chỉ dùng Wi-Fi/Ethernet/USB: truyền tệp và xem tệp từ máy khác sẽ chờ tới khi có Wi-Fi."
+                            Loc.t(R.string.using_wi_fi_ethernet_usb_only)
                         } else {
-                            "Khi dùng dữ liệu di động, thumbnail của tệp ở máy khác không tự tải (tránh tốn dung lượng) " +
-                                "trừ khi bật mục thứ hai; bấm vào tệp vẫn xem được."
+                            Loc.t(R.string.on_mobile_data_file_thumbnails_from)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = pal.inkSoft,
@@ -320,10 +343,10 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             }
 
             // ----- Bảo mật
-            SectionLabel("Bảo mật")
+            SectionLabel(Loc.t(R.string.security))
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToggleRow("Xác nhận khi có thiết bị yêu cầu ghép nối", s.confirmPairing) { v ->
+                    ToggleRow(Loc.t(R.string.ask_for_confirmation_when_a_device), s.confirmPairing) { v ->
                         vm.update { it.copy(confirmPairing = v) }
                     }
                     PinSection()
@@ -333,15 +356,15 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
 
             // ----- Nâng cao (thu gọn mặc định)
             GlassTextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (advanced) "Ẩn cài đặt nâng cao ▲" else "Cài đặt nâng cao ▼")
+                Text(if (advanced) Loc.t(R.string.hide_advanced_settings) else Loc.t(R.string.advanced_settings))
             }
             if (advanced) {
                 GlassGroup {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ToggleRow("Tự động kết nối lại", s.autoConnect) { v -> vm.update { it.copy(autoConnect = v) } }
+                        ToggleRow(Loc.t(R.string.auto_reconnect), s.autoConnect) { v -> vm.update { it.copy(autoConnect = v) } }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Đã ghép nối: $paired thiết bị", Modifier.weight(1f))
-                            GlassTonalButton(onClick = { confirmRemoveAll = true }, enabled = paired > 0) { Text("Xóa tất cả") }
+                            Text(Loc.t(R.string.paired_devices_2, paired), Modifier.weight(1f))
+                            GlassTonalButton(onClick = { confirmRemoveAll = true }, enabled = paired > 0) { Text(Loc.t(R.string.delete_all)) }
                         }
                     }
                 }
@@ -369,19 +392,18 @@ private fun KeyBackupSection(vm: SettingsViewModel, lastBackupAt: Long) {
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importUri = it }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Sao lưu khóa mã hóa", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.encryption_key_backup), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Mỗi tệp được mã hóa bằng AES-256-GCM với khóa riêng, khóa này chỉ có trên máy này. " +
-                "Mất máy hoặc gỡ app mà không có bản sao lưu thì dữ liệu không thể lấy lại.",
+            Loc.t(R.string.each_file_is_encrypted_with_aes),
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
-            "Có $encrypted tệp mã hóa. " +
-                if (lastBackupAt == 0L) "Chưa sao lưu lần nào." else "Sao lưu gần nhất: ${formatDate(lastBackupAt)}.",
+            Loc.t(R.string.encrypted_files, encrypted) +
+                if (lastBackupAt == 0L) Loc.t(R.string.never_backed_up) else Loc.t(R.string.last_backup, formatDate(lastBackupAt)),
         )
         if (unbacked > 0) {
             Text(
-                "$unbacked tệp chưa nằm trong bản sao lưu nào. Hãy xuất bản sao lưu mới.",
+                Loc.t(R.string.files_aren_t_in_any_backup, unbacked),
                 color = MaterialTheme.colorScheme.error,
             )
         }
@@ -392,12 +414,12 @@ private fun KeyBackupSection(vm: SettingsViewModel, lastBackupAt: Long) {
                     val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
                     createLauncher.launch("wds-keys-$day.wdskeys")
                 },
-            ) { Text("Xuất sao lưu") }
-            GlassTonalButton(enabled = !busy, onClick = { openLauncher.launch(arrayOf("*/*")) }) { Text("Nhập sao lưu") }
+            ) { Text(Loc.t(R.string.export_backup)) }
+            GlassTonalButton(enabled = !busy, onClick = { openLauncher.launch(arrayOf("*/*")) }) { Text(Loc.t(R.string.import_backup)) }
         }
-        GlassTonalButton(enabled = !busy, onClick = vm::claimAll) { Text("Nhận lại quyền sở hữu tệp") }
+        GlassTonalButton(enabled = !busy, onClick = vm::claimAll) { Text(Loc.t(R.string.reclaim_file_ownership)) }
         Text(
-            "Dùng sau khi nhập sao lưu trên máy mới và ghép nối lại với các thiết bị lưu trữ.",
+            Loc.t(R.string.use_after_importing_a_backup_on),
             style = MaterialTheme.typography.bodySmall,
         )
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -406,7 +428,7 @@ private fun KeyBackupSection(vm: SettingsViewModel, lastBackupAt: Long) {
 
     exportUri?.let { uri ->
         PassphraseDialog(
-            title = "Đặt passphrase cho bản sao lưu",
+            title = Loc.t(R.string.set_a_passphrase_for_the_backup),
             confirmTwice = true,
             onDismiss = { exportUri = null },
             onOk = { vm.exportKeys(uri, it); exportUri = null },
@@ -414,7 +436,7 @@ private fun KeyBackupSection(vm: SettingsViewModel, lastBackupAt: Long) {
     }
     importUri?.let { uri ->
         PassphraseDialog(
-            title = "Nhập passphrase của bản sao lưu",
+            title = Loc.t(R.string.enter_the_backup_s_passphrase),
             confirmTwice = false,
             onDismiss = { importUri = null },
             onOk = { vm.importKeys(uri, it); importUri = null },
@@ -438,21 +460,21 @@ private fun PassphraseDialog(title: String, confirmTwice: Boolean, onDismiss: ()
                     visualTransformation = PasswordVisualTransformation(),
                     supportingText = {
                         if (confirmTwice) {
-                            Text("Tối thiểu ${KeyBackup.MIN_PASSPHRASE} ký tự. Nên dùng một cụm từ dài. Không thể khôi phục nếu quên.")
+                            Text(Loc.t(R.string.at_least_characters_a_long_phrase, KeyBackup.MIN_PASSPHRASE))
                         }
                     },
                 )
                 if (confirmTwice) {
                     OutlinedTextField(
-                        again, { again = it }, singleLine = true, label = { Text("Nhập lại passphrase") },
+                        again, { again = it }, singleLine = true, label = { Text(Loc.t(R.string.re_enter_passphrase)) },
                         visualTransformation = PasswordVisualTransformation(),
                     )
                 }
-                Text("Quá trình dẫn xuất khóa mất vài giây.", style = MaterialTheme.typography.bodySmall)
+                Text(Loc.t(R.string.key_derivation_takes_a_few_seconds), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { GlassTextButton(enabled = valid, onClick = { onOk(pass) }) { Text("Tiếp tục") } },
-        dismissButton = { GlassTextButton(onClick = onDismiss) { Text("Hủy") } },
+        confirmButton = { GlassTextButton(enabled = valid, onClick = { onOk(pass) }) { Text(Loc.t(R.string.continue_label)) } },
+        dismissButton = { GlassTextButton(onClick = onDismiss) { Text(Loc.t(R.string.cancel_2)) } },
     )
 }
 
@@ -471,19 +493,17 @@ private fun RendezvousSection(vm: SettingsViewModel) {
     val names by vm.deviceNames.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kết nối khác mạng (Iroh)", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.connect_across_networks_iroh), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Máy tự tìm nhau bằng khóa công khai (EndpointId), tự đục NAT để nối trực tiếp, và dùng relay công cộng " +
-                "của Iroh khi không đục được. Relay chỉ chuyển byte đã mã hóa đầu-cuối (QUIC/TLS 1.3); không đọc được nội dung. " +
-                "Không cần máy chủ riêng. Ghép nối từ xa chỉ bằng QR.",
+            Loc.t(R.string.devices_find_each_other_by_public),
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
             when (val st = state) {
-                RdvState.Off -> "Trạng thái: tắt"
-                RdvState.Connecting -> "Trạng thái: đang kết nối relay…"
-                is RdvState.Online -> "Trạng thái: đã nối Iroh (mã máy ${st.publicAddr}…)"
-                is RdvState.Error -> "Lỗi: ${st.message}"
+                RdvState.Off -> Loc.t(R.string.status_off)
+                RdvState.Connecting -> Loc.t(R.string.status_connecting_to_relay)
+                is RdvState.Online -> Loc.t(R.string.status_connected_to_iroh_device_id, st.publicAddr)
+                is RdvState.Error -> Loc.t(R.string.error, st.message)
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (state is RdvState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -492,10 +512,10 @@ private fun RendezvousSection(vm: SettingsViewModel) {
             val name = names[id] ?: return@forEach
             Text(
                 "$name: " + when (route) {
-                    Route.LAN -> "cùng mạng LAN (trực tiếp)"
-                    Route.DIRECT -> "trực tiếp qua Internet (đục NAT)"
-                    Route.RELAY -> "qua relay (chậm hơn, tốn băng thông máy chủ)"
-                    Route.USB -> "qua cáp USB (nhanh và ổn định nhất)"
+                    Route.LAN -> Loc.t(R.string.same_lan_direct)
+                    Route.DIRECT -> Loc.t(R.string.direct_over_the_internet_nat_hole)
+                    Route.RELAY -> Loc.t(R.string.via_relay_slower_uses_server_bandwidth)
+                    Route.USB -> Loc.t(R.string.via_usb_cable_fastest_and_most)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -511,20 +531,23 @@ private fun UpdateSection(vm: SettingsViewModel) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Phiên bản $version", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.version, version), style = MaterialTheme.typography.titleMedium)
         Text(
             when {
-                !vm.updatesEnabled -> "Chưa cấu hình kho GitHub nên không kiểm tra được (xem docs/updates.md)."
-                st is UpdateStatus.Checking -> "Đang hỏi GitHub…"
-                st is UpdateStatus.UpToDate -> "Đang dùng bản mới nhất."
-                st is UpdateStatus.Available -> "Có bản mới: ${(st as UpdateStatus.Available).info.title}"
-                st is UpdateStatus.Failed -> "Không kiểm tra được: ${(st as UpdateStatus.Failed).message}"
-                else -> "Tự kiểm tra mỗi 6 giờ; có bản mới sẽ báo ở thanh thông báo, bấm vào để mở trang Release."
+                !vm.updatesEnabled -> Loc.t(R.string.the_github_repository_isn_t_configured)
+                st is UpdateStatus.Checking -> Loc.t(R.string.asking_github)
+                st is UpdateStatus.UpToDate -> (st as UpdateStatus.UpToDate).let { u ->
+                    if (!u.comparable) Loc.t(R.string.update_unknown_tag, u.latestTag)
+                    else Loc.t(R.string.up_to_date_detail, u.installedName, u.installedCode, u.latestTag)
+                }
+                st is UpdateStatus.Available -> Loc.t(R.string.new_version, (st as UpdateStatus.Available).info.title)
+                st is UpdateStatus.Failed -> Loc.t(R.string.couldn_t_check, (st as UpdateStatus.Failed).message)
+                else -> Loc.t(R.string.checks_automatically_every_hour_and_when)
             },
             style = MaterialTheme.typography.bodySmall,
         )
         (st as? UpdateStatus.Available)?.let { UpdateBanner(it.info, onDismiss = null) }
-        GlassTonalButton(onClick = vm::checkUpdate, enabled = vm.updatesEnabled && st !is UpdateStatus.Checking) { Text("Kiểm tra ngay") }
+        GlassTonalButton(onClick = vm::checkUpdate, enabled = vm.updatesEnabled && st !is UpdateStatus.Checking) { Text(Loc.t(R.string.check_now)) }
     }
 }
 
@@ -534,17 +557,16 @@ private fun DiagnosticsSection(vm: SettingsViewModel) {
     val busy by vm.diagBusy.collectAsStateWithLifecycle()
     val devices by vm.pairedDevices.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Chẩn đoán hiệu năng", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.performance_diagnostics), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Đo thật trên máy này. Tốc độ truyền tệp thực tế gần với giá trị nhỏ nhất trong: mã hóa, băm, mạng và ghi đĩa " +
-                "của máy nhận. Phép đo mạng gửi/nhận 32 MiB và không ghi gì vào kho.",
+            Loc.t(R.string.measured_for_real_on_this_device),
             style = MaterialTheme.typography.bodySmall,
         )
-        GlassTonalButton(onClick = vm::benchCrypto, enabled = !busy) { Text("Đo mã hóa/băm trên máy này") }
+        GlassTonalButton(onClick = vm::benchCrypto, enabled = !busy) { Text(Loc.t(R.string.measure_encryption_hashing_on_this_devic)) }
         devices.filter { it.isOnline }.forEach { d ->
-            GlassTonalButton(onClick = { vm.benchPeer(d) }, enabled = !busy) { Text("Đo tốc độ mạng tới ${d.name}") }
+            GlassTonalButton(onClick = { vm.benchPeer(d) }, enabled = !busy) { Text(Loc.t(R.string.measure_network_speed_to, d.name)) }
         }
-        if (busy) Text("Đang đo…", style = MaterialTheme.typography.labelMedium)
+        if (busy) Text(Loc.t(R.string.measuring), style = MaterialTheme.typography.labelMedium)
         lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -556,27 +578,26 @@ private fun PinSection() {
     var setup by remember { mutableStateOf(false) }
     var disable by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Mã PIN chống xóa nhầm", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.pin_to_prevent_accidental_deletion), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Khi bật: gỡ thiết bị, xóa tệp, xóa dữ liệu của thiết bị khác và mở mục Quản lý bộ nhớ trong Cài đặt Android " +
-                "đều phải nhập PIN. Nhập sai nhiều lần sẽ bị khóa tạm.",
+            Loc.t(R.string.when_on_removing_devices_deleting_files),
             style = MaterialTheme.typography.bodySmall,
         )
         if (!enabled) {
-            GlassPrimaryButton(onClick = { setup = true }) { Text("Đặt mã PIN") }
+            GlassPrimaryButton(onClick = { setup = true }) { Text(Loc.t(R.string.set_pin)) }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassTonalButton(onClick = { setup = true }) { Text("Đổi PIN") }
-                GlassTonalButton(onClick = { disable = true }) { Text("Tắt PIN") }
+                GlassTonalButton(onClick = { setup = true }) { Text(Loc.t(R.string.change_pin_2)) }
+                GlassTonalButton(onClick = { disable = true }) { Text(Loc.t(R.string.turn_off_pin)) }
             }
         }
     }
     if (setup) PinSetupDialog(onDismiss = { setup = false }, onDone = { setup = false })
     if (disable) {
         ConfirmWithPin(
-            title = "Tắt mã PIN?",
-            message = "Sau khi tắt, thao tác xóa chỉ còn hộp xác nhận.",
-            confirmLabel = "Tắt PIN",
+            title = Loc.t(R.string.turn_off_the_pin),
+            message = Loc.t(R.string.after_turning_it_off_delete_actions),
+            confirmLabel = Loc.t(R.string.turn_off_pin),
             onDismiss = { disable = false },
             onConfirm = { lock.clear(); disable = false },
         )
@@ -587,22 +608,20 @@ private fun PinSection() {
 private fun TransferSection(autoDelete: Boolean, onChange: (Boolean) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Truyền tệp", style = MaterialTheme.typography.titleMedium)
-        ToggleRow("Tự xóa tệp gốc sau khi truyền và xác minh", autoDelete) { v ->
+        Text(Loc.t(R.string.file_transfer), style = MaterialTheme.typography.titleMedium)
+        ToggleRow(Loc.t(R.string.auto_delete_the_original_after_transfer), autoDelete) { v ->
             if (v) confirm = true else onChange(false)
         }
         Text(
-            "Chỉ xóa khi máy đích đã nhận đủ, đã băm lại dữ liệu trên đĩa của họ và khớp SHA-256, và tệp gốc ở máy này " +
-                "vẫn y nguyên. Bất kỳ bước nào lỗi thì tệp gốc được giữ lại (lý do hiện ở tab Truyền). " +
-                "Cần chọn tệp bằng trình chọn cho phép ghi; nguồn không cho phép thì tệp vẫn được gửi nhưng không bị xóa.",
+            Loc.t(R.string.only_deletes_when_the_target_device),
             style = MaterialTheme.typography.bodySmall,
         )
     }
     if (confirm) {
         ConfirmWithPin(
-            title = "Bật tự xóa tệp gốc?",
-            message = "Từ giờ, tệp bạn gửi đi sẽ bị xóa khỏi máy này sau khi máy kia nhận đủ và xác minh nguyên vẹn.",
-            confirmLabel = "Bật",
+            title = Loc.t(R.string.turn_on_auto_delete_of_originals),
+            message = Loc.t(R.string.from_now_on_files_you_send),
+            confirmLabel = Loc.t(R.string.turn_on),
             onDismiss = { confirm = false },
             onConfirm = { onChange(true); confirm = false },
         )
@@ -619,17 +638,21 @@ private fun UsbSection() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kết nối qua cáp USB", style = MaterialTheme.typography.titleMedium)
+        Text(Loc.t(R.string.connect_over_usb_cable), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Nối hai máy bằng cáp (đầu OTG), rồi trên MỘT máy bật Cài đặt → Kết nối → Chia sẻ kết nối → Chia sẻ qua USB. " +
-                "Hai máy đã ghép nối sẽ tự thấy nhau trong vài giây và app ưu tiên đường này (nhanh, ổn định hơn Wi-Fi). " +
-                "Máy còn lại phải nhận được mạng Ethernet qua USB; một số máy/ROM không hỗ trợ.",
+            Loc.t(R.string.connect_the_two_devices_with_a),
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
-            if (links.isEmpty()) "Chưa thấy liên kết USB."
-            else "Đang có liên kết USB: " + links.joinToString { "${it.name} ${it.address}" },
+            if (links.isEmpty()) Loc.t(R.string.no_usb_link_found_yet)
+            else Loc.t(R.string.usb_link_active) + links.joinToString { "${it.name} ${it.address}" },
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

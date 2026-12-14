@@ -1,5 +1,7 @@
 package com.wds.storage.chat
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -156,8 +158,8 @@ class ChatManager(
         runCatching {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Tin nhắn", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Tin nhắn từ các thiết bị đã ghép nối"
+                NotificationChannel(CHANNEL, Loc.t(R.string.messages), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = Loc.t(R.string.messages_from_paired_devices)
                 }
             )
             val open = PendingIntent.getActivity(

@@ -1,5 +1,7 @@
 package com.wds.storage.diagnostics
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.os.SystemClock
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.network.Frames
@@ -54,7 +56,7 @@ class Diagnostics(private val dialer: PeerDialer) {
             val buf = ByteArray(Frames.SIZE)
 
             conn.send(jsonOf("t" to "speed_test", "dir" to "up", "bytes" to bytes))
-            check(conn.receive().optString("t") == "speed_ok") { "Thiết bị từ chối đo tốc độ" }
+            check(conn.receive().optString("t") == "speed_ok") { Loc.t(R.string.the_device_refused_the_speed_test) }
             var t0 = SystemClock.elapsedRealtime()
             var left = bytes
             while (left > 0) {
@@ -64,11 +66,11 @@ class Diagnostics(private val dialer: PeerDialer) {
             }
             conn.sendEnd()
             val done = conn.receive() // bên kia báo khi đã nhận hết: đo cả thời gian đẩy đi, không chỉ bộ đệm
-            if (done.optString("t") != "speed_done") throw IOException("Phản hồi không hợp lệ")
+            if (done.optString("t") != "speed_done") throw IOException(Loc.t(R.string.invalid_response))
             val upSec = (SystemClock.elapsedRealtime() - t0) / 1000.0
 
             conn.send(jsonOf("t" to "speed_test", "dir" to "down", "bytes" to bytes))
-            check(conn.receive().optString("t") == "speed_ok") { "Thiết bị từ chối đo tốc độ" }
+            check(conn.receive().optString("t") == "speed_ok") { Loc.t(R.string.the_device_refused_the_speed_test) }
             t0 = SystemClock.elapsedRealtime()
             var got = 0L
             while (true) {
@@ -77,7 +79,7 @@ class Diagnostics(private val dialer: PeerDialer) {
                 got += n
             }
             val downSec = (SystemClock.elapsedRealtime() - t0) / 1000.0
-            if (got != bytes) throw IOException("Nhận thiếu dữ liệu khi đo")
+            if (got != bytes) throw IOException(Loc.t(R.string.received_incomplete_data_during_the_test))
             PeerSpeed(dialer.routeOf(device.id), mib / upSec, mib / downSec)
         }
     }

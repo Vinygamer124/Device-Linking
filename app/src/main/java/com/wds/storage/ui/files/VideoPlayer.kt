@@ -1,5 +1,7 @@
 package com.wds.storage.ui.files
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
@@ -61,8 +63,7 @@ internal fun VideoPlayer(file: File) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
-                error = "Không phát được video này (${e.errorCodeName}). " +
-                    "Máy có thể thiếu bộ giải mã cho định dạng này."
+                error = Loc.t(R.string.couldn_t_play_this_video_this, e.errorCodeName)
             }
         }
         val observer = LifecycleEventObserver { _, event ->

@@ -1,5 +1,7 @@
 package com.wds.storage.service
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -58,7 +60,7 @@ class ServiceController(
             try {
                 ContextCompat.startForegroundService(ctx, Intent(ctx, StorageService::class.java))
             } catch (e: Exception) {
-                Log.w(TAG, "Không khởi động được foreground service: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.couldn_t_start_the_foreground_service, e.javaClass.simpleName, e.message))
             }
         }
     }

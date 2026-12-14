@@ -1,5 +1,8 @@
 package com.wds.storage.remote
 
+import androidx.annotation.StringRes
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -23,11 +26,13 @@ import java.util.concurrent.TimeUnit
  * Mức Motion Blur kiểu game do bên XEM chọn. [shutter] = độ dài vệt mờ so với quãng vật di chuyển giữa hai khung
  * (như tốc độ cửa trập trong game: 1,0 = mờ đúng bằng quãng đã di chuyển); 0 = tắt.
  */
-enum class RcMotionBlur(val id: String, val label: String, val shutter: Float) {
-    OFF("off", "Tắt", 0f),
-    LIGHT("light", "Nhẹ", 0.5f),
-    MEDIUM("medium", "Vừa", 1.0f),
-    STRONG("strong", "Mạnh", 1.6f);
+enum class RcMotionBlur(val id: String, @StringRes val labelRes: Int, val shutter: Float) {
+    OFF("off", R.string.off, 0f),
+    LIGHT("light", R.string.light, 0.5f),
+    MEDIUM("medium", R.string.medium, 1.0f),
+    STRONG("strong", R.string.strong, 1.6f);
+
+    val label: String get() = Loc.t(labelRes)
 
     companion object {
         fun byId(id: String?): RcMotionBlur = values().firstOrNull { it.id == id } ?: OFF
@@ -114,7 +119,7 @@ class MotionBlur(
                 latch.countDown()
             }
         }
-        if (!latch.await(2, TimeUnit.SECONDS) && err == null) err = IllegalStateException("khởi tạo GL quá hạn")
+        if (!latch.await(2, TimeUnit.SECONDS) && err == null) err = IllegalStateException(Loc.t(R.string.gl_initialization_timed_out))
         val e = err
         if (e != null) {
             release()
@@ -241,7 +246,7 @@ class MotionBlur(
             render(!started)
             started = true
         } catch (e: Exception) {
-            Log.w(TAG, "Vẽ khung lỗi: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.frame_drawing_error, e.javaClass.simpleName, e.message))
         }
     }
 
@@ -262,7 +267,7 @@ class MotionBlur(
         if (n >= MEASURE_FRAMES && emaMs > BUDGET_MS) {
             level++
             framesAtLevel = 0
-            Log.w(TAG, "GPU máy xem chậm (${emaMs.toInt()} ms/khung): giảm Motion Blur xuống bậc $level")
+            Log.w(TAG, Loc.t(R.string.the_viewing_device_s_gpu_is, emaMs.toInt(), level))
             onLevel(level)
         }
     }

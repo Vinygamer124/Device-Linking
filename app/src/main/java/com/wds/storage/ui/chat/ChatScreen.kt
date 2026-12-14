@@ -1,5 +1,7 @@
 package com.wds.storage.ui.chat
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -153,18 +155,18 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Loc.t(R.string.back)) }
             Column(Modifier.weight(1f)) {
-                Text(device?.name ?: "Tin nhắn", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(device?.name ?: Loc.t(R.string.messages), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Text(
-                    if (device?.isOnline == true) "Online" else "Offline · tin sẽ tự gửi khi máy đó online",
+                    if (device?.isOnline == true) "Online" else Loc.t(R.string.offline_messages_will_be_sent_automatica),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (messages.isNotEmpty()) {
                 IconButton(onClick = { confirmClear = true }) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Xoá cuộc trò chuyện")
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = Loc.t(R.string.delete_conversation))
                 }
             }
         }
@@ -172,7 +174,7 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
         if (messages.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Chưa có tin nhắn. Tin gửi đi được mã hoá trên đường truyền và chỉ máy này với máy kia đọc được.",
+                    Loc.t(R.string.no_messages_yet_sent_messages_are),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(32.dp),
@@ -204,7 +206,7 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
                 value = text,
                 onValueChange = { text = it.take(ChatManager.MAX_CHARS) },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Nhắn tin…") },
+                placeholder = { Text(Loc.t(R.string.message)) },
                 maxLines = 5,
                 shape = RoundedCornerShape(22.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -220,7 +222,7 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
                 enabled = text.isNotBlank(),
             ) {
                 Icon(
-                    Icons.AutoMirrored.Filled.Send, contentDescription = "Gửi",
+                    Icons.AutoMirrored.Filled.Send, contentDescription = Loc.t(R.string.send),
                     tint = if (text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -230,19 +232,19 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
     if (confirmClear) {
         GlassAlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Xoá cuộc trò chuyện?") },
-            text = { Text("Chỉ xoá trên máy này; tin trên máy kia vẫn còn.") },
-            confirmButton = { GlassTextButton(onClick = { vm.clear(); confirmClear = false }) { Text("Xoá") } },
-            dismissButton = { GlassTextButton(onClick = { confirmClear = false }) { Text("Huỷ") } },
+            title = { Text(Loc.t(R.string.delete_conversation_2)) },
+            text = { Text(Loc.t(R.string.only_deletes_on_this_device_messages)) },
+            confirmButton = { GlassTextButton(onClick = { vm.clear(); confirmClear = false }) { Text(Loc.t(R.string.delete)) } },
+            dismissButton = { GlassTextButton(onClick = { confirmClear = false }) { Text(Loc.t(R.string.cancel)) } },
         )
     }
     deleting?.let { m ->
         GlassAlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Xoá tin này?") },
-            text = { Text("Chỉ xoá trên máy này.") },
-            confirmButton = { GlassTextButton(onClick = { vm.delete(m.id); deleting = null }) { Text("Xoá") } },
-            dismissButton = { GlassTextButton(onClick = { deleting = null }) { Text("Huỷ") } },
+            title = { Text(Loc.t(R.string.delete_this_message)) },
+            text = { Text(Loc.t(R.string.only_deletes_on_this_device)) },
+            confirmButton = { GlassTextButton(onClick = { vm.delete(m.id); deleting = null }) { Text(Loc.t(R.string.delete)) } },
+            dismissButton = { GlassTextButton(onClick = { deleting = null }) { Text(Loc.t(R.string.cancel)) } },
         )
     }
 }
@@ -270,9 +272,9 @@ private fun Bubble(m: MessageEntity, onClick: () -> Unit, onLongClick: () -> Uni
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.ts))
         val note = when {
             !mine -> time
-            m.state == MessageState.PENDING -> "$time · Đang chờ gửi (chạm để thử lại)"
-            m.state == MessageState.FAILED -> "$time · Không gửi được (chạm để thử lại)"
-            else -> "$time · Đã gửi"
+            m.state == MessageState.PENDING -> Loc.t(R.string.waiting_to_send_tap_to_retry, time)
+            m.state == MessageState.FAILED -> Loc.t(R.string.couldn_t_send_tap_to_retry, time)
+            else -> Loc.t(R.string.sent, time)
         }
         Text(
             note,

@@ -1,5 +1,7 @@
 package com.wds.storage.device
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.network.PeerClient
 import com.wds.storage.rendezvous.PeerDialer
 import com.wds.storage.network.PeerConnection
@@ -65,13 +67,13 @@ class PairingManager(
     fun startHosting() {
         val now = System.currentTimeMillis()
         if (now < lockedUntil) {
-            _host.value = HostState.Failed("Quá nhiều lần thử sai. Thử lại sau ${(lockedUntil - now) / 1000 + 1} giây.")
+            _host.value = HostState.Failed(Loc.t(R.string.too_many_wrong_attempts_try_again, (lockedUntil - now) / 1000 + 1))
             return
         }
         val port = serverPort()
         val addrs = localIpv4Addresses()
         if (port == 0 || addrs.isEmpty()) {
-            _host.value = HostState.Failed("Chưa có mạng LAN/Wi-Fi hoặc máy chủ chưa sẵn sàng.")
+            _host.value = HostState.Failed(Loc.t(R.string.no_lan_wi_fi_connection_or))
             return
         }
         failures.set(0)
@@ -104,7 +106,7 @@ class PairingManager(
             lockedUntil = System.currentTimeMillis() + LOCK_MS
             session = null
             active = null
-            _host.value = HostState.Failed("Quá nhiều lần thử sai. Hãy tạo mã mới sau 1 phút.")
+            _host.value = HostState.Failed(Loc.t(R.string.too_many_wrong_attempts_generate_a))
         } else {
             restoreActive()
         }
@@ -114,7 +116,7 @@ class PairingManager(
         runCatching { conn.send(jsonOf("t" to "pair_fail", "reason" to reason)) }
     }
 
-    private fun cleanName(s: String) = s.trim().take(64).ifEmpty { "Thiết bị" }
+    private fun cleanName(s: String) = s.trim().take(64).ifEmpty { Loc.t(R.string.device) }
 
     private suspend fun accept(conn: PeerConnection, id: String, name: String, port: Int) {
         repo.addPaired(id, name, conn.peerFingerprint, conn.remoteAddress, if (conn.remoteAddress == null) 0 else port)
@@ -127,7 +129,7 @@ class PairingManager(
     /** Yêu cầu ghép nối bằng QR từ máy khác. */
     suspend fun handleQr(conn: PeerConnection, msg: JSONObject) {
         val s = session
-        if (s == null || System.currentTimeMillis() > s.expiresAt) return deny(conn, "Mã QR đã hết hạn")
+        if (s == null || System.currentTimeMillis() > s.expiresAt) return deny(conn, Loc.t(R.string.the_qr_code_has_expired))
         val peerId = msg.getString("id")
         val peerName = cleanName(msg.getString("name"))
         val nb = Crypto.unb64(msg.getString("nb"))
@@ -135,7 +137,7 @@ class PairingManager(
         val expected = Crypto.qrMac(s.secret, identity.fingerprint, conn.peerFingerprint, nb)
         if (!Crypto.equal(expected, mac)) {
             registerFailure()
-            return deny(conn, "Xác thực thất bại")
+            return deny(conn, Loc.t(R.string.authentication_failed))
         }
         if (settings.settings.value.confirmPairing) {
             val d = CompletableDeferred<Boolean>()
@@ -145,18 +147,18 @@ class PairingManager(
             pendingConfirm = null
             if (!ok) {
                 restoreActive()
-                return deny(conn, "Bị từ chối")
+                return deny(conn, Loc.t(R.string.rejected))
             }
         }
-        if (session !== s || !s.used.compareAndSet(false, true)) return deny(conn, "Mã đã được dùng hoặc đã đóng")
+        if (session !== s || !s.used.compareAndSet(false, true)) return deny(conn, Loc.t(R.string.the_code_has_already_been_used))
         accept(conn, peerId, peerName, msg.optInt("port", 0))
     }
 
     /** Yêu cầu ghép nối bằng PIN từ máy khác. */
     suspend fun handlePin(conn: PeerConnection, msg: JSONObject) {
-        if (session == null) return deny(conn, "Máy này không ở chế độ ghép nối")
-        if (System.currentTimeMillis() < lockedUntil) return deny(conn, "Đang bị khóa tạm thời")
-        if (!pinBusy.compareAndSet(false, true)) return deny(conn, "Đang xử lý một yêu cầu khác")
+        if (session == null) return deny(conn, Loc.t(R.string.this_device_isn_t_in_pairing))
+        if (System.currentTimeMillis() < lockedUntil) return deny(conn, Loc.t(R.string.temporarily_locked))
+        if (!pinBusy.compareAndSet(false, true)) return deny(conn, Loc.t(R.string.busy_handling_another_request))
         try {
             val peerId = msg.getString("id")
             val peerName = cleanName(msg.getString("name"))
@@ -167,7 +169,7 @@ class PairingManager(
             conn.send(jsonOf("t" to "pin_commit", "commit" to Crypto.b64(Crypto.pinCommit(na, fpHost, fpClient))))
 
             val r1 = conn.receive()
-            if (r1.optString("t") != "pin_nonce") return deny(conn, "Sai trình tự")
+            if (r1.optString("t") != "pin_nonce") return deny(conn, Loc.t(R.string.wrong_sequence))
             val nb = Crypto.unb64(r1.getString("nb"))
             conn.send(jsonOf("t" to "pin_reveal", "na" to Crypto.b64(na)))
 
@@ -183,7 +185,7 @@ class PairingManager(
             val expected = Crypto.pinConfirmMac(code, na, nb, fpHost, fpClient)
             if (!Crypto.equal(expected, Crypto.unb64(r2.getString("mac")))) {
                 registerFailure()
-                return deny(conn, "Mã không khớp")
+                return deny(conn, Loc.t(R.string.codes_don_t_match))
             }
             accept(conn, peerId, peerName, msg.optInt("port", 0))
         } finally {
@@ -197,9 +199,9 @@ class PairingManager(
     /** Ghép nối bằng cách quét QR của máy kia. Trả về tên thiết bị. */
     suspend fun pairWithQr(raw: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val p = QrPayload.parse(raw) ?: return@withContext Result.failure(IllegalArgumentException("Mã QR không hợp lệ"))
+            val p = QrPayload.parse(raw) ?: return@withContext Result.failure(IllegalArgumentException(Loc.t(R.string.invalid_qr_code)))
             if (p.deviceId == settings.deviceId) {
-                return@withContext Result.failure(IllegalArgumentException("Không thể ghép nối với chính máy này"))
+                return@withContext Result.failure(IllegalArgumentException(Loc.t(R.string.can_t_pair_with_this_device)))
             }
             var lastError: Exception? = null; val errs = mutableListOf<String>()
             // Thử các địa chỉ LAN trong mã QR; không được thì (nếu đã cấu hình) đi qua rendezvous (null = từ xa).
@@ -225,7 +227,7 @@ class PairingManager(
                     c.setTimeout(CONFIRM_TIMEOUT_MS.toInt() + 5_000) // chờ người dùng bên kia bấm chấp nhận
                     val r = c.receive()
                     if (r.optString("t") != "pair_ok" || r.optString("id") != p.deviceId) {
-                        Result.failure(IllegalStateException(r.optString("reason", "Bị từ chối")))
+                        Result.failure(IllegalStateException(r.optString("reason", Loc.t(R.string.rejected))))
                     } else {
                         val name = cleanName(r.optString("name", p.name))
                         repo.addPaired(p.deviceId, name, c.peerFingerprint, h, if (h == null) 0 else p.port)
@@ -233,7 +235,7 @@ class PairingManager(
                     }
                 }
             }
-            Result.failure(IllegalStateException(if (errs.isEmpty()) "Không kết nối được tới thiết bị" else errs.joinToString("\n")))
+            Result.failure(IllegalStateException(if (errs.isEmpty()) Loc.t(R.string.couldn_t_connect_to_the_device) else errs.joinToString("\n")))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -265,32 +267,32 @@ class PairingManager(
                 )
                 val r1 = c.receive()
                 if (r1.optString("t") != "pin_commit") {
-                    return@use Result.failure<String>(IllegalStateException(r1.optString("reason", "Bị từ chối")))
+                    return@use Result.failure<String>(IllegalStateException(r1.optString("reason", Loc.t(R.string.rejected))))
                 }
                 val commit = Crypto.unb64(r1.getString("commit"))
                 val nb = Crypto.random(16)
                 c.send(jsonOf("t" to "pin_nonce", "nb" to Crypto.b64(nb)))
                 val r2 = c.receive()
                 if (r2.optString("t") != "pin_reveal") {
-                    return@use Result.failure<String>(IllegalStateException(r2.optString("reason", "Bị từ chối")))
+                    return@use Result.failure<String>(IllegalStateException(r2.optString("reason", Loc.t(R.string.rejected))))
                 }
                 val na = Crypto.unb64(r2.getString("na"))
                 if (!Crypto.equal(commit, Crypto.pinCommit(na, fpHost, fpClient))) {
                     c.send(jsonOf("t" to "pin_abort"))
-                    return@use Result.failure<String>(SecurityException("Cam kết không hợp lệ, có thể đang bị chen ngang"))
+                    return@use Result.failure<String>(SecurityException(Loc.t(R.string.invalid_commitment_the_pairing_may_have)))
                 }
                 val code = Crypto.pinCode(fpHost, fpClient, na, nb)
                 val typed = askCode()?.trim()
                 if (typed == null || typed != code) {
                     c.send(jsonOf("t" to "pin_abort"))
                     return@use Result.failure<String>(
-                        SecurityException(if (typed == null) "Đã hủy" else "Mã không khớp")
+                        SecurityException(if (typed == null) Loc.t(R.string.cancelled) else Loc.t(R.string.codes_don_t_match))
                     )
                 }
                 c.send(jsonOf("t" to "pin_confirm", "mac" to Crypto.b64(Crypto.pinConfirmMac(code, na, nb, fpHost, fpClient))))
                 val r3 = c.receive()
                 if (r3.optString("t") != "pair_ok" || r3.optString("id") != expectedId) {
-                    return@use Result.failure<String>(IllegalStateException(r3.optString("reason", "Bị từ chối")))
+                    return@use Result.failure<String>(IllegalStateException(r3.optString("reason", Loc.t(R.string.rejected))))
                 }
                 val name = cleanName(r3.optString("name"))
                 repo.addPaired(expectedId, name, fpHost, host, port)

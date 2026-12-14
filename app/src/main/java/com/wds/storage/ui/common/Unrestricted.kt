@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -86,12 +88,12 @@ fun UnrestrictedCard(
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Bật không hạn chế", style = MaterialTheme.typography.titleMedium)
+                    Text(Loc.t(R.string.enable_unrestricted), style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
-                            ready -> "Đang bật. Máy này luôn sẵn sàng cho các máy khác, kể cả khi tắt màn hình."
-                            backgroundOn -> "Gần xong: còn cần bạn bấm \"Cho phép\" ở hộp thoại của hệ thống."
-                            else -> "Giữ máy này luôn online kể cả khi tắt màn hình. Tốn thêm pin."
+                            ready -> Loc.t(R.string.on_this_device_is_always_available)
+                            backgroundOn -> Loc.t(R.string.almost_done_you_still_need_to)
+                            else -> Loc.t(R.string.keep_this_device_online_even_when)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -112,11 +114,11 @@ fun UnrestrictedCard(
                 )
             }
             if (backgroundOn && !ignoring) {
-                GlassTextButton(onClick = askBattery) { Text("Cấp quyền") }
+                GlassTextButton(onClick = askBattery) { Text(Loc.t(R.string.grant_permission)) }
             }
             if (backgroundOn && !notifGranted) {
                 Text(
-                    "Chưa cấp quyền thông báo: vẫn chạy nhưng thông báo bị ẩn khỏi khay.",
+                    Loc.t(R.string.notification_permission_isn_t_granted_it),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

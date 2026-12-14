@@ -1,5 +1,7 @@
 package com.wds.storage.ui.pair
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.fillMaxSize
 import com.wds.storage.ui.common.GlassIconButton
 import com.wds.storage.ui.common.GlassScreen
@@ -102,11 +104,11 @@ class PairViewModel(c: AppContainer) : ViewModel() {
 
     fun onScanned(text: String) {
         viewModelScope.launch {
-            client.value = ClientState.Working("Đang ghép nối…")
+            client.value = ClientState.Working(Loc.t(R.string.pairing))
             val r = pairing.pairWithQr(text)
             client.value = r.fold(
                 { ClientState.Done(it) },
-                { ClientState.Error(it.message ?: "Ghép nối thất bại") },
+                { ClientState.Error(it.message ?: Loc.t(R.string.pairing_failed)) },
             )
             if (r.isSuccess) QrPayload.parse(text)?.let { repo.refreshStatus(it.deviceId) }
         }
@@ -114,7 +116,7 @@ class PairViewModel(c: AppContainer) : ViewModel() {
 
     fun pairPin(dev: DiscoveredDevice) {
         viewModelScope.launch {
-            client.value = ClientState.Working("Đang kết nối tới ${dev.name}…")
+            client.value = ClientState.Working(Loc.t(R.string.connecting_to, dev.name))
             val r = pairing.pairWithPin(dev.host, dev.port, dev.id, dev.endpointId) {
                 val d = CompletableDeferred<String?>()
                 codeDeferred = d
@@ -124,7 +126,7 @@ class PairViewModel(c: AppContainer) : ViewModel() {
             codeDeferred = null
             client.value = r.fold(
                 { ClientState.Done(it) },
-                { ClientState.Error(it.message ?: "Ghép nối thất bại") },
+                { ClientState.Error(it.message ?: Loc.t(R.string.pairing_failed)) },
             )
             if (r.isSuccess) repo.refreshStatus(dev.id)
         }
@@ -156,17 +158,17 @@ fun PairScreen(onBack: () -> Unit) {
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Ghép nối thiết bị",
+                title = Loc.t(R.string.pair_a_device),
                 progress = { 1f },
                 leading = {
-                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", onClick = onBack)
+                    GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, Loc.t(R.string.back), onClick = onBack)
                 },
             )
         },
     ) {
         Column(Modifier.fillMaxSize().padding(top = glassTopInset())) {
             GlassSegmented(
-                options = listOf("Mã QR của tôi", "Quét QR", "Nhập PIN"),
+                options = listOf(Loc.t(R.string.my_qr_code), Loc.t(R.string.scan_qr), Loc.t(R.string.enter_pin_2)),
                 selected = tab,
                 onSelect = { tab = it },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -189,16 +191,16 @@ fun PairScreen(onBack: () -> Unit) {
     when (val h = host) {
         is HostState.PinChallenge -> GlassAlertDialog(
             onDismissRequest = {},
-            title = { Text("Nhập mã này trên ${h.peerName}") },
+            title = { Text(Loc.t(R.string.enter_this_code_on, h.peerName)) },
             text = { Text(h.code, style = MaterialTheme.typography.displayMedium) },
             confirmButton = {},
         )
         is HostState.Confirm -> GlassAlertDialog(
             onDismissRequest = { vm.respondConfirm(false) },
-            title = { Text("Ghép nối với ${h.peerName}?") },
-            text = { Text("Thiết bị này vừa quét mã QR của bạn. Chỉ chấp nhận nếu đó là thiết bị của bạn.") },
-            confirmButton = { GlassTextButton(onClick = { vm.respondConfirm(true) }) { Text("Chấp nhận") } },
-            dismissButton = { GlassTextButton(onClick = { vm.respondConfirm(false) }) { Text("Từ chối") } },
+            title = { Text(Loc.t(R.string.pair_with, h.peerName)) },
+            text = { Text(Loc.t(R.string.this_device_just_scanned_your_qr)) },
+            confirmButton = { GlassTextButton(onClick = { vm.respondConfirm(true) }) { Text(Loc.t(R.string.accept)) } },
+            dismissButton = { GlassTextButton(onClick = { vm.respondConfirm(false) }) { Text(Loc.t(R.string.decline)) } },
         )
         else -> Unit
     }
@@ -219,25 +221,25 @@ private fun HostTab(host: HostState, onRetry: () -> Unit) {
                     }
                 }
                 if (remaining > 0) {
-                    Image(bitmap.asImageBitmap(), contentDescription = "Mã QR ghép nối", modifier = Modifier.size(280.dp))
-                    Text("Hết hạn sau ${remaining / 1000} giây. Dùng được một lần.")
-                    NetDiag.last.collectAsStateWithLifecycle().value?.let { Text("Lỗi máy chủ: $it", color = MaterialTheme.colorScheme.error) }
+                    Image(bitmap.asImageBitmap(), contentDescription = Loc.t(R.string.pairing_qr_code), modifier = Modifier.size(280.dp))
+                    Text(Loc.t(R.string.expires_in_seconds_single_use, remaining / 1000))
+                    NetDiag.last.collectAsStateWithLifecycle().value?.let { Text(Loc.t(R.string.server_error, it), color = MaterialTheme.colorScheme.error) }
                     Text(
-                        "Trên điện thoại kia: Ghép nối → Quét QR. Hoặc để máy kia chọn máy này ở tab Nhập PIN.",
+                        Loc.t(R.string.on_the_other_phone_pair_scan),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    Text("Mã QR đã hết hạn.")
-                    GlassPrimaryButton(onClick = onRetry) { Text("Tạo mã mới") }
+                    Text(Loc.t(R.string.the_qr_code_has_expired_2))
+                    GlassPrimaryButton(onClick = onRetry) { Text(Loc.t(R.string.generate_new_code)) }
                 }
             }
-            is HostState.Success -> Text("Đã ghép nối với ${host.peerName}.", style = MaterialTheme.typography.titleMedium)
+            is HostState.Success -> Text(Loc.t(R.string.paired_with, host.peerName), style = MaterialTheme.typography.titleMedium)
             is HostState.Failed -> {
                 Text(host.reason, color = MaterialTheme.colorScheme.error)
-                GlassPrimaryButton(onClick = onRetry) { Text("Thử lại") }
+                GlassPrimaryButton(onClick = onRetry) { Text(Loc.t(R.string.try_again)) }
             }
-            is HostState.Idle -> Text("Đang chuẩn bị…")
-            else -> Text("Đang chờ xác nhận…")
+            is HostState.Idle -> Text(Loc.t(R.string.preparing))
+            else -> Text(Loc.t(R.string.waiting_for_confirmation))
         }
     }
 }
@@ -248,13 +250,13 @@ private fun ScanTab(client: ClientState, onScanned: (String) -> Unit) {
         res.contents?.let(onScanned)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Quét mã QR đang hiển thị trên điện thoại kia (tab Mã QR của tôi). Cả hai máy cần cùng mạng LAN/Wi-Fi.")
+        Text(Loc.t(R.string.scan_the_qr_code_shown_on))
         GlassPrimaryButton(onClick = {
             launcher.launch(
                 ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("Quét mã QR ghép nối").setBeepEnabled(false)
+                    .setPrompt(Loc.t(R.string.scan_the_pairing_qr_code)).setBeepEnabled(false)
             )
-        }) { Text("Mở camera") }
+        }) { Text(Loc.t(R.string.open_camera)) }
         ClientStatus(client)
     }
 }
@@ -264,11 +266,10 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
     val nearby by vm.nearby.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Máy kia mở Ghép nối (tab Mã QR của tôi). Chọn máy đó bên dưới, máy kia sẽ hiện mã 6 số, " +
-                "bạn nhập mã đó vào đây.",
+            Loc.t(R.string.on_the_other_device_open_pair),
         )
         if (nearby.isEmpty()) {
-            EmptyState("Chưa thấy thiết bị nào xung quanh. Kiểm tra cùng Wi-Fi và router không bật cách ly client.")
+            EmptyState(Loc.t(R.string.no_devices_found_nearby_check_that))
         } else {
             nearby.forEach { d ->
                 GlassCard(Modifier.fillMaxWidth()) {
@@ -280,7 +281,7 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
                         GlassTonalButton(
                             onClick = { vm.pairPin(d) },
                             enabled = client !is ClientState.Working && client !is ClientState.NeedCode,
-                        ) { Text("Ghép nối") }
+                        ) { Text(Loc.t(R.string.pair)) }
                     }
                 }
             }
@@ -292,18 +293,18 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
         var code by remember { mutableStateOf("") }
         GlassAlertDialog(
             onDismissRequest = { vm.submitCode(null) },
-            title = { Text("Nhập mã hiển thị trên ${client.deviceName}") },
+            title = { Text(Loc.t(R.string.enter_the_code_shown_on, client.deviceName)) },
             text = {
                 OutlinedTextField(
                     code, { code = it.filter(Char::isDigit).take(6) },
-                    singleLine = true, label = { Text("Mã 6 số") },
+                    singleLine = true, label = { Text(Loc.t(R.string.s_6_digit_code)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
             },
             confirmButton = {
-                GlassTextButton(onClick = { vm.submitCode(code) }, enabled = code.length == 6) { Text("Xác nhận") }
+                GlassTextButton(onClick = { vm.submitCode(code) }, enabled = code.length == 6) { Text(Loc.t(R.string.confirm)) }
             },
-            dismissButton = { GlassTextButton(onClick = { vm.submitCode(null) }) { Text("Hủy") } },
+            dismissButton = { GlassTextButton(onClick = { vm.submitCode(null) }) { Text(Loc.t(R.string.cancel_2)) } },
         )
     }
 }
@@ -312,7 +313,7 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
 private fun ClientStatus(s: ClientState) {
     when (s) {
         is ClientState.Working -> Text(s.text)
-        is ClientState.Done -> Text("Đã ghép nối với ${s.deviceName}.", style = MaterialTheme.typography.titleMedium)
+        is ClientState.Done -> Text(Loc.t(R.string.paired_with, s.deviceName), style = MaterialTheme.typography.titleMedium)
         is ClientState.Error -> Text(s.text, color = MaterialTheme.colorScheme.error)
         else -> Unit
     }

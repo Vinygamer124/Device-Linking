@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -57,7 +59,7 @@ class PlaybackAudio(
             .build()
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
-            throw IllegalStateException("AudioRecord không khởi tạo được")
+            throw IllegalStateException(Loc.t(R.string.audiorecord_couldn_t_be_initialized))
         }
         val mf = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, CHANNELS).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -136,7 +138,7 @@ class PlaybackAudio(
         } catch (e: InterruptedException) {
             // đang dừng
         } catch (e: Exception) {
-            Log.w(TAG, "Luồng bắt âm thanh dừng: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.audio_capture_thread_stopped, e.javaClass.simpleName, e.message))
         }
     }
 

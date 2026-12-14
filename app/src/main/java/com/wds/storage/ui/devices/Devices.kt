@@ -1,5 +1,7 @@
 package com.wds.storage.ui.devices
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.ui.common.GlassDropdownMenu
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalDensity
@@ -160,7 +162,7 @@ class DevicesViewModel(private val c: AppContainer) : ViewModel() {
         busy.value += id
         val ok = repo.refreshStatus(id)
         busy.value -= id
-        message.value = if (ok) null else "Không kết nối được. Kiểm tra thiết bị còn mở app và cùng mạng."
+        message.value = if (ok) null else Loc.t(R.string.couldn_t_connect_check_that_the)
     }
 
     /** Hỏi lại trạng thái (dung lượng + pin) của mọi máy đang online, song song. */
@@ -224,9 +226,9 @@ fun DevicesScreen(
     }
     removing?.let { dev ->
         ConfirmWithPin(
-            title = "Gỡ \"${dev.name}\"?",
-            message = "Thiết bị này sẽ không còn truy cập được vào máy bạn; muốn dùng lại phải ghép nối từ đầu.",
-            confirmLabel = "Gỡ",
+            title = Loc.t(R.string.remove, dev.name),
+            message = Loc.t(R.string.this_device_will_no_longer_be),
+            confirmLabel = Loc.t(R.string.remove_2),
             onDismiss = { removing = null },
             onConfirm = { vm.remove(dev.id); removing = null },
         )
@@ -241,9 +243,9 @@ fun DevicesScreen(
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Thiết bị",
+                title = Loc.t(R.string.devices),
                 progress = titleProgress,
-                trailing = { GlassIconButton(Icons.Filled.Tune, "Chọn widget", onClick = { picking = true }) },
+                trailing = { GlassIconButton(Icons.Filled.Tune, Loc.t(R.string.choose_widget), onClick = { picking = true }) },
             )
         },
     ) {
@@ -253,7 +255,7 @@ fun DevicesScreen(
             contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { GlassLargeTitle("Thiết bị") }
+            item { GlassLargeTitle(Loc.t(R.string.devices)) }
             message?.let { m ->
                 item { Text(m, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
             }
@@ -267,11 +269,11 @@ fun DevicesScreen(
             items(buildWidgetRows(enabledWidgets), key = { row -> row.joinToString { it.id } }) { row ->
                 Box(Modifier.popIn()) { WidgetRow(row, widgetData, widgetActions) }
             }
-            item { SectionLabel("Thiết bị đã ghép nối", Modifier.padding(top = 8.dp)) }
+            item { SectionLabel(Loc.t(R.string.paired_devices), Modifier.padding(top = 8.dp)) }
             if (devices.size <= 1) {
                 item {
                     Text(
-                        "Chưa có thiết bị nào được ghép nối. Bấm nút ghép nối ở cạnh thanh tab để thêm điện thoại khác.",
+                        Loc.t(R.string.no_devices_are_paired_yet_tap),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -325,7 +327,7 @@ private fun DeviceCard(
                 BrandAvatar(brand, 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (d.isLocal) "${d.name} (máy này)" else d.name,
+                        if (d.isLocal) Loc.t(R.string.this_device, d.name) else d.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -333,7 +335,7 @@ private fun DeviceCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         StatusDot(d.isOnline)
                         val speed = if (d.isOnline && d.speedBps > 0) " · ${formatSpeed(d.speedBps)}" else ""
-                        val chg = if (d.isOnline && !d.isLocal && d.charging && d.batteryPct >= 0) " · Đang sạc" else ""
+                        val chg = if (d.isOnline && !d.isLocal && d.charging && d.batteryPct >= 0) Loc.t(R.string.charging) else ""
                         Text(
                             "${brand.name} · ${if (d.isOnline) "Online" else "Offline"}$speed$chg",
                             style = MaterialTheme.typography.bodySmall,
@@ -347,21 +349,21 @@ private fun DeviceCard(
                 if (!d.isLocal) {
                     Box {
                         IconButton(onClick = { menu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Tùy chọn")
+                            Icon(Icons.Filled.MoreVert, contentDescription = Loc.t(R.string.options))
                         }
                         GlassDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (d.isOnline) {
                                 DropdownMenuItem(
-                                    text = { Text("Làm mới") }, enabled = !checking,
+                                    text = { Text(Loc.t(R.string.refresh)) }, enabled = !checking,
                                     onClick = { menu = false; onConnect() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ngắt kết nối") },
+                                    text = { Text(Loc.t(R.string.disconnect)) },
                                     onClick = { menu = false; onDisconnect() },
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Gỡ thiết bị", color = MaterialTheme.colorScheme.error) },
+                                text = { Text(Loc.t(R.string.remove_device), color = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; onRemove() },
                             )
                         }
@@ -377,7 +379,7 @@ private fun DeviceCard(
                 GlassProgress(frac, color = if (frac >= 0.9f) pp.red else if (frac >= 0.75f) pp.orange else pp.blue)
             }
             Text(
-                "Còn trống ${formatBytes(free)} / ${formatBytes(total)}",
+                Loc.t(R.string.free_of, formatBytes(free), formatBytes(total)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -387,21 +389,21 @@ private fun DeviceCard(
                     if (screen != null) ScreenRow(screen, screenBusy, onScreen)
                     val pal = rememberGlassPalette()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ActionItem(Icons.Filled.ChatBubble, "Nhắn tin", pal.green, Modifier.weight(1f), badge = unread, onClick = onChat)
-                        ActionItem(Icons.Filled.Cast, "Điều khiển", pal.blue, Modifier.weight(1f), onClick = onControl)
-                        ActionItem(Icons.Filled.GridView, "Khung dây", pal.purple, Modifier.weight(1f), onClick = onControlTree)
-                        ActionItem(Icons.Filled.LocationOn, "Vị trí", pal.orange, Modifier.weight(1f), onClick = onLocation)
+                        ActionItem(Icons.Filled.ChatBubble, Loc.t(R.string.message_2), pal.green, Modifier.weight(1f), badge = unread, onClick = onChat)
+                        ActionItem(Icons.Filled.Cast, Loc.t(R.string.control), pal.blue, Modifier.weight(1f), onClick = onControl)
+                        ActionItem(Icons.Filled.GridView, Loc.t(R.string.wireframe), pal.purple, Modifier.weight(1f), onClick = onControlTree)
+                        ActionItem(Icons.Filled.LocationOn, Loc.t(R.string.location), pal.orange, Modifier.weight(1f), onClick = onLocation)
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Mở app trên máy đó (cùng Wi-Fi) rồi bấm Kết nối.",
+                            Loc.t(R.string.open_the_app_on_that_device),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
                         GlassButton(onClick = onConnect, enabled = !checking, primary = false) {
-                            Text(if (checking) "Đang kết nối…" else "Kết nối")
+                            Text(if (checking) Loc.t(R.string.connecting) else Loc.t(R.string.connect))
                         }
                     }
                 }
@@ -450,15 +452,15 @@ private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, on
     val p = rememberGlassPalette()
     val on = info.mode == 0
     val (state, dot) = when (info.mode) {
-        0 -> "Đang sáng" to p.green
-        2 -> "Đã tắt từ xa" to p.orange
-        else -> "Đang tắt" to p.inkSoft
+        0 -> Loc.t(R.string.on) to p.green
+        2 -> Loc.t(R.string.turned_off_remotely) to p.orange
+        else -> Loc.t(R.string.off_2) to p.inkSoft
     }
     val allowed = if (on) info.canOff else info.canOn
     val hint = when {
         allowed -> state
-        on -> "$state · máy kia cần bật trợ năng của app để tắt màn hình"
-        else -> "$state · máy kia chưa cho phép điều khiển"
+        on -> Loc.t(R.string.the_other_device_needs_to_enable, state)
+        else -> Loc.t(R.string.the_other_device_hasn_t_allowed_2, state)
     }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.cardHigh).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
@@ -467,7 +469,7 @@ private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, on
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         Column(Modifier.weight(1f)) {
-            Text("Màn hình", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(Loc.t(R.string.screen), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
         }
         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)

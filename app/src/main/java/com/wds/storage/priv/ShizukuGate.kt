@@ -1,5 +1,7 @@
 package com.wds.storage.priv
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -94,10 +96,10 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
             } else {
                 svc = null
                 _error.value = when (code) {
-                    1 -> "Máy không cho dùng InputManager ẩn."
-                    2 -> "Máy không có hàm chèn sự kiện cảm ứng."
-                    3 -> "Không đọc được kích thước màn hình."
-                    else -> "Dịch vụ đặc quyền trả lỗi $code."
+                    1 -> Loc.t(R.string.this_device_doesn_t_allow_the)
+                    2 -> Loc.t(R.string.this_device_has_no_touch_event)
+                    3 -> Loc.t(R.string.couldn_t_read_the_screen_size)
+                    else -> Loc.t(R.string.the_privileged_service_returned_error, code)
                 }
                 state.value = PrivState.UNSUPPORTED
             }
@@ -154,7 +156,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
             }
             if (Shizuku.isPreV11()) {
                 unbind()
-                _error.value = "Shizuku quá cũ, hãy cập nhật."
+                _error.value = Loc.t(R.string.shizuku_is_too_old_please_update)
                 state.value = PrivState.UNSUPPORTED
                 return
             }

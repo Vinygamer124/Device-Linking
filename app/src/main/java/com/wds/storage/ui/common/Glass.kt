@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -556,7 +558,7 @@ fun GlassMiniPlayer(
             Modifier.size(40.dp).clip(CircleShape).iosClickable(onClick = onPause),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Pause, contentDescription = "Tạm dừng", tint = p.ink, modifier = Modifier.size(24.dp))
+            Icon(Icons.Filled.Pause, contentDescription = Loc.t(R.string.pause), tint = p.ink, modifier = Modifier.size(24.dp))
         }
     }
 }

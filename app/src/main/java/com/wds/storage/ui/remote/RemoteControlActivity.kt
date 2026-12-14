@@ -1,5 +1,7 @@
 package com.wds.storage.ui.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -99,7 +101,7 @@ class RemoteControlActivity : ComponentActivity() {
             if (!enabled) {
                 Toast.makeText(
                     this,
-                    "Để khoá hẳn màn hình: Cài đặt → Bảo mật → Ghim màn hình (Ghim ứng dụng) → Bật",
+                    Loc.t(R.string.to_fully_lock_the_screen_settings),
                     Toast.LENGTH_LONG,
                 ).show()
             }

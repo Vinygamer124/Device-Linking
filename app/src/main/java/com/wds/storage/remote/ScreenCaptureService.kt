@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -102,7 +104,7 @@ class ScreenCaptureService : Service() {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Không bắt đầu chia sẻ màn hình: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.couldn_t_start_screen_sharing, e.javaClass.simpleName, e.message))
             stopSelf()
         }
         return START_NOT_STICKY
@@ -130,14 +132,14 @@ class ScreenCaptureService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Chia sẻ màn hình", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Hiện khi máy này đang cho phép thiết bị khác xem và điều khiển màn hình"
+            NotificationChannel(CHANNEL_ID, Loc.t(R.string.screen_sharing), NotificationManager.IMPORTANCE_LOW).apply {
+                description = Loc.t(R.string.shown_while_this_device_lets_other)
                 setShowBadge(false)
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(ALERT_CHANNEL_ID, "Có thiết bị đang xem", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Báo nổi và rung khi một thiết bị vừa kết nối để xem/điều khiển màn hình"
+            NotificationChannel(ALERT_CHANNEL_ID, Loc.t(R.string.a_device_is_viewing), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = Loc.t(R.string.shows_a_heads_up_alert_and)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 300, 150, 300)
                 setShowBadge(false)
@@ -152,12 +154,12 @@ class ScreenCaptureService : Service() {
         )
         return NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("$controller đang xem màn hình của bạn")
-            .setContentText("Không phải bạn? Bấm Dừng để ngắt ngay.")
+            .setContentTitle(Loc.t(R.string.is_viewing_your_screen, controller))
+            .setContentText(Loc.t(R.string.not_you_tap_stop_to_disconnect))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
-            .addAction(0, "Dừng", stop)
+            .addAction(0, Loc.t(R.string.stop), stop)
             .build()
     }
 
@@ -172,8 +174,8 @@ class ScreenCaptureService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle(if (controller != null) "Đang được điều khiển bởi $controller" else "Đang chia sẻ màn hình")
-            .setContentText("Chỉ các thiết bị bạn cho phép mới điều khiển được. Bấm Dừng để ngắt ngay.")
+            .setContentTitle(if (controller != null) Loc.t(R.string.being_controlled_by, controller) else Loc.t(R.string.sharing_screen))
+            .setContentText(Loc.t(R.string.only_devices_you_ve_allowed_can))
             .setContentIntent(open)
             .setOngoing(true)
             .setUsesChronometer(true)
@@ -181,7 +183,7 @@ class ScreenCaptureService : Service() {
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, "Dừng", stop)
+            .addAction(0, Loc.t(R.string.stop), stop)
             .build()
     }
 

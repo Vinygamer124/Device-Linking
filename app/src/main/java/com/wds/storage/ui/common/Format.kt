@@ -1,5 +1,8 @@
 package com.wds.storage.ui.common
 
+import androidx.annotation.StringRes
+import com.wds.storage.R
+import com.wds.storage.Loc
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,8 +41,10 @@ fun formatRelative(ts: Long): String =
 fun formatDate(ts: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ts))
 
-enum class FileCategory(val label: String) {
-    ALL("Tất cả"), VIDEO("Video"), IMAGE("Ảnh"), DOCUMENT("Tài liệu"), OTHER("Khác");
+enum class FileCategory(@StringRes val labelRes: Int) {
+    ALL(R.string.all), VIDEO(R.string.video), IMAGE(R.string.photos), DOCUMENT(R.string.documents), OTHER(R.string.other);
+
+    val label: String get() = Loc.t(labelRes)
 
     companion object {
         fun of(mime: String): FileCategory = when {

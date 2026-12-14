@@ -1,5 +1,7 @@
 package com.wds.storage.ui.transfer
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,13 +60,13 @@ class TransferViewModel(c: AppContainer) : ViewModel() {
 }
 
 private fun stateLabel(s: String) = when (s) {
-    TransferState.QUEUED -> "Đang chờ"
-    TransferState.RUNNING -> "Đang truyền"
-    TransferState.PAUSED -> "Đã tạm dừng"
-    TransferState.WAITING -> "Chờ kết nối lại"
-    TransferState.COMPLETED -> "Hoàn tất"
-    TransferState.FAILED -> "Thất bại"
-    TransferState.CANCELED -> "Đã hủy"
+    TransferState.QUEUED -> Loc.t(R.string.waiting)
+    TransferState.RUNNING -> Loc.t(R.string.transferring)
+    TransferState.PAUSED -> Loc.t(R.string.paused)
+    TransferState.WAITING -> Loc.t(R.string.waiting_to_reconnect_2)
+    TransferState.COMPLETED -> Loc.t(R.string.done)
+    TransferState.FAILED -> Loc.t(R.string.failed)
+    TransferState.CANCELED -> Loc.t(R.string.cancelled)
     else -> s
 }
 
@@ -84,11 +86,11 @@ fun TransferScreen() {
     GlassScreen(
         overlay = {
             GlassTitleBar(
-                title = "Truyền tải",
+                title = Loc.t(R.string.transfers_2),
                 progress = titleProgress,
                 trailing = {
                     if (items.any { it.state in TransferState.terminal }) {
-                        GlassButton(onClick = vm::clearFinished, primary = false) { Text("Xóa đã xong") }
+                        GlassButton(onClick = vm::clearFinished, primary = false) { Text(Loc.t(R.string.clear_finished)) }
                     }
                 },
             )
@@ -100,8 +102,8 @@ fun TransferScreen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 16.dp),
             ) {
-                item { GlassLargeTitle("Truyền tải") }
-                if (items.isEmpty()) item { EmptyState("Chưa có tiến trình truyền nào.") }
+                item { GlassLargeTitle(Loc.t(R.string.transfers_2)) }
+                if (items.isEmpty()) item { EmptyState(Loc.t(R.string.no_transfers_in_progress)) }
                 items(items, key = { it.id }) { t ->
                     val color = when (t.state) {
                         TransferState.COMPLETED -> p.green
@@ -112,10 +114,10 @@ fun TransferScreen() {
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val dir = when (t.direction) {
-                                TransferDirection.UPLOAD -> "Tải lên"
-                                TransferDirection.COPY -> "Sao chép"
-                                TransferDirection.MOVE -> "Di chuyển"
-                                else -> "Tải xuống"
+                                TransferDirection.UPLOAD -> Loc.t(R.string.upload)
+                                TransferDirection.COPY -> Loc.t(R.string.copy)
+                                TransferDirection.MOVE -> Loc.t(R.string.move)
+                                else -> Loc.t(R.string.download)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -129,8 +131,7 @@ fun TransferScreen() {
                                 color = color,
                             )
                             Text(
-                                "$dir · ${formatBytes(t.transferredBytes)} / ${formatBytes(t.totalBytes)} · " +
-                                    "${formatSpeed(t.speedBps)} · còn ${formatEta(t.totalBytes - t.transferredBytes, t.speedBps)}",
+                                Loc.t(R.string.left, dir, formatBytes(t.transferredBytes), formatBytes(t.totalBytes), formatSpeed(t.speedBps), formatEta(t.totalBytes - t.transferredBytes, t.speedBps)),
                                 style = MaterialTheme.typography.bodySmall, color = p.inkSoft,
                             )
                             t.message?.let {
@@ -138,17 +139,17 @@ fun TransferScreen() {
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 when (t.state) {
-                                    TransferState.PAUSED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text("Tiếp tục") }
-                                    TransferState.FAILED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text("Thử lại") }
+                                    TransferState.PAUSED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text(Loc.t(R.string.resume)) }
+                                    TransferState.FAILED -> GlassButton({ vm.resume(t.id) }, primary = true) { Text(Loc.t(R.string.try_again)) }
                                     TransferState.WAITING -> {
-                                        GlassButton({ vm.resume(t.id) }, primary = true) { Text("Thử ngay") }
-                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text("Tạm dừng") }
+                                        GlassButton({ vm.resume(t.id) }, primary = true) { Text(Loc.t(R.string.try_now)) }
+                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text(Loc.t(R.string.pause)) }
                                     }
                                     TransferState.QUEUED, TransferState.RUNNING ->
-                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text("Tạm dừng") }
+                                        GlassButton({ vm.pause(t.id) }, primary = false) { Text(Loc.t(R.string.pause)) }
                                 }
                                 if (t.state !in TransferState.terminal || t.state == TransferState.FAILED) {
-                                    GlassButton({ vm.cancel(t.id) }, primary = false) { Text("Hủy", color = p.readable(p.red, tint)) }
+                                    GlassButton({ vm.cancel(t.id) }, primary = false) { Text(Loc.t(R.string.cancel_2), color = p.readable(p.red, tint)) }
                                 }
                             }
                         }

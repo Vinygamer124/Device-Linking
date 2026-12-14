@@ -1,5 +1,7 @@
 package com.wds.storage.storage
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -36,7 +38,7 @@ class UriPlain(private val resolver: ContentResolver, private val uri: Uri) : Pl
     }
 
     override fun openRead(offset: Long): InputStream {
-        val pfd = resolver.openFileDescriptor(uri, "r") ?: throw IOException("Không mở được tệp để đọc")
+        val pfd = resolver.openFileDescriptor(uri, "r") ?: throw IOException(Loc.t(R.string.couldn_t_open_the_file_for))
         val fis = FileInputStream(pfd.fileDescriptor)
         try {
             if (offset > 0) {
@@ -63,7 +65,7 @@ class UriPlain(private val resolver: ContentResolver, private val uri: Uri) : Pl
             resolver.openFileDescriptor(uri, if (offset == 0L) "rwt" else "rw")
         } catch (e: Exception) {
             resolver.openFileDescriptor(uri, "rw")
-        } ?: throw IOException("Không mở được tệp để ghi")
+        } ?: throw IOException(Loc.t(R.string.couldn_t_open_the_file_for_2))
         val fos = FileOutputStream(pfd.fileDescriptor)
         try {
             runCatching { fos.channel.truncate(offset) } // một số provider không hỗ trợ; "rwt" đã cắt khi offset = 0
@@ -93,7 +95,7 @@ class UriPlain(private val resolver: ContentResolver, private val uri: Uri) : Pl
         while (left > 0) {
             val k = s.skip(left)
             if (k <= 0) {
-                if (s.read() < 0) throw IOException("Hết dữ liệu khi định vị")
+                if (s.read() < 0) throw IOException(Loc.t(R.string.ran_out_of_data_while_seeking))
                 left--
             } else {
                 left -= k
@@ -113,7 +115,7 @@ class HashingPlainSource(
 ) : PlainSource {
     override fun length() = inner.length()
     override fun openRead(offset: Long): InputStream {
-        check(offset == fedOffset) { "Băm không liền mạch: mở tại $offset, đã nạp tới $fedOffset" }
+        check(offset == fedOffset) { Loc.t(R.string.non_contiguous_hashing_opened_at_fed, offset, fedOffset) }
         return DigestInputStream(inner.openRead(offset), digest)
     }
 }
@@ -125,7 +127,7 @@ class HashingPlainSink(private val inner: PlainSink, private val digest: Message
 /** Ghi plaintext ra một java.io.File (dùng cho bộ nhớ đệm xem trước); chỉ hỗ trợ ghi từ đầu. */
 class FilePlainSink(private val file: java.io.File) : PlainSink {
     override fun openWrite(offset: Long): OutputStream {
-        require(offset == 0L) { "FilePlainSink chỉ ghi từ đầu" }
+        require(offset == 0L) { Loc.t(R.string.fileplainsink_only_writes_from_the_start) }
         return FileOutputStream(file, false)
     }
 }

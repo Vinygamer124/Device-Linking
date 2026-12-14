@@ -1,5 +1,7 @@
 package com.wds.storage.network
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -28,11 +30,11 @@ class NetworkMonitor(context: Context) {
             return when {
                 // Chỉ có liên kết USB (không Wi-Fi/di động) vẫn tính là có mạng để truyền tệp.
                 caps == null && UsbLink.interfaces().isNotEmpty() -> NetworkState(true, "USB")
-                caps == null -> NetworkState(false, "Không có mạng")
+                caps == null -> NetworkState(false, Loc.t(R.string.no_network))
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkState(true, "Wi-Fi")
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkState(true, "Ethernet")
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkState(true, "Dữ liệu di động", cellular = true)
-                else -> NetworkState(true, "Khác")
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkState(true, Loc.t(R.string.mobile_data), cellular = true)
+                else -> NetworkState(true, Loc.t(R.string.other))
             }
         }
 

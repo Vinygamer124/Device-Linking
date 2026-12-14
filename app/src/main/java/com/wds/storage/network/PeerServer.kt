@@ -1,5 +1,7 @@
 package com.wds.storage.network
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.util.Log
 import com.wds.storage.iroh.IrohLink
 import com.wds.storage.iroh.IrohNode
@@ -39,7 +41,7 @@ class PeerServer(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Kết nối bị đóng: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.connection_closed, e.javaClass.simpleName, e.message))
             NetDiag.last.value = "${e.javaClass.simpleName}: ${e.message}"
         } finally {
             activeGate.release()

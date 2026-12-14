@@ -1,5 +1,7 @@
 package com.wds.storage
 
+import kotlinx.coroutines.launch
+import androidx.annotation.StringRes
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -73,6 +75,14 @@ class MainActivity : ComponentActivity() {
         setContent { WdsTheme { WdsApp(openChat) } }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Loc.syncSystem()
+        // Opening the app is a good moment to look for a new release (at most every few minutes).
+        val c = (application as WdsApplication).container
+        c.appScope.launch { c.updates.checkIfDue(com.wds.storage.update.UpdateChecker.FOREGROUND_MIN_MS) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_CHAT)?.let { openChat.value = it }
@@ -83,11 +93,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Dest(val route: String, val label: String, val icon: ImageVector) {
-    DEVICES("devices", "Thiết bị", Icons.Filled.PhoneAndroid),
-    FILES("files", "Tệp", Icons.Filled.Folder),
-    TRANSFER("transfer", "Truyền", Icons.Filled.SwapVert),
-    SETTINGS("settings", "Cài đặt", Icons.Filled.Settings),
+private enum class Dest(val route: String, @StringRes val labelRes: Int, val icon: ImageVector) {
+    DEVICES("devices", R.string.devices, Icons.Filled.PhoneAndroid),
+    FILES("files", R.string.files, Icons.Filled.Folder),
+    TRANSFER("transfer", R.string.transfers, Icons.Filled.SwapVert),
+    SETTINGS("settings", R.string.settings, Icons.Filled.Settings);
+
+    val label: String get() = Loc.t(labelRes)
 }
 
 // Chiều cao các phần của lớp nổi phía dưới (khớp Glass.kt): tab bar 64dp + cách đáy 12dp; mini player 56dp + khe 8dp.
@@ -185,7 +197,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
                             items = items,
                             selectedRoute = current,
                             onSelect = { go(it) },
-                            action = GlassNavAction(Icons.Filled.QrCodeScanner, "Ghép nối") { nav.navigate("pair") },
+                            action = GlassNavAction(Icons.Filled.QrCodeScanner, Loc.t(R.string.pair)) { nav.navigate("pair") },
                         )
                     }
                 }

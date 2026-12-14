@@ -1,5 +1,7 @@
 package com.wds.storage.remote
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -101,7 +103,7 @@ class RcPlayer {
             audio = try {
                 AacPlayer(rate, channels, asc).also { it.muted = muted }
             } catch (e: Exception) {
-                Log.w(TAG, "Không mở được bộ phát âm thanh: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.couldn_t_open_the_audio_player, e.javaClass.simpleName, e.message))
                 null
             }
         }
@@ -162,7 +164,7 @@ class RcPlayer {
                     blur = b
                     target = b.input
                 } catch (e: Exception) {
-                    Log.w(TAG, "Không bật được Motion Blur, vẽ thẳng: ${e.message}")
+                    Log.w(TAG, Loc.t(R.string.couldn_t_enable_motion_blur_drawing, e.message))
                 }
             }
             val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
@@ -191,7 +193,7 @@ class RcPlayer {
                     }
                 }
                 override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
-                    Log.w(TAG, "Giải mã lỗi: ${e.message}")
+                    Log.w(TAG, Loc.t(R.string.decoding_error, e.message))
                     var need = false
                     synchronized(lock) {
                         if (video === dec) {
@@ -207,7 +209,7 @@ class RcPlayer {
             codec.start()
             video = dec
         } catch (e: Exception) {
-            Log.w(TAG, "Không dựng được bộ giải mã: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, Loc.t(R.string.couldn_t_create_the_decoder, e.javaClass.simpleName, e.message))
             video = null
             blur?.release()
             blur = null
@@ -260,7 +262,7 @@ class RcPlayer {
                     ptsUs += 16_000
                     codec.queueInputBuffer(idx, 0, data.size, ptsUs, 0)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Đẩy khung vào bộ giải mã lỗi: ${e.javaClass.simpleName}")
+                    Log.w(TAG, Loc.t(R.string.error_feeding_a_frame_to_the, e.javaClass.simpleName))
                     pending.clear()
                     waitKey = true
                     return true
@@ -385,7 +387,7 @@ class RcPlayer {
             } catch (e: InterruptedException) {
                 // đang dừng
             } catch (e: Exception) {
-                Log.w(TAG, "Luồng phát âm thanh dừng: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.audio_playback_thread_stopped, e.javaClass.simpleName, e.message))
             }
         }
 

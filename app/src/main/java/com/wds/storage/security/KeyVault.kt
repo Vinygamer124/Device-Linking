@@ -1,5 +1,7 @@
 package com.wds.storage.security
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.IOException
@@ -38,7 +40,7 @@ class KeyVault {
 
     private fun masterKey(): SecretKey {
         ensure()
-        return keyStore().getKey(ALIAS, null) as? SecretKey ?: throw IOException("Không truy cập được khóa chủ")
+        return keyStore().getKey(ALIAS, null) as? SecretKey ?: throw IOException(Loc.t(R.string.couldn_t_access_the_master_key))
     }
 
     fun newDek(): ByteArray = Crypto.random(32)
@@ -50,11 +52,11 @@ class KeyVault {
         c.updateAAD(Crypto.str(fileId))
         c.iv + c.doFinal(dek)
     } catch (e: GeneralSecurityException) {
-        throw IOException("Không bọc được khóa của tệp", e)
+        throw IOException(Loc.t(R.string.couldn_t_wrap_the_file_key), e)
     }
 
     fun unwrap(fileId: String, wrapped: ByteArray): ByteArray {
-        if (wrapped.size <= IV_LEN) throw IOException("Khóa đã bọc không hợp lệ")
+        if (wrapped.size <= IV_LEN) throw IOException(Loc.t(R.string.invalid_wrapped_key))
         return try {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(128, wrapped, 0, IV_LEN))
@@ -62,7 +64,7 @@ class KeyVault {
             c.doFinal(wrapped, IV_LEN, wrapped.size - IV_LEN)
         } catch (e: GeneralSecurityException) {
             throw IOException(
-                "Không giải được khóa của tệp (khóa chủ đã đổi hoặc dữ liệu hỏng). Hãy nhập bản sao lưu khóa.", e,
+                Loc.t(R.string.couldn_t_unwrap_the_file_key), e,
             )
         }
     }

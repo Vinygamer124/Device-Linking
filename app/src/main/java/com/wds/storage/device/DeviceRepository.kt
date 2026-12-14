@@ -1,5 +1,7 @@
 package com.wds.storage.device
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.database.DeviceDao
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.database.BlobDao
@@ -176,8 +178,8 @@ class DeviceRepository(
      * Trả null nếu xong, hoặc lời giải thích ngắn cho người dùng.
      */
     suspend fun setScreen(id: String, off: Boolean): String? {
-        val d = deviceDao.get(id) ?: return "Không tìm thấy thiết bị này."
-        if (d.isLocal || d.fingerprint == null) return "Không áp dụng cho máy này."
+        val d = deviceDao.get(id) ?: return Loc.t(R.string.this_device_wasn_t_found)
+        if (d.isLocal || d.fingerprint == null) return Loc.t(R.string.doesn_t_apply_to_this_device)
         return try {
             dialer.connect(d).use { conn ->
                 withContext(Dispatchers.IO) {
@@ -190,20 +192,20 @@ class DeviceRepository(
                             null
                         }
                         r.optString("t") == "screen_state" -> when (r.optString("reason")) {
-                            "not_allowed" -> "Máy kia chưa cho phép máy này điều khiển (Cài đặt → Điều khiển từ xa)."
-                            "no_accessibility" -> "Máy kia chưa bật dịch vụ trợ năng của app (Điều khiển từ xa) nên chưa tắt được màn hình."
-                            "not_enabled" -> "Máy kia chưa bật \"cho phép tắt màn hình từ xa\" (Điều khiển từ xa → Nâng cao: Shizuku)."
-                            "no_shizuku" -> "Shizuku trên máy kia chưa chạy."
-                            else -> "Máy kia không đổi được trạng thái màn hình."
+                            "not_allowed" -> Loc.t(R.string.the_other_device_hasn_t_allowed)
+                            "no_accessibility" -> Loc.t(R.string.the_other_device_hasn_t_enabled)
+                            "not_enabled" -> Loc.t(R.string.the_other_device_hasn_t_enabled_2)
+                            "no_shizuku" -> Loc.t(R.string.shizuku_isn_t_running_on_the)
+                            else -> Loc.t(R.string.the_other_device_can_t_change)
                         }
-                        else -> "Máy kia chưa cập nhật bản mới nên chưa hỗ trợ bật/tắt màn hình từ đây."
+                        else -> Loc.t(R.string.the_other_device_hasn_t_updated)
                     }
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            "Không kết nối được tới máy kia."
+            Loc.t(R.string.couldn_t_connect_to_the_other)
         }
     }
 

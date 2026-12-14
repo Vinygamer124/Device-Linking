@@ -1,5 +1,7 @@
 package com.wds.storage.storage
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.database.BlobDao
 import com.wds.storage.database.StoredBlobEntity
 import com.wds.storage.security.Crypto
@@ -144,7 +146,7 @@ class BlobStore(
             while (left > 0) { // nạp lại phần đã nhận để băm liền mạch
                 if (slot.aborted) throw BlobException("superseded")
                 val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                if (n < 0) throw IOException("Blob dở dang bị cắt ngắn")
+                if (n < 0) throw IOException(Loc.t(R.string.incomplete_blob_truncated))
                 digest.update(buf, 0, n)
                 left -= n
             }
@@ -254,7 +256,7 @@ class BlobStore(
                 discard(row.blobId)
                 throw BlobException("hash_mismatch")
             }
-            if (!part(row.blobId).renameTo(blob(row.blobId))) throw IOException("Không chốt được blob")
+            if (!part(row.blobId).renameTo(blob(row.blobId))) throw IOException(Loc.t(R.string.couldn_t_finalize_the_blob))
             dao.upsert(row.copy(sha256 = actual, complete = true, delegateFingerprint = null))
         }
 

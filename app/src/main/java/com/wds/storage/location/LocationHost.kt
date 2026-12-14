@@ -1,5 +1,7 @@
 package com.wds.storage.location
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -186,12 +188,12 @@ class LocationHost(
     private fun notify(viewerName: String) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Chia sẻ vị trí", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL, Loc.t(R.string.location_sharing), NotificationManager.IMPORTANCE_DEFAULT)
         )
         val n: Notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("Đang chia sẻ vị trí")
-            .setContentText("$viewerName đang xem vị trí máy này. Tắt công tắc trong Điều khiển từ xa để dừng.")
+            .setContentTitle(Loc.t(R.string.sharing_location))
+            .setContentText(Loc.t(R.string.is_viewing_this_device_s_location, viewerName))
             .setOngoing(true)
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }

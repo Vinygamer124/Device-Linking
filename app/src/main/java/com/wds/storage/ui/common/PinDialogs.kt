@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +30,7 @@ fun rememberPinLock(): PinLock {
     return app.container.pinLock
 }
 
-private fun waitMessage(ms: Long) = "Thử lại sau ${(ms + 999) / 1000} giây"
+private fun waitMessage(ms: Long) = Loc.t(R.string.try_again_in_seconds, (ms + 999) / 1000)
 
 @Composable
 private fun PinField(value: String, label: String, error: String?, onChange: (String) -> Unit) {
@@ -49,7 +51,7 @@ private fun PinField(value: String, label: String, error: String?, onChange: (St
 fun ConfirmWithPin(
     title: String,
     message: String,
-    confirmLabel: String = "Xóa",
+    confirmLabel: String = Loc.t(R.string.delete_2),
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -62,13 +64,13 @@ fun ConfirmWithPin(
         if (!needPin) {
             onConfirm()
         } else if (lock.lockedForMs() > 0) {
-            error = "Đang bị khóa. " + waitMessage(lock.lockedForMs())
+            error = Loc.t(R.string.locked) + waitMessage(lock.lockedForMs())
         } else if (lock.verify(pin)) {
             onConfirm()
         } else {
             pin = ""
             val w = lock.lockedForMs()
-            error = if (w > 0) "Sai PIN. " + waitMessage(w) else "Sai PIN"
+            error = if (w > 0) Loc.t(R.string.wrong_pin_wait, waitMessage(w)) else Loc.t(R.string.wrong_pin)
         }
     }
 
@@ -78,11 +80,11 @@ fun ConfirmWithPin(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message)
-                if (needPin) PinField(pin, "Nhập mã PIN", error) { pin = it; error = null }
+                if (needPin) PinField(pin, Loc.t(R.string.enter_pin), error) { pin = it; error = null }
             }
         },
         confirmButton = { GlassTextButton(onClick = { submit() }) { Text(confirmLabel) } },
-        dismissButton = { GlassTextButton(onClick = onDismiss) { Text("Hủy") } },
+        dismissButton = { GlassTextButton(onClick = onDismiss) { Text(Loc.t(R.string.cancel_2)) } },
     )
 }
 
@@ -98,13 +100,13 @@ fun PinSetupDialog(onDismiss: () -> Unit, onDone: () -> Unit) {
 
     fun submit() {
         if (hasOld && lock.lockedForMs() > 0) {
-            error = "Đang bị khóa. " + waitMessage(lock.lockedForMs())
+            error = Loc.t(R.string.locked) + waitMessage(lock.lockedForMs())
         } else if (hasOld && !lock.verify(old)) {
-            error = "PIN cũ không đúng"
+            error = Loc.t(R.string.incorrect_old_pin)
         } else if (!PinLock.valid(a)) {
-            error = "PIN gồm ${PinLock.MIN_LEN}-${PinLock.MAX_LEN} chữ số"
+            error = Loc.t(R.string.pin_must_be_digits, PinLock.MIN_LEN, PinLock.MAX_LEN)
         } else if (a != b) {
-            error = "Hai lần nhập không khớp"
+            error = Loc.t(R.string.the_two_entries_don_t_match)
         } else {
             lock.set(a)
             onDone()
@@ -113,20 +115,20 @@ fun PinSetupDialog(onDismiss: () -> Unit, onDone: () -> Unit) {
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (hasOld) "Đổi mã PIN" else "Đặt mã PIN") },
+        title = { Text(if (hasOld) Loc.t(R.string.change_pin) else Loc.t(R.string.set_pin)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasOld) PinField(old, "PIN hiện tại", null) { old = it; error = null }
-                PinField(a, "PIN mới (${PinLock.MIN_LEN}-${PinLock.MAX_LEN} chữ số)", null) { a = it; error = null }
-                PinField(b, "Nhập lại PIN mới", error) { b = it; error = null }
+                if (hasOld) PinField(old, Loc.t(R.string.current_pin), null) { old = it; error = null }
+                PinField(a, Loc.t(R.string.new_pin_digits, PinLock.MIN_LEN, PinLock.MAX_LEN), null) { a = it; error = null }
+                PinField(b, Loc.t(R.string.re_enter_new_pin), error) { b = it; error = null }
                 Text(
-                    "Quên PIN thì không có cách khôi phục ngoài việc gỡ cài đặt app (mất dữ liệu).",
+                    Loc.t(R.string.if_you_forget_the_pin_the),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         },
-        confirmButton = { GlassTextButton(onClick = { submit() }) { Text("Lưu") } },
-        dismissButton = { GlassTextButton(onClick = onDismiss) { Text("Hủy") } },
+        confirmButton = { GlassTextButton(onClick = { submit() }) { Text(Loc.t(R.string.save)) } },
+        dismissButton = { GlassTextButton(onClick = onDismiss) { Text(Loc.t(R.string.cancel_2)) } },
     )
 }
 
@@ -139,13 +141,13 @@ fun PinEntryScreen(onUnlocked: () -> Unit, onCancel: () -> Unit) {
 
     fun submit() {
         if (lock.lockedForMs() > 0) {
-            error = "Đang bị khóa. " + waitMessage(lock.lockedForMs())
+            error = Loc.t(R.string.locked) + waitMessage(lock.lockedForMs())
         } else if (lock.verify(pin)) {
             onUnlocked()
         } else {
             pin = ""
             val w = lock.lockedForMs()
-            error = if (w > 0) "Sai PIN. " + waitMessage(w) else "Sai PIN"
+            error = if (w > 0) Loc.t(R.string.wrong_pin_wait, waitMessage(w)) else Loc.t(R.string.wrong_pin)
         }
     }
 
@@ -154,10 +156,10 @@ fun PinEntryScreen(onUnlocked: () -> Unit, onCancel: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Quản lý bộ nhớ", style = MaterialTheme.typography.headlineMedium)
-        Text("Nhập mã PIN để tiếp tục")
-        PinField(pin, "Mã PIN", error) { pin = it; error = null }
-        GlassPrimaryButton(onClick = { submit() }) { Text("Mở khóa") }
-        GlassTonalButton(onClick = onCancel) { Text("Hủy") }
+        Text(Loc.t(R.string.manage_storage), style = MaterialTheme.typography.headlineMedium)
+        Text(Loc.t(R.string.enter_your_pin_to_continue))
+        PinField(pin, Loc.t(R.string.pin), error) { pin = it; error = null }
+        GlassPrimaryButton(onClick = { submit() }) { Text(Loc.t(R.string.unlock)) }
+        GlassTonalButton(onClick = onCancel) { Text(Loc.t(R.string.cancel_2)) }
     }
 }

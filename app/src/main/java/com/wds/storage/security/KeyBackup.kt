@@ -1,5 +1,7 @@
 package com.wds.storage.security
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import com.wds.storage.database.FileDao
 import com.wds.storage.database.FileEntity
 import com.wds.storage.database.FileStatus
@@ -76,11 +78,11 @@ class KeyBackup(
         val env = try {
             JSONObject(String(data, Charsets.UTF_8))
         } catch (e: Exception) {
-            throw IOException("Đây không phải tệp sao lưu khóa hợp lệ")
+            throw IOException(Loc.t(R.string.this_isn_t_a_valid_key))
         }
-        if (env.optString("format") != FORMAT || env.optInt("v") != 1) throw IOException("Định dạng sao lưu không được hỗ trợ")
+        if (env.optString("format") != FORMAT || env.optInt("v") != 1) throw IOException(Loc.t(R.string.unsupported_backup_format))
         val iter = env.getInt("iter")
-        if (iter !in 100_000..5_000_000) throw IOException("Tham số KDF không hợp lệ")
+        if (iter !in 100_000..5_000_000) throw IOException(Loc.t(R.string.invalid_kdf_parameters))
         val key = derive(passphrase, Crypto.unb64(env.getString("salt")), iter)
         val plain = try {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -88,7 +90,7 @@ class KeyBackup(
             c.updateAAD(AAD)
             c.doFinal(Crypto.unb64(env.getString("ct")))
         } catch (e: GeneralSecurityException) {
-            throw IOException("Sai passphrase hoặc tệp sao lưu bị hỏng")
+            throw IOException(Loc.t(R.string.wrong_passphrase_or_the_backup_file))
         }
         val files = JSONObject(String(plain, Charsets.UTF_8)).getJSONArray("files")
         var count = 0

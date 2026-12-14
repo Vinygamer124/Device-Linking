@@ -1,5 +1,7 @@
 package com.wds.storage.transfer
 
+import com.wds.storage.R
+import com.wds.storage.Loc
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.SystemClock
@@ -95,18 +97,18 @@ class TransferEngine(
         runCatching {
             val src = UriPlain(resolver, uri)
             val size = src.length()
-            if (size <= 0) throw IOException("Tệp rỗng hoặc không xác định được kích thước")
+            if (size <= 0) throw IOException(Loc.t(R.string.the_file_is_empty_or_its))
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null
             } ?: "tep"
             val mime = resolver.getType(uri) ?: "application/octet-stream"
-            val target = deviceDao.get(deviceId) ?: throw IOException("Không tìm thấy thiết bị đích")
+            val target = deviceDao.get(deviceId) ?: throw IOException(Loc.t(R.string.target_device_not_found))
 
             val fileId = UUID.randomUUID().toString()
             val codec = codecs.forNewFile(fileId, size) // AES-256-GCM, DEK mới cho mỗi tệp
             val blobSize = codec.containerSize(size)
             if (!target.isLocal) {
-                target.freeBytes?.let { if (blobSize > it) throw IOException("Thiết bị đích không đủ dung lượng") }
+                target.freeBytes?.let { if (blobSize > it) throw IOException(Loc.t(R.string.the_target_device_doesn_t_have)) }
             }
             val now = System.currentTimeMillis()
             val file = FileEntity(
@@ -130,8 +132,8 @@ class TransferEngine(
 
     suspend fun enqueueDownload(fileId: String, dest: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val file = fileDao.get(fileId) ?: throw IOException("Không tìm thấy tệp")
-            if (file.status != FileStatus.STORED) throw IOException("Tệp chưa tải lên xong")
+            val file = fileDao.get(fileId) ?: throw IOException(Loc.t(R.string.file_not_found))
+            if (file.status != FileStatus.STORED) throw IOException(Loc.t(R.string.the_file_hasn_t_finished_uploading))
             val now = System.currentTimeMillis()
             val t = TransferEntity(
                 id = UUID.randomUUID().toString(), fileId = fileId, displayName = file.originalName,
@@ -208,8 +210,7 @@ class TransferEngine(
             }
             if (failed.isNotEmpty()) {
                 throw IOException(
-                    "Chưa xóa được bản sao trên: ${failed.joinToString()}. Hãy bật các thiết bị đó và thử lại " +
-                        "(các bản đã xóa được thì không còn)."
+                    Loc.t(R.string.couldn_t_delete_the_copies_on, failed.joinToString())
                 )
             }
             transferDao.deleteForFile(fileId)
@@ -226,25 +227,25 @@ class TransferEngine(
         fileId: String, targetDeviceId: String, move: Boolean, sourceDeviceId: String? = null,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val file = fileDao.get(fileId) ?: throw IOException("Không tìm thấy tệp")
-            if (file.status != FileStatus.STORED) throw IOException("Tệp chưa tải lên xong")
+            val file = fileDao.get(fileId) ?: throw IOException(Loc.t(R.string.file_not_found))
+            if (file.status != FileStatus.STORED) throw IOException(Loc.t(R.string.the_file_hasn_t_finished_uploading))
             val replicas = replicaDao.forFile(fileId)
             val source = sourceDeviceId ?: pickReplica(file, null)
             if (replicas.none { it.deviceId == source && it.state == ReplicaState.STORED }) {
-                throw IOException("Thiết bị nguồn không có bản sao hợp lệ của tệp")
+                throw IOException(Loc.t(R.string.the_source_device_has_no_valid))
             }
-            if (source == targetDeviceId) throw IOException("Nguồn và đích là cùng một thiết bị")
+            if (source == targetDeviceId) throw IOException(Loc.t(R.string.the_source_and_target_are_the))
             if (replicas.any { it.deviceId == targetDeviceId && it.state == ReplicaState.STORED }) {
-                throw IOException("Thiết bị đích đã có bản sao của tệp này")
+                throw IOException(Loc.t(R.string.the_target_device_already_has_a))
             }
             val busy = transferDao.idsForFile(fileId).mapNotNull { transferDao.get(it) }.any {
                 (it.direction == TransferDirection.COPY || it.direction == TransferDirection.MOVE) &&
                     it.state !in TransferState.terminal
             }
-            if (busy) throw IOException("Tệp đang được sao chép/di chuyển, hãy chờ xong")
-            val target = deviceDao.get(targetDeviceId) ?: throw IOException("Không tìm thấy thiết bị đích")
+            if (busy) throw IOException(Loc.t(R.string.the_file_is_being_copied_moved))
+            val target = deviceDao.get(targetDeviceId) ?: throw IOException(Loc.t(R.string.target_device_not_found))
             if (!target.isLocal) {
-                target.freeBytes?.let { if (file.blobSize > it) throw IOException("Thiết bị đích không đủ dung lượng") }
+                target.freeBytes?.let { if (file.blobSize > it) throw IOException(Loc.t(R.string.the_target_device_doesn_t_have)) }
             }
             val now = now()
             replicaDao.upsert(ReplicaEntity(fileId, targetDeviceId, ReplicaState.PENDING, now))
@@ -262,16 +263,16 @@ class TransferEngine(
     /** Xóa MỘT bản sao (giữ ít nhất một bản; muốn xóa hết thì xóa tệp). */
     suspend fun removeReplica(fileId: String, deviceId: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val f = fileDao.get(fileId) ?: throw IOException("Không tìm thấy tệp")
+            val f = fileDao.get(fileId) ?: throw IOException(Loc.t(R.string.file_not_found))
             val replicas = replicaDao.forFile(fileId)
             val remaining = replicas.filter { it.deviceId != deviceId && it.state == ReplicaState.STORED }
-            if (remaining.isEmpty()) throw IOException("Đây là bản sao hợp lệ duy nhất. Hãy xóa tệp nếu muốn bỏ hẳn")
+            if (remaining.isEmpty()) throw IOException(Loc.t(R.string.this_is_the_only_valid_copy))
             try {
                 withEndpoint(deviceId) { it.delete(f.blobId) }
             } catch (e: BlobException) {
                 throw IOException(blobMessage(e.code))
             } catch (e: IOException) {
-                throw IOException("Không kết nối được thiết bị nên chưa xóa được bản sao. Hãy bật thiết bị đó và thử lại.")
+                throw IOException(Loc.t(R.string.couldn_t_connect_to_the_device_2))
             }
             replicaDao.delete(fileId, deviceId)
             if (f.storageDeviceId == deviceId) fileDao.upsert(f.copy(storageDeviceId = remaining.first().deviceId))
@@ -297,17 +298,17 @@ class TransferEngine(
                 withEndpoint(r.deviceId) { ep ->
                     val st = ep.stat(f.blobId)
                     when {
-                        !st.exists -> ReplicaCheck(r.deviceId, false, "Máy lưu trữ không còn blob")
+                        !st.exists -> ReplicaCheck(r.deviceId, false, Loc.t(R.string.the_storage_device_no_longer_has))
                         !st.complete || st.size != f.blobSize || st.length != f.blobSize ->
-                            ReplicaCheck(r.deviceId, false, "Blob dở dang hoặc sai kích thước")
-                        deep && !ep.verify(f.blobId) -> ReplicaCheck(r.deviceId, false, "SHA-256 trên đĩa không khớp: blob bị hỏng")
-                        else -> ReplicaCheck(r.deviceId, true, if (deep) "Toàn vẹn (đã băm lại)" else "Có mặt, đủ kích thước")
+                            ReplicaCheck(r.deviceId, false, Loc.t(R.string.the_blob_is_incomplete_or_has))
+                        deep && !ep.verify(f.blobId) -> ReplicaCheck(r.deviceId, false, Loc.t(R.string.on_disk_sha_256_mismatch_the))
+                        else -> ReplicaCheck(r.deviceId, true, if (deep) Loc.t(R.string.intact_re_hashed) else Loc.t(R.string.present_correct_size))
                     }
                 }
             } catch (e: BlobException) {
                 ReplicaCheck(r.deviceId, false, blobMessage(e.code))
             } catch (e: IOException) {
-                ReplicaCheck(r.deviceId, null, "Không liên lạc được thiết bị")
+                ReplicaCheck(r.deviceId, null, Loc.t(R.string.couldn_t_reach_the_device))
             }
             when (check.ok) {
                 true -> if (r.state != ReplicaState.STORED && fileDao.get(fileId)?.status == FileStatus.STORED) {
@@ -335,7 +336,7 @@ class TransferEngine(
         return ordered.firstOrNull { it != exclude } ?: ordered.first()
     }
 
-    private suspend fun deviceName(id: String) = deviceDao.get(id)?.name ?: "thiết bị lạ"
+    private suspend fun deviceName(id: String) = deviceDao.get(id)?.name ?: Loc.t(R.string.unknown_device)
 
     /**
      * Sau khi nhập bản sao lưu khóa trên máy mới: nhận lại quyền sở hữu các blob trên mọi máy lưu trữ
@@ -367,8 +368,7 @@ class TransferEngine(
                 unreachable += group.size
             }
         }
-        "Nhận lại quyền: $ok bản sao thành công, $denied bị từ chối, $unreachable bản sao chưa liên lạc được máy lưu trữ " +
-            "(hãy ghép nối lại và bật thiết bị đó rồi thử lại)."
+        Loc.t(R.string.ownership_reclaim_copies_succeeded_were, ok, denied, unreachable)
     }
 
     /** Tạm dừng mọi giao dịch đang chạy/chờ (nút "Dừng" trên thông báo nền). */
@@ -386,7 +386,7 @@ class TransferEngine(
         for (t in transferDao.waiting()) {
             if (jobs.containsKey(t.id)) continue
             if (now() - t.createdAt > WAIT_LIMIT_MS) {
-                transferDao.fail(t.id, "Hết 24 giờ chờ thiết bị kết nối lại", now())
+                transferDao.fail(t.id, Loc.t(R.string.waited_24_hours_for_the_device), now())
                 continue
             }
             var cur = t
@@ -448,11 +448,11 @@ class TransferEngine(
             runCatching {
                 previewLocks.computeIfAbsent(fileId) { Mutex() }.withLock {
                     if (dest.exists() && dest.length() > 0) return@runCatching
-                    val file = fileDao.get(fileId) ?: throw IOException("Không tìm thấy tệp")
-                    if (file.status != FileStatus.STORED) throw IOException("Tệp chưa tải lên xong")
+                    val file = fileDao.get(fileId) ?: throw IOException(Loc.t(R.string.file_not_found))
+                    if (file.status != FileStatus.STORED) throw IOException(Loc.t(R.string.the_file_hasn_t_finished_uploading))
                     val source = pickReplica(file, null)
                     if (source != settings.deviceId && blockedByNetworkPolicy()) {
-                        throw IOException("Đang dùng dữ liệu di động. Bật \"Truyền tệp bằng dữ liệu di động\" trong Cài đặt hoặc nối Wi-Fi.")
+                        throw IOException(Loc.t(R.string.using_mobile_data_turn_on_transfer))
                     }
                     val codec = codecs.fromFile(file)
                     dest.parentFile?.mkdirs()
@@ -461,7 +461,7 @@ class TransferEngine(
                         val digest = MessageDigest.getInstance("SHA-256")
                         withEndpoint(source) { ep ->
                             ep.openDownload(file.blobId, 0).use { dl ->
-                                if (dl.size != file.blobSize) throw IOException("Kích thước blob trên máy lưu trữ không khớp metadata")
+                                if (dl.size != file.blobSize) throw IOException(Loc.t(R.string.the_blob_size_on_the_storage))
                                 val decoder = codec.decoder(HashingPlainSink(FilePlainSink(tmp), digest), file.size, 0)
                                 var received = 0L
                                 decoder.use { out ->
@@ -475,12 +475,12 @@ class TransferEngine(
                                         onProgress(received, file.blobSize)
                                     }
                                 }
-                                if (received != file.blobSize) throw IOException("Nhận thiếu dữ liệu")
+                                if (received != file.blobSize) throw IOException(Loc.t(R.string.received_incomplete_data))
                             }
                         }
                         val expected = file.sha256
                         if (expected != null && Crypto.hex(digest.digest()) != expected) throw IntegrityException()
-                        if (!tmp.renameTo(dest)) throw IOException("Không ghi được bộ nhớ đệm xem trước")
+                        if (!tmp.renameTo(dest)) throw IOException(Loc.t(R.string.couldn_t_write_the_preview_cache))
                     } finally {
                         if (tmp.exists()) tmp.delete()
                     }
@@ -513,7 +513,7 @@ class TransferEngine(
             val t = transferDao.get(id) ?: return
             if (t.state == TransferState.PAUSED || t.state in TransferState.terminal) return
             if (blockedByNetworkPolicy()) {
-                transferDao.wait(id, "Chờ Wi-Fi (đang tắt truyền bằng dữ liệu di động)", now())
+                transferDao.wait(id, Loc.t(R.string.waiting_for_wi_fi_transfers_over), now())
                 return
             }
             transferDao.setState(id, TransferState.RUNNING, now())
@@ -528,7 +528,7 @@ class TransferEngine(
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive() // bị pause/cancel làm socket đóng: không coi là lỗi
-                Log.w(TAG, "Giao dịch ${t.id} lỗi: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, Loc.t(R.string.job_error, t.id, e.javaClass.simpleName, e.message))
                 val retryable = e is IOException && e !is BlobException && e !is SSLHandshakeException
                 if (retryable && attempt < MAX_RETRIES) {
                     attempt++
@@ -538,7 +538,7 @@ class TransferEngine(
                     continue
                 }
                 if (isNetworkFailure(e) && now() - t.createdAt < WAIT_LIMIT_MS) {
-                    transferDao.wait(id, "Chờ kết nối lại: " + humanMessage(e), now())
+                    transferDao.wait(id, Loc.t(R.string.waiting_to_reconnect) + humanMessage(e), now())
                     return
                 }
                 transferDao.fail(id, humanMessage(e), now())
@@ -550,11 +550,11 @@ class TransferEngine(
     // ------------------------------------------------------------------ Upload
 
     private suspend fun upload(t: TransferEntity) {
-        val file = fileDao.get(t.fileId) ?: throw IOException("Mất metadata của tệp")
+        val file = fileDao.get(t.fileId) ?: throw IOException(Loc.t(R.string.file_metadata_is_missing))
         val codec = codecs.fromFile(file)
         val src = UriPlain(resolver, Uri.parse(t.uri))
         val plainSize = file.size
-        if (src.length() != plainSize) throw IOException("Tệp nguồn đã thay đổi kích thước")
+        if (src.length() != plainSize) throw IOException(Loc.t(R.string.the_source_file_changed_size))
         val containerSize = file.blobSize
 
         // 1. Hỏi máy đích đã nhận được bao nhiêu (kết nối ngắn, trước khi băm lại phần đã gửi).
@@ -612,7 +612,7 @@ class TransferEngine(
                         writer.join()
                     }
                 }
-                if (sent != containerSize) throw IOException("Dữ liệu nguồn không đủ, tệp có thể đã bị thay đổi")
+                if (sent != containerSize) throw IOException(Loc.t(R.string.not_enough_source_data_the_file))
                 blobHex = Crypto.hex(containerDigest.digest())
                 up.finish(blobHex)
             }
@@ -641,32 +641,32 @@ class TransferEngine(
         try {
             val stat = withEndpoint(t.deviceId) { it.stat(file.blobId) }
             if (!stat.exists || !stat.complete || stat.size != file.blobSize || stat.length != file.blobSize) {
-                return "Giữ lại tệp gốc: máy đích chưa xác nhận đủ dữ liệu"
+                return Loc.t(R.string.keeping_the_original_file_the_target)
             }
             if (!withEndpoint(t.deviceId) { it.verify(file.blobId) }) {
-                return "Giữ lại tệp gốc: kiểm tra sâu ở máy đích không khớp"
+                return Loc.t(R.string.keeping_the_original_file_the_deep)
             }
             val src = UriPlain(resolver, uri)
-            if (src.length() != file.size) return "Giữ lại tệp gốc: tệp gốc đã đổi kích thước"
+            if (src.length() != file.size) return Loc.t(R.string.keeping_the_original_file_the_original)
             val md = MessageDigest.getInstance("SHA-256")
             src.openRead(0).use { feed(md, it, file.size) }
             if (!Crypto.equal(Crypto.str(Crypto.hex(md.digest())), Crypto.str(plainHex))) {
-                return "Giữ lại tệp gốc: tệp gốc đã bị sửa trong lúc truyền"
+                return Loc.t(R.string.keeping_the_original_file_the_original_2)
             }
             val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false) ||
                 runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
-            return if (deleted) null else "Đã gửi và xác minh xong, nhưng không xóa được tệp gốc (nguồn không cho quyền ghi)"
+            return if (deleted) null else Loc.t(R.string.sent_and_verified_but_the_original)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return "Giữ lại tệp gốc: ${e.message ?: e.javaClass.simpleName}"
+            return Loc.t(R.string.keeping_the_original_file, e.message ?: e.javaClass.simpleName)
         }
     }
 
     // ------------------------------------------------------------------ Sao chép / di chuyển
 
     private suspend fun replicate(t: TransferEntity) {
-        val file = fileDao.get(t.fileId) ?: throw IOException("Mất metadata của tệp")
+        val file = fileDao.get(t.fileId) ?: throw IOException(Loc.t(R.string.file_metadata_is_missing))
         val src = t.deviceId
         val dst = t.targetDeviceId
         val move = t.direction == TransferDirection.MOVE
@@ -685,7 +685,7 @@ class TransferEngine(
         } else {
             // Cả hai là máy lưu trữ khác: máy này chỉ điều phối. Cấp cho máy nguồn quyền ghi đúng blob này
             // (kèm SHA-256 mong đợi) rồi bảo nguồn đẩy thẳng sang đích.
-            val srcFp = deviceDao.get(src)?.fingerprint ?: throw IOException("Chưa biết thiết bị nguồn")
+            val srcFp = deviceDao.get(src)?.fingerprint ?: throw IOException(Loc.t(R.string.source_device_unknown))
             withEndpoint(dst) { it.grant(file.blobId, file.blobSize, file.blobSha256 ?: "", claimHash, srcFp) }
             withEndpoint(src) { it.push(file.blobId, dst) { bytes -> meter.update(bytes) } }
         }
@@ -710,7 +710,7 @@ class TransferEngine(
     // ------------------------------------------------------------------ Download
 
     private suspend fun download(t: TransferEntity) {
-        val file = fileDao.get(t.fileId) ?: throw IOException("Mất metadata của tệp")
+        val file = fileDao.get(t.fileId) ?: throw IOException(Loc.t(R.string.file_metadata_is_missing))
         val codec = codecs.fromFile(file)
         val dest = UriPlain(resolver, Uri.parse(t.uri))
 
@@ -727,7 +727,7 @@ class TransferEngine(
         meter.update(start, force = true)
         withEndpoint(t.deviceId) { ep ->
             ep.openDownload(file.blobId, start).use { dl ->
-                if (dl.size != file.blobSize) throw IOException("Kích thước blob trên máy lưu trữ không khớp metadata")
+                if (dl.size != file.blobSize) throw IOException(Loc.t(R.string.the_blob_size_on_the_storage))
                 val decoder = codec.decoder(HashingPlainSink(dest, plainDigest), file.size, start)
                 var received = start
                 decoder.use { out ->
@@ -741,7 +741,7 @@ class TransferEngine(
                         meter.update(received)
                     }
                 }
-                if (received != file.blobSize) throw IOException("Nhận thiếu dữ liệu")
+                if (received != file.blobSize) throw IOException(Loc.t(R.string.received_incomplete_data))
             }
         }
         val expected = file.sha256
@@ -756,7 +756,7 @@ class TransferEngine(
 
     private class DeviceUnreachableException(msg: String) : IOException(msg)
 
-    private class IntegrityException : IOException("SHA-256 không khớp: dữ liệu tải về bị hỏng")
+    private class IntegrityException : IOException(Loc.t(R.string.sha_256_mismatch_the_downloaded_data))
 
     private suspend fun afterChange(deviceId: String) {
         repo.refreshLocal()
@@ -768,7 +768,7 @@ class TransferEngine(
         var left = bytes
         while (left > 0) {
             val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-            if (n < 0) throw IOException("Tệp nguồn ngắn hơn lúc bắt đầu truyền")
+            if (n < 0) throw IOException(Loc.t(R.string.the_source_file_is_shorter_than_2))
             md.update(buf, 0, n)
             left -= n
         }
@@ -776,7 +776,7 @@ class TransferEngine(
 
     private suspend fun openEndpoint(deviceId: String): BlobEndpoint {
         if (deviceId == settings.deviceId) return LocalBlobEndpoint(blobs, identity.fingerprint)
-        val d = deviceDao.get(deviceId) ?: throw IOException("Thiết bị không còn trong danh sách")
+        val d = deviceDao.get(deviceId) ?: throw IOException(Loc.t(R.string.the_device_is_no_longer_in))
         val conn = dialer.connect(d) // LAN trước, rồi đục NAT, rồi relay qua rendezvous
         conn.setTimeout(DATA_TIMEOUT_MS)
         return RemoteBlobEndpoint(conn)
@@ -822,27 +822,27 @@ class TransferEngine(
     }
 
     private fun blobMessage(code: String) = when (code) {
-        "no_space" -> "Thiết bị đích không đủ dung lượng"
-        "forbidden" -> "Thiết bị lưu trữ từ chối: blob thuộc về chủ sở hữu khác"
-        "hash_mismatch" -> "SHA-256 không khớp, dữ liệu bị hỏng khi truyền. Hãy thử lại"
-        "not_found" -> "Máy lưu trữ không còn blob này"
-        "not_ready" -> "Blob chưa nhận xong"
-        "size_mismatch" -> "Kích thước blob trên máy lưu trữ không khớp"
-        "not_paired" -> "Thiết bị kia không còn tin cậy máy này. Hãy ghép nối lại"
-        "auth_failed" -> "Giải mã thất bại: dữ liệu bị sửa, bị hỏng hoặc sai khóa"
-        "bad_header" -> "Blob có header không hợp lệ hoặc thừa dữ liệu"
-        "target_unknown" -> "Hai máy lưu trữ chưa được ghép nối với nhau. Hãy ghép nối chúng (hoặc sao chép qua máy này)"
-        "target_unreachable" -> "Máy nguồn không kết nối được tới máy đích (khác mạng hoặc đang tắt)"
-        "unsupported" -> "Thao tác không được hỗ trợ ở máy này"
-        "no_claim" -> "Blob này không hỗ trợ nhận lại quyền sở hữu (tệp không mã hóa từ Giai đoạn 3)"
-        else -> "Lỗi từ thiết bị lưu trữ: $code"
+        "no_space" -> Loc.t(R.string.the_target_device_doesn_t_have)
+        "forbidden" -> Loc.t(R.string.the_storage_device_refused_the_blob)
+        "hash_mismatch" -> Loc.t(R.string.sha_256_mismatch_the_data_was)
+        "not_found" -> Loc.t(R.string.the_storage_device_no_longer_has_2)
+        "not_ready" -> Loc.t(R.string.the_blob_hasn_t_been_fully)
+        "size_mismatch" -> Loc.t(R.string.the_blob_size_on_the_storage_2)
+        "not_paired" -> Loc.t(R.string.the_other_device_no_longer_trusts)
+        "auth_failed" -> Loc.t(R.string.decryption_failed_the_data_was_modified)
+        "bad_header" -> Loc.t(R.string.the_blob_has_an_invalid_header)
+        "target_unknown" -> Loc.t(R.string.the_two_storage_devices_aren_t)
+        "target_unreachable" -> Loc.t(R.string.the_source_device_can_t_connect)
+        "unsupported" -> Loc.t(R.string.this_operation_isn_t_supported_on)
+        "no_claim" -> Loc.t(R.string.this_blob_doesn_t_support_ownership)
+        else -> Loc.t(R.string.error_from_the_storage_device, code)
     }
 
     private fun humanMessage(e: Exception): String = when (e) {
         is BlobException -> blobMessage(e.code)
-        is SocketTimeoutException -> "Hết thời gian chờ thiết bị"
-        is SSLHandshakeException -> "Không xác thực được thiết bị (chứng chỉ không khớp hoặc bị từ chối)"
-        is ConnectException -> "Không kết nối được tới thiết bị"
+        is SocketTimeoutException -> Loc.t(R.string.timed_out_waiting_for_the_device)
+        is SSLHandshakeException -> Loc.t(R.string.couldn_t_authenticate_the_device_certifi)
+        is ConnectException -> Loc.t(R.string.couldn_t_connect_to_the_device)
         else -> e.message ?: e.javaClass.simpleName
     }
 

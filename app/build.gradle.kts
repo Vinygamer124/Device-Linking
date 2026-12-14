@@ -7,12 +7,22 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Chữ ký CỐ ĐỊNH: mọi bản build (kể cả trên GitHub Actions, nơi mỗi lần chạy sinh một khoá debug mới) ký bằng cùng một khoá
-// trong app/keystore/, nên cài đè để cập nhật không còn bị xung đột chữ ký. Thiếu file thì quay về khoá debug mặc định.
+// FIXED signing key: every build (including GitHub Actions, where a debug key would be regenerated on each run) is signed
+// with the same key, so a new APK installs over the old one. The key is NOT stored in the repository:
+//  - GitHub Actions: the workflow writes it from repository secrets and sets WDS_KEYSTORE_FILE / WDS_KEYSTORE_PASSWORD /
+//    WDS_KEY_ALIAS / WDS_KEY_PASSWORD (see docs/signing.md).
+//  - Local builds: put the same four values in app/keystore/keystore.properties (git-ignored; storeFile, storePassword,
+//    keyAlias, keyPassword) next to the .jks file.
+// With neither, Gradle falls back to the default debug key (such APKs can't update a release install).
 val keystoreProps = Properties().apply {
     val f = file("keystore/keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)
+val signingStoreFile: File? =
+    System.getenv("WDS_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+        ?: keystoreProps.getProperty("storeFile")?.let { file("keystore/$it") }
 
 android {
     // PrivService (Shizuku) dùng reflection có chủ đích; lintVital của bản release coi đó là lỗi chặn build.
@@ -41,12 +51,12 @@ android {
     }
 
     signingConfigs {
-        if (keystoreProps.getProperty("storeFile") != null) {
+        if (signingStoreFile != null && signingStoreFile.exists()) {
             create("fixed") {
-                storeFile = file("keystore/${keystoreProps.getProperty("storeFile")}")
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = signingStoreFile
+                storePassword = signingValue("WDS_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("WDS_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("WDS_KEY_PASSWORD", "keyPassword")
             }
         }
     }
