@@ -60,7 +60,7 @@ import com.wds.storage.location.LocationSession
 import com.wds.storage.ui.theme.WdsTheme
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -166,6 +166,7 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     }
     LaunchedEffect(styleIdx) {
         map.setTileSource(style.source)
+        map.overlayManager.tilesOverlay.setColorFilter(if (style.invert) org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS else null)
         map.invalidate()
     }
     val puck = remember { PuckOverlay(ctx.resources.displayMetrics.density) }
@@ -336,29 +337,29 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     }
 }
 
-/** Kiểu bản đồ: nền raster hiện đại của CARTO (Voyager sáng, Dark Matter tối) và ảnh vệ tinh Esri; mỗi kiểu có dòng ghi công riêng. */
-private class MapStyle(val label: String, val attribution: String, val source: OnlineTileSourceBase)
+/**
+ * Kiểu bản đồ, đều KHÔNG cần khoá API: Esri World Street Map (sáng, hiện đại), OpenStreetMap đảo màu (tối, vẫn có nhãn) và ảnh vệ tinh Esri.
+ * (CARTO đã yêu cầu API key nên bỏ.) [invert] = đảo màu ô bản đồ để thành nền tối.
+ */
+private class MapStyle(val label: String, val attribution: String, val source: OnlineTileSourceBase, val invert: Boolean = false)
 
 private object MapStyles {
-    private val cartoHosts = arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/rastertiles/" }.toTypedArray()
-    private val cartoAttr = "© OpenStreetMap contributors © CARTO"
+    private const val ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/"
 
-    private fun carto(name: String, path: String) = XYTileSource(
-        name, 0, 20, 256, ".png", Array(cartoHosts.size) { cartoHosts[it] + path + "/" }, cartoAttr,
-    )
-
-    private val satellite = object : OnlineTileSourceBase(
-        "EsriWorldImagery", 0, 19, 256, ".jpg", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+    // Esri đặt thứ tự là z/y/x (ngược với OSM).
+    private fun esri(name: String, service: String, maxZoom: Int, ext: String) = object : OnlineTileSourceBase(
+        name, 0, maxZoom, 256, ext, arrayOf("$ESRI$service/MapServer/tile/"),
     ) {
-        // Esri đặt thứ tự là z/y/x (ngược với OSM).
         override fun getTileURLString(pMapTileIndex: Long): String =
             baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" + MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
     }
 
+    private const val OSM_ATTR = "© OpenStreetMap contributors"
+
     val all = listOf(
-        MapStyle("Sáng", cartoAttr, carto("CartoVoyager", "voyager")),
-        MapStyle("Tối", cartoAttr, carto("CartoDark", "dark_all")),
-        MapStyle("Vệ tinh", "Ảnh: Esri, Maxar, Earthstar Geographics", satellite),
+        MapStyle("Sáng", "Esri, HERE, Garmin, $OSM_ATTR", esri("EsriStreet", "World_Street_Map", 19, ".jpg")),
+        MapStyle("Tối", OSM_ATTR, TileSourceFactory.MAPNIK, invert = true),
+        MapStyle("Vệ tinh", "Ảnh: Esri, Maxar, Earthstar Geographics", esri("EsriImagery", "World_Imagery", 19, ".jpg")),
     )
 }
 

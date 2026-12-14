@@ -313,6 +313,13 @@ class RemoteAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Tắt màn hình kiểu bình thường (khoá máy, như bấm nút nguồn) bằng trợ năng, không cần Shizuku. Android 9+. */
+    fun lockScreen(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 28) return false
+        main.post { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
+        return true
+    }
+
     /** Nối [text] vào ô đang nhập, sau khi xoá [backspace] ký tự cuối. */
     fun edit(text: String, backspace: Int) {
         val add = text.take(Rc.MAX_TEXT)
@@ -336,6 +343,9 @@ class RemoteAccessibilityService : AccessibilityService() {
 
         @Volatile var instance: RemoteAccessibilityService? = null
             private set
+
+        /** Tắt được màn hình kiểu bình thường ngay bây giờ (dịch vụ trợ năng đang chạy, Android 9+). */
+        fun canLockScreen(): Boolean = instance != null && android.os.Build.VERSION.SDK_INT >= 28
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected
     }

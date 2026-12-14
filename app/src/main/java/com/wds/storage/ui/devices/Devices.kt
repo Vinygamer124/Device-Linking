@@ -457,7 +457,7 @@ private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, on
     val allowed = if (on) info.canOff else info.canOn
     val hint = when {
         allowed -> state
-        on -> "$state · cần bật Shizuku + cho phép trên máy kia"
+        on -> "$state · máy kia cần bật trợ năng của app để tắt màn hình"
         else -> "$state · máy kia chưa cho phép điều khiển"
     }
     Row(

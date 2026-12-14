@@ -39,13 +39,17 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleRelease --no-daemon
+      - name: Lấy versionName
+        id: ver
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
       # Mỗi lần build là MỘT release riêng với tag "build-<số lần chạy>" (số này cũng là versionCode của APK, xem app/build.gradle.kts).
       # App so tag này với versionCode đang cài để biết có bản mới và mở trang Release khi người dùng bấm thông báo.
       # (Trước đây dùng tag cố định "latest" nên không có gì để so sánh.)
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Device Linking build ${{ github.run_number }}
+          name: Device Linking ${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
           generate_release_notes: true
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk

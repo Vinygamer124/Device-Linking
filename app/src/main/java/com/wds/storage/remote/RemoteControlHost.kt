@@ -373,19 +373,27 @@ class RemoteControlHost(
     fun isAllowed(fp: String): Boolean = fp in settings.remoteAllowed.value
 
     /** Thiết bị [fp] có tắt được màn hình máy này không (được phép điều khiển + chủ máy đã bật công tắc + Shizuku sẵn sàng). */
-    fun canTurnScreenOff(fp: String): Boolean = fp in settings.remoteAllowed.value && priv.screenService() != null
+    fun canTurnScreenOff(fp: String): Boolean =
+        fp in settings.remoteAllowed.value && (RemoteAccessibilityService.canLockScreen() || priv.screenService() != null)
 
     /**
      * Yêu cầu nhẹ "screen_set" từ thẻ thiết bị, không cần mở phiên điều khiển. Trả JSON trả lời:
      * `{"t":"screen_state","ok":true,"scr":0|1|2}` hoặc `{"t":"screen_state","ok":false,"reason":..}`.
-     * Tắt: cần được phép + công tắc Shizuku của chủ máy (giống trong phiên). Bật: được phép là đủ; nếu máy đang ngủ thì đánh thức
+     * Tắt: kiểu BÌNH THƯỜNG (khoá máy như bấm nút nguồn) qua dịch vụ trợ năng, không cần Shizuku; không có trợ năng thì mới dùng
+     * kiểu "tắt hình, máy vẫn thức" của Shizuku (cần công tắc của chủ máy). Bật: được phép là đủ; nếu máy đang ngủ thì đánh thức
      * (không mở khoá), nếu đang bị tắt từ xa thì trả lại.
      */
     suspend fun setScreenFromPeer(fp: String, off: Boolean): JSONObject {
         fun deny(reason: String) = jsonOf("t" to "screen_state", "ok" to false, "reason" to reason)
         if (fp !in settings.remoteAllowed.value) return deny("not_allowed")
         if (off) {
-            if (!settings.privScreenOff.value) return deny("not_enabled")
+            val a11y = RemoteAccessibilityService.instance
+            if (a11y != null && RemoteAccessibilityService.canLockScreen()) {
+                if (priv.screenOff.value) priv.restoreScreen() // đang tắt kiểu Shizuku thì trả lại trước, tránh chồng hai kiểu
+                if (!a11y.lockScreen()) return deny("error")
+                return jsonOf("t" to "screen_state", "ok" to true, "scr" to 1)
+            }
+            if (!settings.privScreenOff.value) return deny("no_accessibility")
             if (priv.screenService() == null) return deny("no_shizuku")
             val ok = suspendCancellableCoroutine<Boolean> { c ->
                 priv.setScreenOff(true) { r -> if (c.isActive) c.resume(r) }

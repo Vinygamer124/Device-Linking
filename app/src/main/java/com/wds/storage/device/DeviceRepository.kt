@@ -191,6 +191,7 @@ class DeviceRepository(
                         }
                         r.optString("t") == "screen_state" -> when (r.optString("reason")) {
                             "not_allowed" -> "Máy kia chưa cho phép máy này điều khiển (Cài đặt → Điều khiển từ xa)."
+                            "no_accessibility" -> "Máy kia chưa bật dịch vụ trợ năng của app (Điều khiển từ xa) nên chưa tắt được màn hình."
                             "not_enabled" -> "Máy kia chưa bật \"cho phép tắt màn hình từ xa\" (Điều khiển từ xa → Nâng cao: Shizuku)."
                             "no_shizuku" -> "Shizuku trên máy kia chưa chạy."
                             else -> "Máy kia không đổi được trạng thái màn hình."
