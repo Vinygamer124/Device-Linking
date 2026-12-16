@@ -54,6 +54,7 @@ class RemoteAccessibilityService : AccessibilityService() {
     private var overlay: LinearLayout? = null
     private var pulse: ObjectAnimator? = null
     private var overlayJob: Job? = null
+    private var collapse: Runnable? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -90,6 +91,8 @@ class RemoteAccessibilityService : AccessibilityService() {
             val root = overlay ?: LinearLayout(this)
             pulse?.cancel()
             pulse = null
+            collapse?.let { main.removeCallbacks(it) }
+            collapse = null
             root.removeAllViews()
             if (viewer == null) {
                 root.background = null
@@ -150,9 +153,28 @@ class RemoteAccessibilityService : AccessibilityService() {
             } else {
                 wm.updateViewLayout(root, lp)
             }
+            if (viewer != null) {
+                collapse = Runnable { collapseOverlay() }.also { main.postDelayed(it, CARD_MS) }
+            }
         } catch (e: Exception) {
             Log.w("RemoteA11y", Loc.t(R.string.couldn_t_update_the_floating_window, e.javaClass.simpleName, e.message))
         }
+    }
+
+    /** Sau vài giây, thẻ co lại còn một chấm đỏ nhỏ trên thanh trạng thái: vẫn biết đang bị xem mà không che nội dung. */
+    private fun collapseOverlay() {
+        val root = overlay ?: return
+        val lp = root.layoutParams as? WindowManager.LayoutParams ?: return
+        val d = resources.displayMetrics.density
+        if (root.childCount < 2) return
+        root.removeViewAt(1)
+        (root.getChildAt(0).layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+        root.background = null
+        root.setPadding(0, 0, 0, 0)
+        lp.x = (4 * d).toInt()
+        lp.y = (4 * d).toInt()
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(root, lp) }
     }
 
     private fun postTreeAlert(controller: String) {
@@ -179,6 +201,7 @@ class RemoteAccessibilityService : AccessibilityService() {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setAutoCancel(true)
+                    .setTimeoutAfter(CARD_MS)
                     .addAction(0, Loc.t(R.string.stop), stop)
                     .build(),
             )
@@ -261,6 +284,8 @@ class RemoteAccessibilityService : AccessibilityService() {
     }
 
     private fun hideOverlay() {
+        collapse?.let { main.removeCallbacks(it) }
+        collapse = null
         pulse?.cancel()
         pulse = null
         val v = overlay ?: return
@@ -342,6 +367,7 @@ class RemoteAccessibilityService : AccessibilityService() {
     companion object {
         private const val ALERT_CHANNEL_ID = "wds_remote_viewer_alert"
         private const val ALERT_NOTIFICATION_ID = 1003
+        private const val CARD_MS = 4_000L
 
         @Volatile var instance: RemoteAccessibilityService? = null
             private set

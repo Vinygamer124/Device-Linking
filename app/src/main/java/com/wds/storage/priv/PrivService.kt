@@ -232,7 +232,25 @@ class PrivService : IPrivService.Stub() {
      * Đường dẫn /dev/input/eventN của (các) màn hình cảm ứng, đọc từ /proc/bus/input/devices. Màn hình cảm ứng có
      * INPUT_PROP_DIRECT (bit 1 của "B: PROP="); kernel cũ không in PROP thì dựa vào tên. Bỏ qua bút (e-pen).
      */
-    private fun findTouchNodes(): List<String> {
+    private fun findTouchNodes(): List<String> =
+        findByGetevent().ifEmpty { findByProc() }
+
+    /** `getevent -lp` đọc thẳng từng /dev/input/eventN nên chạy được cả khi SELinux cấm shell đọc /proc/bus/input. */
+    private fun findByGetevent(): List<String> = try {
+        val p = ProcessBuilder("getevent", "-lp").redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().use { it.readText() }
+        p.waitFor()
+        text.split("add device ").mapNotNull { block ->
+            val path = Regex("/dev/input/event\\d+").find(block.lineSequence().first())?.value
+            val lower = block.lowercase()
+            val pen = lower.contains("e-pen") || lower.contains("stylus") || lower.contains("fingerprint")
+            if (path != null && !pen && block.contains("ABS_MT_POSITION_X") && block.contains("INPUT_PROP_DIRECT")) path else null
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    private fun findByProc(): List<String> {
         val out = ArrayList<String>()
         try {
             val text = java.io.File("/proc/bus/input/devices").readText()

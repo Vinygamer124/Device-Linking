@@ -360,7 +360,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     private companion object {
         const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
         const val REQ_CODE = 4242
-        const val SERVICE_VERSION = 3 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
+        const val SERVICE_VERSION = 4 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
         const val LEASE_BEAT_MS = 5_000L
     }
 }

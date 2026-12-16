@@ -159,6 +159,7 @@ class ScreenCaptureService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
+            .setTimeoutAfter(4_000L) // thông báo thường trực vẫn còn; chỉ gỡ banner nổi cho đỡ che
             .addAction(0, Loc.t(R.string.stop), stop)
             .build()
     }

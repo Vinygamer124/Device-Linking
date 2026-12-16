@@ -86,7 +86,7 @@ enum class RcQuality(
     val minBps: Int,
     val maxBps: Int,
 ) {
-    AUTO("auto", R.string.auto_recommended, 1280, 60, 2_500_000, 500_000, 5_000_000),
+    AUTO("auto", R.string.auto_recommended, 1280, 60, 2_500_000, 900_000, 5_000_000),
     LOW("low", R.string.low_smooth_saves_data, 854, 24, 1_000_000, 300_000, 1_500_000),
     BALANCED("medium", R.string.balanced, 1280, 30, 3_000_000, 800_000, 4_000_000),
     HIGH("high", R.string.quality_high, 1920, 30, 6_000_000, 2_000_000, 8_000_000),

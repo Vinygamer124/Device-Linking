@@ -61,6 +61,15 @@ jobs:
         id: ver
         run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
+      # Release notes = the CHANGELOG.md section of this versionName. The build fails if the section is missing.
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          awk -v h="## ${{ steps.ver.outputs.name }}" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section '## ${{ steps.ver.outputs.name }}'"
+            exit 1
+          fi
+
       # Every build is ONE separate release tagged "build-<run number>" (this number is also the APK versionCode, see app/build.gradle.kts).
       # The app compares this tag with the installed versionCode to know there is a new version, and opens the Release page when the user taps the notification.
       # (Earlier a fixed "latest" tag was used, so there was nothing to compare.)
@@ -68,6 +77,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Device Linking ${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
+          body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk

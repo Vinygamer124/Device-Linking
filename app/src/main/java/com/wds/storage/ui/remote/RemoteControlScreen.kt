@@ -9,6 +9,8 @@ import com.wds.storage.ui.common.GlassAlertDialog
 import com.wds.storage.ui.common.GlassTonalButton
 import com.wds.storage.ui.common.GlassTextButton
 import com.wds.storage.ui.common.GlassPrimaryButton
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -317,6 +319,14 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
             Toast.makeText(ctx, it, Toast.LENGTH_LONG).show()
             vm.clearNotice()
         }
+    }
+    // Hướng màn hình máy xem đi theo HÌNH nhận được (tức là theo máy ghi), không theo cảm biến của máy này.
+    // Ngang thì vẫn cho lật giữa hai chiều ngang để cầm tay nào cũng được.
+    val contentSize = if (treeMode) tree?.let { Pair(it.w, it.h) } else videoSize
+    val landscape = contentSize?.let { it.first > it.second }
+    LaunchedEffect(landscape) {
+        if (landscape != null) (ctx as? Activity)?.requestedOrientation =
+            if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
     var bar by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }

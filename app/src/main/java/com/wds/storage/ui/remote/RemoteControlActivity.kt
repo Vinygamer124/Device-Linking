@@ -28,6 +28,18 @@ import com.wds.storage.ui.theme.WdsTheme
 class RemoteControlActivity : ComponentActivity() {
     private var wifi: WifiManager.WifiLock? = null
     private var pinAsked = false
+    /** Đã từng ghim thành công: nếu bị tuột (mở khoá, cử chỉ bỏ ghim) thì ghim lại. Người dùng từ chối từ đầu thì không ép. */
+    private var wasPinned = false
+    private var exiting = false
+    private val repin = Runnable {
+        if (exiting || isFinishing || !hasWindowFocus()) return@Runnable
+        val am = getSystemService(ActivityManager::class.java)
+        if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
+            wasPinned = true
+        } else if (wasPinned) {
+            runCatching { startLockTask() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,11 +87,17 @@ class RemoteControlActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) enterImmersive()
+        window.decorView.removeCallbacks(repin)
+        if (hasFocus) {
+            enterImmersive()
+            window.decorView.postDelayed(repin, REPIN_DELAY_MS)
+        }
     }
 
     /** Thoát có chủ ý: bỏ ghim rồi đóng. Đây là đường thoát duy nhất do app cung cấp. */
     private fun exit() {
+        exiting = true
+        window.decorView.removeCallbacks(repin)
         unpinScreen()
         finish()
     }
@@ -130,6 +148,7 @@ class RemoteControlActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val REPIN_DELAY_MS = 600L
         private const val EXTRA_DEVICE_ID = "device_id"
         private const val EXTRA_MODE = "mode"
 

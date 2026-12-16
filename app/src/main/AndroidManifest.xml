@@ -64,7 +64,7 @@
         <activity
             android:name=".ui.remote.RemoteControlActivity"
             android:exported="false"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:label="@string/rc_accessibility_label" />
 
@@ -76,6 +76,19 @@
             android:name=".remote.ScreenCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- Tắt màn hình từ xa không cần trợ năng: chỉ xin chính sách khoá màn hình. -->
+        <receiver
+            android:name=".remote.ScreenLockAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Người dùng phải tự bật trong Cài đặt → Trợ năng; Android không cho app tự bật. -->
         <service

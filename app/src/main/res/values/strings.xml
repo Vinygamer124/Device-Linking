@@ -539,7 +539,7 @@
     <string name="the_other_device_hasn_t_allowed_2">%1$s · the other device hasn\'t allowed control</string>
     <string name="the_other_device_hasn_t_allowed_3">The other device hasn\'t allowed this device to view its location. On the other device: Settings → Remote control → turn on this device\'s name in the list.</string>
     <string name="the_other_device_hasn_t_allowed_4">The other device hasn\'t allowed this device to control it.\nOn the other device: Settings → Remote control → turn on for this device.</string>
-    <string name="the_other_device_hasn_t_enabled">The other device hasn\'t enabled the app\'s accessibility service (Remote control), so it can\'t turn the screen off yet.</string>
+    <string name="the_other_device_hasn_t_enabled">The other device hasn\'t allowed screen lock (Remote control screen), so it can\'t turn the screen off yet.</string>
     <string name="the_other_device_hasn_t_enabled_2">The other device hasn\'t enabled \"allow remote screen off\" (Remote control → Advanced: Shizuku).</string>
     <string name="the_other_device_hasn_t_enabled_3">The other device hasn\'t enabled accessibility (or Shizuku touch).\nOn the other device: Settings → Remote control → Open accessibility settings.</string>
     <string name="the_other_device_hasn_t_granted">The other device hasn\'t granted the app location permission.</string>
@@ -675,4 +675,8 @@
     <string name="language_hint">English is the default. The change applies immediately.</string>
     <string name="up_to_date_detail">You\'re on the latest version.\nInstalled: %1$s (build %2$d). Latest release on GitHub: %3$s.</string>
     <string name="update_unknown_tag">The latest release is tagged \"%1$s\", which the app can\'t compare (it expects build-123 or v1.2.3), so it will never report an update.</string>
+    <string name="admin_lock_title">Screen off without Accessibility</string>
+    <string name="admin_lock_explain">Turn on once so permitted devices can turn this screen off without Accessibility or Shizuku. After a remote lock, some phones ask for your PIN instead of fingerprint. Turn this off before uninstalling the app.</string>
+    <string name="admin_lock_enable">Allow screen lock</string>
+    <string name="admin_lock_disable">Remove screen lock permission</string>
 </resources>

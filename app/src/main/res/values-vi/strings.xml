@@ -539,7 +539,7 @@
     <string name="the_other_device_hasn_t_allowed_2">%1$s · máy kia chưa cho phép điều khiển</string>
     <string name="the_other_device_hasn_t_allowed_3">Máy kia chưa cho phép thiết bị này xem vị trí. Trên máy kia: Cài đặt → Điều khiển từ xa → bật tên máy này trong danh sách.</string>
     <string name="the_other_device_hasn_t_allowed_4">Máy kia chưa cho phép máy này điều khiển.\nTrên máy kia: Cài đặt → Điều khiển từ xa → bật cho thiết bị này.</string>
-    <string name="the_other_device_hasn_t_enabled">Máy kia chưa bật dịch vụ trợ năng của app (Điều khiển từ xa) nên chưa tắt được màn hình.</string>
+    <string name="the_other_device_hasn_t_enabled">Máy kia chưa cho phép khoá màn hình (mục Điều khiển từ xa) nên chưa tắt được màn hình.</string>
     <string name="the_other_device_hasn_t_enabled_2">Máy kia chưa bật \"cho phép tắt màn hình từ xa\" (Điều khiển từ xa → Nâng cao: Shizuku).</string>
     <string name="the_other_device_hasn_t_enabled_3">Máy kia chưa bật trợ năng (hoặc cảm ứng Shizuku).\nTrên máy kia: Cài đặt → Điều khiển từ xa → Mở cài đặt trợ năng.</string>
     <string name="the_other_device_hasn_t_granted">Máy kia chưa cấp quyền vị trí cho app.</string>
@@ -675,4 +675,8 @@
     <string name="language_hint">Mặc định là tiếng Anh. Thay đổi được áp dụng ngay.</string>
     <string name="up_to_date_detail">Đang dùng bản mới nhất.\nĐã cài: %1$s (build %2$d). Bản phát hành mới nhất trên GitHub: %3$s.</string>
     <string name="update_unknown_tag">Bản phát hành mới nhất có tag \"%1$s\", app không so sánh được (cần dạng build-123 hoặc v1.2.3) nên sẽ không báo cập nhật.</string>
+    <string name="admin_lock_title">Tắt màn hình không cần trợ năng</string>
+    <string name="admin_lock_explain">Bật một lần để thiết bị được phép tắt được màn hình máy này, không cần trợ năng hay Shizuku. Sau khi bị khoá từ xa, một số máy đòi mã PIN thay vì vân tay. Muốn gỡ app thì tắt quyền này trước.</string>
+    <string name="admin_lock_enable">Cho phép khoá màn hình</string>
+    <string name="admin_lock_disable">Gỡ quyền khoá màn hình</string>
 </resources>

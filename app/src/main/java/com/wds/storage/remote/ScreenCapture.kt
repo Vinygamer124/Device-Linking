@@ -76,6 +76,8 @@ class ScreenCapture(
     private val sentBytes = AtomicLong(0)
     private val sendLog = ConcurrentLinkedQueue<LongArray>() // [tổng byte đã gửi tới đơn vị này, thời điểm gửi] chờ bên xem báo nhận
     @Volatile private var queueDelayMs = 0L
+    /** Độ trễ khứ hồi thấp nhất đo được: đường relay/xa vốn đã trễ, không được tính là nghẽn. */
+    @Volatile private var baseRttMs = -1L
     private val dpi = ctx.resources.displayMetrics.densityDpi
 
     // Các biến dưới đây chỉ được đụng tới trên luồng `handler` (trừ khi ghi chú khác).
@@ -141,6 +143,7 @@ class ScreenCapture(
             sentBytes.set(0)
             sendLog.clear()
             queueDelayMs = 0
+            baseRttMs = -1
             waitKey = true
             configPkt?.let { enqueue(RcUnit(arrayOf(it), it.size, false)) }
             audio?.configPacket?.let { enqueue(RcUnit(arrayOf(it), it.size, false)) }
@@ -205,7 +208,10 @@ class ScreenCapture(
     fun onAck(total: Long) {
         while (true) {
             val e = sendLog.peek() ?: return
-            if (e[0] <= total) sendLog.poll() else return
+            if (e[0] > total) return
+            sendLog.poll()
+            val rtt = SystemClock.uptimeMillis() - e[1]
+            if (baseRttMs < 0 || rtt < baseRttMs) baseRttMs = rtt
         }
     }
 
@@ -215,10 +221,12 @@ class ScreenCapture(
         return SystemClock.uptimeMillis() - e[1]
     }
 
+    private fun baseLag(): Long = baseRttMs.coerceIn(0L, MAX_BASE_RTT_MS)
+
     private fun congested(): Boolean {
         val hard = max(HARD_BACKLOG_MIN, bitrate / 8 / 2)
         val qd = if (pendingBytes.get() > 0) queueDelayMs else 0L
-        return netLagMs() > LAG_LIMIT_MS || qd > QUEUE_LIMIT_MS || pendingBytes.get() > hard
+        return netLagMs() > LAG_LIMIT_MS + baseLag() || qd > QUEUE_LIMIT_MS || pendingBytes.get() > hard
     }
 
     // ---------------------------------------------------------------- bộ mã hoá
@@ -441,20 +449,27 @@ class ScreenCapture(
         if (waitKey && now - lastOutAt > STALL_MS && now - lastNudgeAt > NUDGE_GAP_MS) nudge()
         if (congestion > 0) {
             congestion = 0
+            if (now - lastDownAt < 2_000) return
             lastDownAt = now
-            val next = max(quality.minBps, (bitrate * 0.7f).toInt())
-            // Nhớ mức đã làm nghẽn: 30 giây tới không thử vượt nó (tránh vòng tăng-nghẽn-giật lặp lại).
-            ceilBps = max(quality.minBps, (bitrate * 0.85f).toInt())
-            ceilUntil = now + 30_000
+            val next = max(quality.minBps, (bitrate * 0.75f).toInt())
+            // Nhớ mức đã làm nghẽn: 10 giây tới không thử vượt nó (tránh vòng tăng-nghẽn-giật lặp lại).
+            ceilBps = max(quality.minBps, (bitrate * 0.9f).toInt())
+            ceilUntil = now + 10_000
             if (next != bitrate) {
                 Log.i(TAG, Loc.t(R.string.network_congested_lowering_bitrate, bitrate, next))
                 setBitrate(next)
             }
-        } else if (now - lastDownAt > 5_000 && now - lastUpAt > 2_500 && netLagMs() < 250) {
-            val top = if (now < ceilUntil) ceilBps else quality.maxBps
+        } else if (now - lastDownAt > 3_000 && now - lastUpAt > 1_500 && netLagMs() < 250 + baseLag()) {
+            // Dưới mức khởi điểm (hình đang vỡ) thì hồi nhanh, và không bị mức trần tạm giữ lại.
+            val low = bitrate < quality.startBps
+            val top = if (now < ceilUntil && !low) ceilBps else quality.maxBps
             if (bitrate < top) {
                 lastUpAt = now
-                setBitrate(min(top, (bitrate * 1.12f).toInt() + 1))
+                val before = bitrate
+                setBitrate(min(top, (bitrate * if (low) 1.3f else 1.12f).toInt() + 1))
+                // Vừa thoát vùng mờ: xin khung chính để hình nét lại ngay, không chờ chu kỳ.
+                val clear = quality.startBps * 6 / 10
+                if (before < clear && bitrate >= clear) requestSync()
             }
         }
     }
@@ -538,6 +553,7 @@ class ScreenCapture(
         // Ngưỡng nghẽn chặt hơn trước (500/300 ms, 256 KiB): hạ băng thông sớm hơn nên độ trễ hình không kịp dồn lên.
         const val HARD_BACKLOG_MIN = 160 * 1024
         const val LAG_LIMIT_MS = 320L
+        const val MAX_BASE_RTT_MS = 600L
         const val QUEUE_LIMIT_MS = 180L
         const val AUDIO_QUEUE = 24
     }

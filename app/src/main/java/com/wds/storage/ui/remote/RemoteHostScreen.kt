@@ -68,6 +68,7 @@ import com.wds.storage.AppContainer
 import com.wds.storage.priv.PrivState
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.remote.RemoteAccessibilityService
+import com.wds.storage.remote.ScreenLockAdmin
 import com.wds.storage.remote.ScreenCaptureService
 import com.wds.storage.ui.common.appViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -144,6 +145,14 @@ fun RemoteHostScreen(onBack: () -> Unit) {
     val locViewer by vm.locationViewer.collectAsStateWithLifecycle()
     fun hasBgLocation() = Build.VERSION.SDK_INT < 29 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+    var adminOn by remember { mutableStateOf(ScreenLockAdmin.isActive(ctx)) }
+    LifecycleResumeEffect(Unit) {
+        adminOn = ScreenLockAdmin.isActive(ctx)
+        onPauseOrDispose {}
+    }
+    val askAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        adminOn = ScreenLockAdmin.isActive(ctx)
+    }
     var bgLocation by remember { mutableStateOf(hasBgLocation()) }
     LifecycleResumeEffect(Unit) {
         bgLocation = hasBgLocation()
@@ -214,6 +223,18 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }) { Text(Loc.t(R.string.open_app_info)) }
+        }
+        HorizontalDivider()
+
+        Text(Loc.t(R.string.admin_lock_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            Loc.t(R.string.admin_lock_explain),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (adminOn) {
+            GlassTonalButton(onClick = { ScreenLockAdmin.disable(ctx); adminOn = false }) { Text(Loc.t(R.string.admin_lock_disable)) }
+        } else {
+            GlassPrimaryButton(onClick = { askAdmin.launch(ScreenLockAdmin.enableIntent(ctx)) }) { Text(Loc.t(R.string.admin_lock_enable)) }
         }
         HorizontalDivider()
 

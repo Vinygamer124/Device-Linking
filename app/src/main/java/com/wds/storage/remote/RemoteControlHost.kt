@@ -9,6 +9,10 @@ import com.wds.storage.network.PeerConnection
 import com.wds.storage.network.jsonOf
 import com.wds.storage.priv.ShizukuGate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.ChannelResult
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +47,7 @@ class RemoteControlHost(
     private val priv: ShizukuGate,
     private val mute: HostMute,
 ) {
+    private val appCtx = app.applicationContext
     private val power = app.applicationContext.getSystemService(PowerManager::class.java)
 
     @Volatile var capture: ScreenCapture? = null
@@ -225,6 +230,7 @@ class RemoteControlHost(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun writeLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex) {
         // Luồng gửi mạng chạy ưu tiên cao: ra nền vẫn không bị nhường CPU cho tác vụ khác.
         val oldPrio = Process.getThreadPriority(Process.myTid())
@@ -233,7 +239,11 @@ class RemoteControlHost(
             var lastSendAt = SystemClock.uptimeMillis()
             while (true) {
                 drainNotes(conn, lock)?.let { lastSendAt = it }
-                val r = withTimeoutOrNull(NOTE_POLL_MS) { cap.out.receiveCatching() }
+                // select: không bao giờ làm rơi khung hình khi hết giờ đúng lúc khung tới (withTimeoutOrNull thì có thể).
+                val r = select<ChannelResult<RcUnit>?> {
+                    cap.out.onReceiveCatching { it }
+                    onTimeout(NOTE_POLL_MS) { null }
+                }
                 val now = SystemClock.uptimeMillis()
                 if (r == null) {
                     if (now - lastSendAt >= Rc.HOST_KEEPALIVE_MS) {
@@ -374,7 +384,7 @@ class RemoteControlHost(
 
     /** Thiết bị [fp] có tắt được màn hình máy này không (được phép điều khiển + chủ máy đã bật công tắc + Shizuku sẵn sàng). */
     fun canTurnScreenOff(fp: String): Boolean =
-        fp in settings.remoteAllowed.value && (RemoteAccessibilityService.canLockScreen() || priv.screenService() != null)
+        fp in settings.remoteAllowed.value && (ScreenLockAdmin.isActive(appCtx) || RemoteAccessibilityService.canLockScreen() || priv.screenService() != null)
 
     /**
      * Yêu cầu nhẹ "screen_set" từ thẻ thiết bị, không cần mở phiên điều khiển. Trả JSON trả lời:
@@ -388,6 +398,11 @@ class RemoteControlHost(
         if (fp !in settings.remoteAllowed.value) return deny("not_allowed")
         if (off) {
             val a11y = RemoteAccessibilityService.instance
+            if (ScreenLockAdmin.isActive(appCtx)) {
+                if (priv.screenOff.value) priv.restoreScreen()
+                if (!ScreenLockAdmin.lock(appCtx)) return deny("error")
+                return jsonOf("t" to "screen_state", "ok" to true, "scr" to 1)
+            }
             if (a11y != null && RemoteAccessibilityService.canLockScreen()) {
                 if (priv.screenOff.value) priv.restoreScreen() // đang tắt kiểu Shizuku thì trả lại trước, tránh chồng hai kiểu
                 if (!a11y.lockScreen()) return deny("error")

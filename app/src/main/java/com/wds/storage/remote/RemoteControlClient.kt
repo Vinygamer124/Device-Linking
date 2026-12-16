@@ -10,7 +10,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.ChannelResult
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import org.json.JSONObject
 import android.os.Process
 import android.os.SystemClock
@@ -77,6 +80,7 @@ class RcSession internal constructor(
      * `disconnected` (rớt kết nối/quá hạn), `ended`. Hình và tiếng được đẩy thẳng vào [player]
      * (giải mã phần cứng chạy ở luồng riêng của nó nên luồng đọc mạng không bao giờ bị chặn bởi giải mã).
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun pump(player: RcPlayer): String = withContext(Dispatchers.IO) {
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY) }
         coroutineScope {
@@ -86,7 +90,10 @@ class RcSession internal constructor(
                     var lastAckAt = 0L
                     var lastSentAt = SystemClock.uptimeMillis()
                     while (true) {
-                        val r = withTimeoutOrNull(ACK_MS) { outgoing.receiveCatching() }
+                        val r = select<ChannelResult<JSONObject>?> {
+                            outgoing.onReceiveCatching { it }
+                            onTimeout(ACK_MS) { null }
+                        }
                         if (r != null) {
                             if (r.isClosed) break
                             r.getOrNull()?.let { conn.send(it); lastSentAt = SystemClock.uptimeMillis() }
