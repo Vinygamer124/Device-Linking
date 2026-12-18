@@ -1,6 +1,8 @@
 package com.wds.storage.remote
 
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
@@ -18,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.wds.storage.remote.CapturePolicy.Action
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -60,6 +63,18 @@ class RemoteControlHost(
 
     @Volatile private var lastInputAt = 0L
 
+    /** true khi quay đang tạm dừng (không ai thao tác / máy ngủ) để máy nguội. Cho UI và để dịch vụ quay thủ công nhả khoá CPU. */
+    val capturePaused = MutableStateFlow(false)
+
+    // ---- quay tự động (Shizuku, không hộp thoại): chỉ chạy trong lúc có thiết bị điều khiển đang kết nối
+    @Volatile private var autoOwned = false
+    @Volatile private var currentConn: PeerConnection? = null
+    @Volatile private var activeAt = 0L
+    @Volatile private var pausedForSleep = false
+    private val resuming = AtomicBoolean(false)
+    private var autoCpu: PowerManager.WakeLock? = null
+    private var autoWifi: WifiManager.WifiLock? = null
+
     /** Tên thiết bị đang điều khiển máy này, null nếu không có. */
     val activeController = MutableStateFlow<String?>(null)
 
@@ -76,16 +91,18 @@ class RemoteControlHost(
             serveTree(conn, controllerFp, controllerName)
             return
         }
-        val cap = capture
+        val existing = capture?.takeIf { it.alive }
         val svc = RemoteAccessibilityService.instance
+        // Chưa quay mà chủ máy đã bật quay tự động (Shizuku): máy này tự bật quay ngay lúc có thiết bị điều khiển kết nối.
+        val auto = existing == null && priv.mirrorService() != null
         val reason = when {
             controllerFp !in settings.remoteAllowed.value -> "not_allowed"
-            cap == null || !cap.alive -> "not_sharing"
+            existing == null && !auto -> "not_sharing"
             svc == null && priv.input() == null -> "no_accessibility"
             else -> null
         }
-        if (reason != null || cap == null) {
-            conn.send(jsonOf("t" to "rc_denied", "reason" to (reason ?: "unavailable")))
+        if (reason != null) {
+            conn.send(jsonOf("t" to "rc_denied", "reason" to reason))
             return
         }
         if (!busy.compareAndSet(false, true)) {
@@ -93,6 +110,17 @@ class RemoteControlHost(
             return
         }
         try {
+            val cap = existing ?: startAutoCapture(controllerName)
+            if (cap == null) {
+                conn.send(jsonOf("t" to "rc_denied", "reason" to "capture_failed"))
+                return
+            }
+            currentConn = conn
+            lastInputAt = SystemClock.uptimeMillis()
+            pausedForSleep = false
+            resuming.set(false)
+            // Quay thủ công đang tạm dừng (phiên trước hết, không ai xem): thiết bị vừa vào xem là quay tiếp.
+            if (cap.paused) resumeCapture(cap)
             val (w, h) = cap.size.value
             conn.send(jsonOf("t" to "rc_ok", "w" to w, "h" to h))
             conn.setTimeout(Rc.HOST_READ_TIMEOUT_MS)
@@ -112,11 +140,13 @@ class RemoteControlHost(
                     val sendLock = Mutex()
                     val writer = launch(Dispatchers.IO) { writeLoop(conn, cap, sendLock) }
                     val audioWriter = launch(Dispatchers.IO) { audioLoop(conn, cap, sendLock) }
+                    val gov = launch(Dispatchers.Default) { governor(cap) }
                     try {
                         readLoop(conn, cap, controllerFp)
                     } finally {
                         writer.cancel()
                         audioWriter.cancel()
+                        gov.cancel()
                         conn.close() // mở khóa luồng ghi đang chặn trên socket
                     }
                 }
@@ -126,6 +156,11 @@ class RemoteControlHost(
         } catch (e: IOException) {
             // Bên điều khiển đóng kết nối, rớt mạng hoặc quá hạn: phiên kết thúc bình thường.
         } finally {
+            currentConn = null
+            // Quay tự động chỉ sống trong phiên: hết phiên là dừng hẳn, không để quay "chờ" khi không ai xem.
+            if (autoOwned) stopAutoCapture()
+            // Quay thủ công vẫn sống (token đã xin) nhưng không còn ai xem: tạm dừng để khỏi mã hoá vô ích và nóng máy.
+            else capture?.takeIf { it.alive && !it.paused }?.let { pauseCapture(it, false) }
             // Chỉ trả màn hình nếu CHÍNH phiên này đã tắt nó (màn hình tắt từ thẻ thiết bị thì giữ nguyên theo ý chủ máy).
             if (sessionTurnedScreenOff) priv.restoreScreen()
             sessionTurnedScreenOff = false
@@ -307,14 +342,30 @@ class RemoteControlHost(
             // Chủ máy tắt chia sẻ hoặc thu hồi quyền giữa chừng thì dừng ngay.
             if (!cap.alive || fp !in settings.remoteAllowed.value || !inputAvailable()) return
             when (m.optString("t")) {
-                "touch" -> routeTouch(m.optString("a"), m.optInt("p", 0), m.optDouble("x"), m.optDouble("y"), m.optLong("ts"))
-                "key" -> routeKey(m.optString("k"))
-                "text" -> RemoteAccessibilityService.instance?.edit(m.optString("s"), m.optInt("bs"))
-                "screen" -> handleScreen(m.optBoolean("off"))
+                "touch" -> {
+                    markActive(cap)
+                    routeTouch(m.optString("a"), m.optInt("p", 0), m.optDouble("x"), m.optDouble("y"), m.optLong("ts"))
+                }
+                "key" -> {
+                    markActive(cap)
+                    routeKey(m.optString("k"))
+                }
+                "text" -> {
+                    markActive(cap)
+                    RemoteAccessibilityService.instance?.edit(m.optString("s"), m.optInt("bs"))
+                }
+                "screen" -> {
+                    markActive(cap)
+                    handleScreen(m.optBoolean("off"))
+                }
                 "touchlock" -> handleTouchLock(m.optBoolean("on"))
                 "hostmute" -> handleHostMute(m.optBoolean("on"))
                 "quality" -> cap.setQuality(RcQuality.byId(m.optString("q")))
-                "idr" -> cap.requestKeyFrame()
+                "idr" -> {
+                    // Bên xem vừa gắn lại Surface (người dùng quay lại màn hình xem): đang tạm dừng vì không thao tác thì quay tiếp.
+                    if (cap.paused && !pausedForSleep) resumeCapture(cap)
+                    cap.requestKeyFrame()
+                }
                 "ack" -> cap.onAck(m.optLong("b"))
                 "audio" -> cap.setAudioEnabled(m.optBoolean("on", true))
                 "bye" -> return
@@ -339,6 +390,7 @@ class RemoteControlHost(
      * còn lại báo `screen:denied`. Bật lại thì luôn được phép. Kết quả báo về qua [notes].
      */
     private fun handleScreen(off: Boolean) {
+        if (!off && power?.isInteractive == false) wakeScreen() // máy ngủ kiểu thường: đánh thức (không mở khoá)
         if (off && priv.screenService() == null) {
             notes.add("screen:denied")
             return
@@ -435,6 +487,113 @@ class RemoteControlHost(
         }
     }
 
+    // ---------------------------------------------------------------- quay tự động + tạm dừng thông minh
+
+    /**
+     * Bật quay màn hình bằng Shizuku (gương màn hình do PrivService tạo, KHÔNG hộp thoại hệ thống) cho phiên điều khiển vừa tới.
+     * Vẫn báo cho chủ máy: thông báo thường trực + báo nổi + rung, nhãn đỏ của dịch vụ trợ năng (qua [sharing]).
+     * @return null nếu không dựng được (Shizuku chết, máy không cho tạo màn hình ảo...).
+     */
+    private suspend fun startAutoCapture(controller: String): ScreenCapture? {
+        val cap = ScreenCapture(appCtx, ShizukuMirrorSource(priv), false) { /* nguồn mất: luồng ghi thấy hàng đợi đóng và kết thúc phiên */ }
+        capture = cap
+        autoOwned = true
+        acquireAutoLocks()
+        sharing.value = true
+        cap.start()
+        val ok = withTimeoutOrNull(AUTO_START_TIMEOUT_MS) {
+            while (!cap.ready && cap.alive) delay(40)
+            cap.alive
+        } ?: false
+        if (!ok) {
+            stopAutoCapture()
+            return null
+        }
+        ScreenCaptureService.notifyAutoViewer(appCtx, controller, System.currentTimeMillis())
+        return cap
+    }
+
+    private fun stopAutoCapture() {
+        if (!autoOwned) return
+        autoOwned = false
+        capture?.let { runCatching { it.stop() } }
+        capture = null
+        sharing.value = false
+        capturePaused.value = false
+        releaseAutoLocks()
+        ScreenCaptureService.cancelNotifications(appCtx)
+    }
+
+    /** Nút Dừng (thông báo / màn hình chủ máy): ngắt thiết bị đang điều khiển, phiên kết thúc và quay tự động tắt theo. */
+    fun endAutoSession() {
+        if (autoOwned) currentConn?.close()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireAutoLocks() {
+        if (autoCpu == null) {
+            autoCpu = power?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wds:remote-auto-cpu")?.apply { setReferenceCounted(false) }
+        }
+        autoCpu?.acquire(AUTO_LOCK_MS)
+        if (autoWifi == null) {
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            autoWifi = appCtx.getSystemService(WifiManager::class.java)
+                ?.createWifiLock(mode, "wds:remote-auto")?.apply { setReferenceCounted(false) }
+        }
+        if (autoWifi?.isHeld == false) autoWifi?.acquire()
+    }
+
+    private fun releaseAutoLocks() {
+        autoCpu?.let { if (it.isHeld) runCatching { it.release() } }
+        autoWifi?.let { if (it.isHeld) runCatching { it.release() } }
+    }
+
+    /** Bên điều khiển vừa thao tác: ghi nhận, và nếu đang tạm dừng vì không thao tác thì quay tiếp. */
+    private fun markActive(cap: ScreenCapture) {
+        lastInputAt = SystemClock.uptimeMillis()
+        if (cap.paused && !pausedForSleep) resumeCapture(cap)
+    }
+
+    private fun pauseCapture(cap: ScreenCapture, forSleep: Boolean) {
+        pausedForSleep = forSleep
+        cap.pause()
+        capturePaused.value = true
+        if (autoOwned) releaseAutoLocks()
+        notes.add("cap:paused")
+    }
+
+    private fun resumeCapture(cap: ScreenCapture) {
+        if (!cap.paused || !resuming.compareAndSet(false, true)) return
+        pausedForSleep = false
+        activeAt = SystemClock.uptimeMillis()
+        if (autoOwned) acquireAutoLocks()
+        cap.resume { ok ->
+            resuming.set(false)
+            if (ok) {
+                capturePaused.value = false
+                notes.add("cap:resumed")
+            }
+        }
+    }
+
+    /** Mỗi giây: hỏi [CapturePolicy] xem nên tạm dừng/quay tiếp không; đang quay thì gia hạn khoá CPU có thời hạn (tự hết hạn nếu app chết). */
+    private suspend fun governor(cap: ScreenCapture) {
+        activeAt = SystemClock.uptimeMillis()
+        while (true) {
+            delay(1_000)
+            val now = SystemClock.uptimeMillis()
+            val remoteOff = priv.screenOff.value
+            val asleep = power?.isInteractive == false && !remoteOff
+            val since = now - maxOf(activeAt, lastInputAt)
+            when (CapturePolicy.decide(cap.paused, pausedForSleep, settings.captureIdleSec.value, since, asleep, remoteOff)) {
+                Action.PAUSE_IDLE -> pauseCapture(cap, false)
+                Action.PAUSE_SLEEP -> pauseCapture(cap, true)
+                Action.RESUME_WAKE -> resumeCapture(cap)
+                Action.NONE -> if (autoOwned && !cap.paused) autoCpu?.acquire(AUTO_LOCK_MS)
+            }
+        }
+    }
+
     /** Còn ít nhất một đường chèn cảm ứng: trợ năng, hoặc Shizuku (đã được chủ máy đồng ý và đang sống). */
     private fun inputAvailable(): Boolean = RemoteAccessibilityService.instance != null || priv.input() != null
 
@@ -490,5 +649,11 @@ class RemoteControlHost(
     private companion object {
         /** Chu kỳ luồng ghi kiểm tra hàng đợi thông báo khi không có khung hình mới (màn hình tĩnh). */
         const val NOTE_POLL_MS = 400L
+
+        /** Chờ bộ mã hoá + gương dựng xong khi tự bật quay. */
+        const val AUTO_START_TIMEOUT_MS = 4_000L
+
+        /** Khoá CPU của quay tự động có thời hạn, được [governor] gia hạn mỗi giây khi đang quay. */
+        const val AUTO_LOCK_MS = 2 * 60 * 1000L
     }
 }

@@ -192,6 +192,8 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                     "touch:unlocked" -> _touchLocked.value = false
                     "touch:denied" -> _notice.value = Loc.t(R.string.the_other_device_doesn_t_allow_2)
                     "mute:error" -> _notice.value = Loc.t(R.string.the_other_device_couldn_t_mute)
+                    // Máy kia tạm dừng quay vì lâu không thao tác / máy ngủ (cho nguội); chạm là tự quay tiếp. Hình cuối giữ nguyên.
+                    "cap:paused" -> _notice.value = Loc.t(R.string.recording_paused_to_save_power_touch)
                     else -> if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
                         "7" -> Loc.t(R.string.no_touchscreen_found_in_dev_input)
                         "8" -> Loc.t(R.string.the_other_device_doesn_t_allow_3)
@@ -284,6 +286,7 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
         "no_accessibility" -> Loc.t(R.string.the_other_device_hasn_t_enabled_3)
         "tree_off" -> Loc.t(R.string.the_other_device_hasn_t_turned_3)
         "busy" -> Loc.t(R.string.the_other_device_is_already_being)
+        "capture_failed" -> Loc.t(R.string.the_other_device_couldn_t_start_recording)
         "not_paired" -> Loc.t(R.string.the_other_device_is_no_longer)
         "unknown_device" -> Loc.t(R.string.this_device_wasn_t_found_in)
         else -> Loc.t(R.string.the_other_device_refused, code)

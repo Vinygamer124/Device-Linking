@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Mới
+- Quay màn hình tự động bằng Shizuku, KHÔNG hộp thoại hệ thống: chỉ quay trong lúc có thiết bị được phép đang điều khiển, hết phiên là tắt hẳn (công tắc riêng, mặc định tắt, trong mục Shizuku). Vẫn có thông báo + báo nổi + rung mỗi lần. Chưa có âm thanh ở chế độ này.
+- Tự tạm dừng quay thông minh (cả quay thủ công lẫn tự động): không có thao tác chạm quá 30 giây–10 phút (chọn được; mặc định 1 phút; 15 giây nếu màn hình đang tắt) hoặc máy ngủ thì nhả bộ mã hoá cho máy nguội, kết nối vẫn giữ; chạm là quay tiếp. Hết phiên thì quay thủ công cũng tạm dừng thay vì mã hoá vô ích.
+
+### English
+- New: Shizuku auto-recording with no system prompt, only while a permitted device is controlling (separate switch, off by default; video only). Smart auto-pause of recording when no touch arrives or the phone sleeps (applies to manual recording too); touching resumes it.
 
 ## 1.4.0
 ### Mới

@@ -129,6 +129,32 @@ class SettingsStore(context: Context) {
         _privTouchLock.value = on
     }
 
+    private val _privAutoCapture = MutableStateFlow(prefs.getBoolean(KEY_PRIV_AUTO_CAPTURE, false))
+
+    /**
+     * Đồng thuận RIÊNG của chủ máy: thiết bị được phép điều khiển có thể tự BẬT quay màn hình máy này (qua Shizuku, không hiện
+     * hộp thoại hệ thống) đúng lúc nó kết nối, và quay tự tắt khi hết phiên. Mặc định TẮT, chỉ đổi được từ UI trên chính máy này.
+     */
+    val privAutoCapture: StateFlow<Boolean> = _privAutoCapture
+
+    fun setPrivAutoCapture(on: Boolean) {
+        prefs.edit().putBoolean(KEY_PRIV_AUTO_CAPTURE, on).apply()
+        _privAutoCapture.value = on
+    }
+
+    private val _captureIdleSec = MutableStateFlow(prefs.getInt(KEY_CAPTURE_IDLE_SEC, DEFAULT_CAPTURE_IDLE_SEC))
+
+    /**
+     * Số giây không có thao tác từ bên điều khiển thì tạm dừng quay (nhả bộ mã hoá, máy hết nóng); chạm lại là tự quay tiếp.
+     * 0 = không bao giờ tự tạm dừng. Áp dụng cho cả quay thủ công lẫn quay tự động.
+     */
+    val captureIdleSec: StateFlow<Int> = _captureIdleSec
+
+    fun setCaptureIdleSec(sec: Int) {
+        prefs.edit().putInt(KEY_CAPTURE_IDLE_SEC, sec).apply()
+        _captureIdleSec.value = sec
+    }
+
     private val _remoteHostMute = MutableStateFlow(prefs.getBoolean(KEY_RC_HOST_MUTE, false))
 
     /** Bên xem muốn tắt loa máy bị điều khiển (chỉ bên xem nghe). Nhớ cho lần sau; mỗi phiên gửi lại cho máy kia. */
@@ -204,6 +230,9 @@ class SettingsStore(context: Context) {
         const val KEY_PRIV_TOUCH = "priv_touch"
         const val KEY_PRIV_SCREEN_OFF = "priv_screen_off"
         const val KEY_PRIV_TOUCH_LOCK = "priv_touch_lock"
+        const val KEY_PRIV_AUTO_CAPTURE = "priv_auto_capture"
+        const val KEY_CAPTURE_IDLE_SEC = "capture_idle_sec"
+        const val DEFAULT_CAPTURE_IDLE_SEC = 60
         const val KEY_RC_HOST_MUTE = "remote_host_mute"
         const val KEY_LOC_SHARE = "location_sharing"
     }

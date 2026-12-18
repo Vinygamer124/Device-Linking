@@ -1,5 +1,10 @@
 package com.wds.storage.priv
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
+import android.graphics.Rect
+import android.hardware.display.VirtualDisplay
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
@@ -9,6 +14,7 @@ import android.view.InputEvent
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import kotlin.system.exitProcess
@@ -37,6 +43,8 @@ class PrivService : IPrivService.Stub() {
     private var getDisplayInfo: Method? = null
     private var fieldW: Field? = null
     private var fieldH: Field? = null
+    private var fieldLayer: Field? = null
+    @Volatile private var layerStack = 0
     private var screenW = 1
     private var screenH = 1
     private val initError: Int
@@ -58,6 +66,14 @@ class PrivService : IPrivService.Stub() {
     @Volatile private var touchLockedNow = false
     @Volatile private var touchLeaseUntil = 0L
     private var touchWatchdog: Thread? = null
+
+    // Gương màn hình không cần MediaProjection (bước 4): màn hình ảo do tiến trình shell tạo, đổ vào Surface của bộ mã hoá bên app.
+    private val mirrorLock = Any()
+    private var mirrorVd: VirtualDisplay? = null   // đường DisplayManager
+    private var mirrorToken: IBinder? = null       // đường SurfaceControl (Android <= 13)
+    @Volatile private var mirrorUp = false
+    @Volatile private var mirrorLeaseUntil = 0L
+    private var mirrorWatchdog: Thread? = null
 
     init {
         initError = resolve()
@@ -95,6 +111,7 @@ class PrivService : IPrivService.Stub() {
             val infoCls = Class.forName("android.view.DisplayInfo")
             fieldW = infoCls.getDeclaredField("logicalWidth").apply { isAccessible = true }
             fieldH = infoCls.getDeclaredField("logicalHeight").apply { isAccessible = true }
+            fieldLayer = runCatching { infoCls.getDeclaredField("layerStack").apply { isAccessible = true } }.getOrNull()
             if (!refreshSize()) return 3
         } catch (_: Throwable) {
             return 3
@@ -111,6 +128,7 @@ class PrivService : IPrivService.Stub() {
             if (w <= 0 || h <= 0) return false
             screenW = w
             screenH = h
+            fieldLayer?.let { f -> runCatching { layerStack = f.getInt(info) } }
             true
         } catch (_: Throwable) {
             false
@@ -121,6 +139,7 @@ class PrivService : IPrivService.Stub() {
         cancelAll()
         if (screenOffNow) applyPower(false) // Shizuku gọi destroy khi app gỡ dịch vụ: luôn trả màn hình về như cũ
         applyTouchLock(false) // và luôn nhả khoá cảm ứng
+        releaseMirror() // và dừng gương màn hình
         exitProcess(0)
     }
 
@@ -137,6 +156,146 @@ class PrivService : IPrivService.Stub() {
     }
 
     override fun setTouchLock(on: Boolean): Int = applyTouchLock(on)
+
+    override fun startMirror(surface: Surface?, outW: Int, outH: Int, dpi: Int): Int {
+        if (surface == null || !surface.isValid || outW <= 0 || outH <= 0) return 11
+        synchronized(mirrorLock) {
+            if (mirrorUp) return updateMirror(surface, outW, outH, dpi)
+            refreshSize()
+            val dm = if (Build.VERSION.SDK_INT >= 34) arrayOf(::mirrorViaDisplayManager, ::mirrorViaSurfaceControl)
+            else arrayOf(::mirrorViaSurfaceControl, ::mirrorViaDisplayManager)
+            for (f in dm) {
+                if (f(surface, outW, outH, dpi)) {
+                    mirrorUp = true
+                    mirrorLeaseUntil = SystemClock.uptimeMillis() + MIRROR_LEASE_MS
+                    startMirrorWatchdog()
+                    return 0
+                }
+            }
+            return 10
+        }
+    }
+
+    override fun updateMirror(surface: Surface?, outW: Int, outH: Int, dpi: Int): Int {
+        synchronized(mirrorLock) {
+            if (!mirrorUp) return 12
+            mirrorLeaseUntil = SystemClock.uptimeMillis() + MIRROR_LEASE_MS
+            refreshSize() // máy có thể vừa xoay
+            return try {
+                val vd = mirrorVd
+                if (vd != null) {
+                    if (outW > 0 && outH > 0) vd.resize(outW, outH, if (dpi > 0) dpi else DEFAULT_DPI)
+                    vd.surface = surface
+                } else {
+                    val t = mirrorToken ?: return 12
+                    applySurfaceControl(t, surface, if (outW > 0) outW else mirrorOutW, if (outH > 0) outH else mirrorOutH)
+                }
+                0
+            } catch (_: Throwable) {
+                10
+            }
+        }
+    }
+
+    override fun stopMirror() = releaseMirror()
+
+    override fun mirrorLease() {
+        if (mirrorUp) mirrorLeaseUntil = SystemClock.uptimeMillis() + MIRROR_LEASE_MS
+    }
+
+    private var mirrorOutW = 0
+    private var mirrorOutH = 0
+
+    /** Android 11+: DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface) ẩn, như scrcpy. */
+    private fun mirrorViaDisplayManager(surface: Surface, w: Int, h: Int, dpi: Int): Boolean = try {
+        val ctor = android.hardware.display.DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+            .apply { isAccessible = true }
+        val dm = ctor.newInstance(ShellContext())
+        val m = android.hardware.display.DisplayManager::class.java.getMethod(
+            "createVirtualDisplay", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType, Surface::class.java,
+        )
+        val vd = m.invoke(dm, "wds-mirror", w, h, 0, surface) as? VirtualDisplay
+        if (vd != null && dpi > 0) runCatching { vd.resize(w, h, dpi) }
+        mirrorVd = vd
+        vd != null
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Android <= 13 (và một số máy cũ hơn): SurfaceControl.createDisplay + setDisplaySurface/Projection/LayerStack, như scrcpy bản cũ. */
+    private fun mirrorViaSurfaceControl(surface: Surface, w: Int, h: Int, @Suppress("UNUSED_PARAMETER") dpi: Int): Boolean = try {
+        val sc = Class.forName("android.view.SurfaceControl")
+        val token = sc.getMethod("createDisplay", String::class.java, Boolean::class.javaPrimitiveType)
+            .invoke(null, "wds-mirror", false) as IBinder
+        try {
+            applySurfaceControl(token, surface, w, h)
+            mirrorToken = token
+            true
+        } catch (e: Throwable) {
+            runCatching { sc.getMethod("destroyDisplay", IBinder::class.java).invoke(null, token) }
+            false
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun applySurfaceControl(token: IBinder, surface: Surface?, w: Int, h: Int) {
+        val sc = Class.forName("android.view.SurfaceControl")
+        mirrorOutW = w
+        mirrorOutH = h
+        sc.getMethod("openTransaction").invoke(null)
+        try {
+            sc.getMethod("setDisplaySurface", IBinder::class.java, Surface::class.java).invoke(null, token, surface)
+            sc.getMethod("setDisplayProjection", IBinder::class.java, Int::class.javaPrimitiveType, Rect::class.java, Rect::class.java)
+                .invoke(null, token, 0, Rect(0, 0, screenW, screenH), Rect(0, 0, w, h))
+            sc.getMethod("setDisplayLayerStack", IBinder::class.java, Int::class.javaPrimitiveType).invoke(null, token, layerStack)
+        } finally {
+            sc.getMethod("closeTransaction").invoke(null)
+        }
+    }
+
+    private fun releaseMirror() {
+        synchronized(mirrorLock) {
+            mirrorUp = false
+            mirrorVd?.let { runCatching { it.release() } }
+            mirrorVd = null
+            mirrorToken?.let { t ->
+                runCatching { Class.forName("android.view.SurfaceControl").getMethod("destroyDisplay", IBinder::class.java).invoke(null, t) }
+            }
+            mirrorToken = null
+        }
+    }
+
+    /** Hết hạn mà app không gia hạn (app chết, rớt dịch vụ) thì tự dừng gương để không tốn GPU/pin vô ích. */
+    private fun startMirrorWatchdog() {
+        if (mirrorWatchdog?.isAlive == true) return
+        mirrorWatchdog = Thread({
+            while (mirrorUp) {
+                try {
+                    Thread.sleep(1000)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                if (mirrorUp && SystemClock.uptimeMillis() > mirrorLeaseUntil) releaseMirror()
+            }
+        }, "mirror-lease").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Context tối thiểu mang danh nghĩa shell (com.android.shell) để DisplayManager hỏi hệ thống tạo màn hình ảo. */
+    private class ShellContext : ContextWrapper(null) {
+        override fun getPackageName(): String = "com.android.shell"
+        override fun getOpPackageName(): String = "com.android.shell"
+        override fun getAttributionTag(): String? = null
+        override fun getResources(): Resources = Resources.getSystem()
+        override fun getApplicationContext(): Context = this
+        override fun getDeviceId(): Int = 0
+        override fun getAttributionSource(): android.content.AttributionSource =
+            android.content.AttributionSource.Builder(Process.myUid()).setPackageName("com.android.shell").build()
+    }
 
     override fun touchLockLease() {
         if (touchLockedNow) touchLeaseUntil = SystemClock.uptimeMillis() + TOUCH_LEASE_MS
@@ -490,6 +649,8 @@ class PrivService : IPrivService.Stub() {
         const val POWER_MODE_NORMAL = 2
         const val LEASE_MS = 15_000L
         const val TOUCH_LEASE_MS = 20_000L
+        const val MIRROR_LEASE_MS = 15_000L
+        const val DEFAULT_DPI = 320
         const val EVIOCGRAB = 0x40044590 // _IOW('E', 0x90, int)
         val TOUCH_NAME = Regex("touch|(^|[_ -])ts([_ -]|$)|fts|goodix|synaptics|elan|himax|nvt|novatek|atmel|melfas|stm")
     }

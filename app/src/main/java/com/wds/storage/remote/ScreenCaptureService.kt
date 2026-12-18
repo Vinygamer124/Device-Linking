@@ -50,6 +50,8 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Nút Dừng trên thông báo: dừng cả quay tự động (không có dịch vụ nào chạy) lẫn quay thủ công.
+            (application as WdsApplication).container.remoteHost.endAutoSession()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -74,7 +76,7 @@ class ScreenCaptureService : Service() {
             val projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
             val audioOk = Build.VERSION.SDK_INT >= 29 &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            val cap = ScreenCapture(applicationContext, projection, audioOk) {
+            val cap = ScreenCapture(applicationContext, ProjectionSource(projection), audioOk) {
                 Handler(Looper.getMainLooper()).post { stopSelf() }
             }
             capture = cap
@@ -92,6 +94,18 @@ class ScreenCaptureService : Service() {
                     setReferenceCounted(false)
                     acquire(8 * 60 * 60 * 1000L)
                 }
+            // Đang tạm dừng quay (không ai thao tác / máy ngủ) thì nhả khoá CPU + Wi-Fi để máy nguội; quay tiếp thì giữ lại.
+            scope.launch {
+                host.capturePaused.collect { p ->
+                    if (p) {
+                        cpu?.let { if (it.isHeld) it.release() }
+                        wifi?.let { if (it.isHeld) it.release() }
+                    } else {
+                        cpu?.let { if (!it.isHeld) it.acquire(8 * 60 * 60 * 1000L) }
+                        wifi?.let { if (!it.isHeld) it.acquire() }
+                    }
+                }
+            }
             scope.launch {
                 var prev: String? = null
                 host.activeController.collect { name ->
@@ -129,66 +143,89 @@ class ScreenCaptureService : Service() {
         super.onDestroy()
     }
 
-    private fun createChannel() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, Loc.t(R.string.screen_sharing), NotificationManager.IMPORTANCE_LOW).apply {
-                description = Loc.t(R.string.shown_while_this_device_lets_other)
-                setShowBadge(false)
-            }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(ALERT_CHANNEL_ID, Loc.t(R.string.a_device_is_viewing), NotificationManager.IMPORTANCE_HIGH).apply {
-                description = Loc.t(R.string.shows_a_heads_up_alert_and)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 300, 150, 300)
-                setShowBadge(false)
-            }
-        )
-    }
+    private fun createChannel() = ensureChannels(this)
 
-    private fun alert(controller: String): Notification {
-        val stop = PendingIntent.getService(
-            this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle(Loc.t(R.string.is_viewing_your_screen, controller))
-            .setContentText(Loc.t(R.string.not_you_tap_stop_to_disconnect))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setAutoCancel(true)
-            .setTimeoutAfter(4_000L) // thông báo thường trực vẫn còn; chỉ gỡ banner nổi cho đỡ che
-            .addAction(0, Loc.t(R.string.stop), stop)
-            .build()
-    }
+    private fun alert(controller: String): Notification = alertNotification(this, controller)
 
-    private fun notification(controller: String?): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val stop = PendingIntent.getService(
-            this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle(if (controller != null) Loc.t(R.string.being_controlled_by, controller) else Loc.t(R.string.sharing_screen))
-            .setContentText(Loc.t(R.string.only_devices_you_ve_allowed_can))
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setUsesChronometer(true)
-            .setWhen(startedAt)
-            .setShowWhen(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, Loc.t(R.string.stop), stop)
-            .build()
-    }
+    private fun notification(controller: String?): Notification = ongoingNotification(this, controller, startedAt)
 
     companion object {
+
+        /** Hai kênh thông báo (thường trực + báo nổi); dùng chung cho quay thủ công và quay tự động (không có dịch vụ). */
+        fun ensureChannels(ctx: Context) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, Loc.t(R.string.screen_sharing), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = Loc.t(R.string.shown_while_this_device_lets_other)
+                    setShowBadge(false)
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(ALERT_CHANNEL_ID, Loc.t(R.string.a_device_is_viewing), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = Loc.t(R.string.shows_a_heads_up_alert_and)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 300, 150, 300)
+                    setShowBadge(false)
+                }
+            )
+        }
+
+        fun alertNotification(ctx: Context, controller: String): Notification {
+            val stop = PendingIntent.getService(
+                ctx, 2, Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            return NotificationCompat.Builder(ctx, ALERT_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle(Loc.t(R.string.is_viewing_your_screen, controller))
+                .setContentText(Loc.t(R.string.not_you_tap_stop_to_disconnect))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .setTimeoutAfter(4_000L) // thông báo thường trực vẫn còn; chỉ gỡ banner nổi cho đỡ che
+                .addAction(0, Loc.t(R.string.stop), stop)
+                .build()
+        }
+
+        fun ongoingNotification(ctx: Context, controller: String?, startedAt: Long): Notification {
+            val open = PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val stop = PendingIntent.getService(
+                ctx, 2, Intent(ctx, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            return NotificationCompat.Builder(ctx, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle(if (controller != null) Loc.t(R.string.being_controlled_by, controller) else Loc.t(R.string.sharing_screen))
+                .setContentText(Loc.t(R.string.only_devices_you_ve_allowed_can))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setUsesChronometer(true)
+                .setWhen(startedAt)
+                .setShowWhen(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .addAction(0, Loc.t(R.string.stop), stop)
+                .build()
+        }
+
+        fun cancelNotifications(ctx: Context) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.cancel(NOTIFICATION_ID)
+            nm.cancel(ALERT_NOTIFICATION_ID)
+        }
+
+        /** Phát thông báo thường trực + báo nổi (rung) khi có thiết bị vừa kết nối ở chế độ quay tự động. */
+        fun notifyAutoViewer(ctx: Context, controller: String, startedAt: Long) {
+            ensureChannels(ctx)
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            runCatching {
+                nm.notify(NOTIFICATION_ID, ongoingNotification(ctx, controller, startedAt))
+                nm.notify(ALERT_NOTIFICATION_ID, alertNotification(ctx, controller))
+            }
+        }
         private const val TAG = "ScreenCaptureService"
         private const val ACTION_STOP = "com.wds.storage.REMOTE_STOP"
         private const val EXTRA_CODE = "code"
@@ -217,6 +254,7 @@ class ScreenCaptureService : Service() {
 
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, ScreenCaptureService::class.java))
+            (ctx.applicationContext as? WdsApplication)?.container?.remoteHost?.endAutoSession()
         }
     }
 }

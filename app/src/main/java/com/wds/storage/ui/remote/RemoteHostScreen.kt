@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.wds.storage.AppContainer
 import com.wds.storage.priv.PrivState
+import com.wds.storage.remote.CapturePolicy
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.remote.RemoteAccessibilityService
 import com.wds.storage.remote.ScreenLockAdmin
@@ -96,6 +97,11 @@ class RemoteHostViewModel(private val c: AppContainer) : ViewModel() {
     fun setPrivScreenOff(on: Boolean) = c.settings.setPrivScreenOff(on)
     val privTouchLock: StateFlow<Boolean> = c.settings.privTouchLock
     fun setPrivTouchLock(on: Boolean) = c.settings.setPrivTouchLock(on)
+    val privAutoCapture: StateFlow<Boolean> = c.settings.privAutoCapture
+    fun setPrivAutoCapture(on: Boolean) = c.settings.setPrivAutoCapture(on)
+    val captureIdleSec: StateFlow<Int> = c.settings.captureIdleSec
+    fun cycleCaptureIdle() = c.settings.setCaptureIdleSec(CapturePolicy.nextIdleChoice(c.settings.captureIdleSec.value))
+    val capturePaused: StateFlow<Boolean> = c.remoteHost.capturePaused
     val touchLocked: StateFlow<Boolean> = c.privGate.touchLocked
     val screenOff: StateFlow<Boolean> = c.privGate.screenOff
     fun privRequest() = c.privGate.requestPermission()
@@ -136,6 +142,9 @@ fun RemoteHostScreen(onBack: () -> Unit) {
     val screenIsOff by vm.screenOff.collectAsStateWithLifecycle()
     val privTouchLock by vm.privTouchLock.collectAsStateWithLifecycle()
     val touchIsLocked by vm.touchLocked.collectAsStateWithLifecycle()
+    val privAutoCapture by vm.privAutoCapture.collectAsStateWithLifecycle()
+    val idleSec by vm.captureIdleSec.collectAsStateWithLifecycle()
+    val capPaused by vm.capturePaused.collectAsStateWithLifecycle()
     // Quay lại từ app Shizuku (vừa bật dịch vụ hoặc cấp quyền) thì đọc lại trạng thái.
     LifecycleResumeEffect(Unit) {
         vm.privRefresh()
@@ -261,6 +270,20 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             Loc.t(R.string.audio_this_device_sends_the_sound),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (sharing && capPaused) Text(
+            Loc.t(R.string.recording_is_paused_to_stay_cool),
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
+        )
+        GlassTonalButton(onClick = { vm.cycleCaptureIdle() }) {
+            Text(
+                if (idleSec <= 0) Loc.t(R.string.pause_when_idle_never)
+                else Loc.t(R.string.pause_when_idle_after, if (idleSec < 60) "${idleSec}s" else "${idleSec / 60} min"),
+            )
+        }
+        Text(
+            Loc.t(R.string.smart_pause_explain),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         HorizontalDivider()
 
         Text(Loc.t(R.string.advanced_shizuku_optional), style = MaterialTheme.typography.titleMedium)
@@ -312,6 +335,22 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                 onCheckedChange = { vm.setPrivScreenOff(it) },
             )
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                Loc.t(R.string.record_automatically_when_a_device_connects),
+                Modifier.weight(1f),
+                color = if (privAutoCapture) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            WdsSwitch(
+                checked = privAutoCapture,
+                enabled = privAutoCapture || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
+                onCheckedChange = { vm.setPrivAutoCapture(it) },
+            )
+        }
+        Text(
+            Loc.t(R.string.auto_record_explain),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (screenIsOff) Text(
             Loc.t(R.string.the_screen_is_turned_off_remotely),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,

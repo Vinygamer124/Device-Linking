@@ -36,8 +36,8 @@ enum class PrivState {
 
 /**
  * Cổng duy nhất để dùng Shizuku. Lớp đặc quyền là TUỲ CHỌN và cần chủ máy đồng ý trong app:
- *  - Không bao giờ bind dịch vụ đặc quyền khi cả ba công tắc [SettingsStore.privTouch], [SettingsStore.privScreenOff]
- *    và [SettingsStore.privTouchLock] đang tắt.
+ *  - Không bao giờ bind dịch vụ đặc quyền khi cả bốn công tắc [SettingsStore.privTouch], [SettingsStore.privScreenOff],
+ *    [SettingsStore.privTouchLock] và [SettingsStore.privAutoCapture] đang tắt.
  *  - [input] / [screenService] trả null ngay khi công tắc tương ứng tắt (kiểm tra từng sự kiện), nên tắt là ngắt tức thì.
  *  - Mọi lỗi đều quay về đường trợ năng sẵn có; không bao giờ chặn luồng chính hay làm sập app.
  */
@@ -138,6 +138,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
                 refresh()
             }
         }
+        scope.launch { settings.privAutoCapture.collect { refresh() } }
         scope.launch {
             settings.privTouchLock.collect { on ->
                 if (!on) restoreTouch() // chủ máy vừa tắt đồng thuận: mở khoá ngay
@@ -165,7 +166,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
                 state.value = PrivState.NEED_PERMISSION
                 return
             }
-            if (!settings.privTouch.value && !settings.privScreenOff.value && !settings.privTouchLock.value) {
+            if (!settings.privTouch.value && !settings.privScreenOff.value && !settings.privTouchLock.value && !settings.privAutoCapture.value) {
                 unbind()
                 state.value = PrivState.IDLE
                 return
@@ -209,6 +210,19 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     /** Dịch vụ tắt màn hình nếu chủ máy đã bật công tắc riêng, Shizuku sẵn sàng và dịch vụ còn sống. */
     fun screenService(): IPrivService? {
         if (!settings.privScreenOff.value) return null
+        val s = svc ?: return null
+        return if (s.asBinder().isBinderAlive) s else null
+    }
+
+    /** Dịch vụ gương màn hình (quay không hộp thoại) nếu chủ máy đã bật công tắc riêng, Shizuku sẵn sàng và dịch vụ còn sống. */
+    fun mirrorService(): IPrivService? {
+        if (!settings.privAutoCapture.value) return null
+        val s = svc ?: return null
+        return if (s.asBinder().isBinderAlive) s else null
+    }
+
+    /** Dịch vụ còn sống bất kể công tắc: chỉ để DỪNG gương (dừng luôn được phép). */
+    fun mirrorServiceForStop(): IPrivService? {
         val s = svc ?: return null
         return if (s.asBinder().isBinderAlive) s else null
     }
@@ -360,7 +374,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     private companion object {
         const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
         const val REQ_CODE = 4242
-        const val SERVICE_VERSION = 4 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
+        const val SERVICE_VERSION = 5 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
         const val LEASE_BEAT_MS = 5_000L
     }
 }

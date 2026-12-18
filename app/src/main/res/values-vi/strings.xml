@@ -679,4 +679,12 @@
     <string name="admin_lock_explain">Bật một lần để thiết bị được phép tắt được màn hình máy này, không cần trợ năng hay Shizuku. Sau khi bị khoá từ xa, một số máy đòi mã PIN thay vì vân tay. Muốn gỡ app thì tắt quyền này trước.</string>
     <string name="admin_lock_enable">Cho phép khoá màn hình</string>
     <string name="admin_lock_disable">Gỡ quyền khoá màn hình</string>
+    <string name="the_other_device_couldn_t_start_recording">Máy kia không bật được ghi màn hình (Shizuku có đang chạy không?).</string>
+    <string name="recording_paused_to_save_power_touch">Máy kia đã tạm dừng quay để khỏi nóng. Chạm vào màn hình để quay tiếp.</string>
+    <string name="recording_is_paused_to_stay_cool">Đang tạm dừng quay (không ai chạm hoặc màn hình tắt). Chạm lần tới là quay tiếp.</string>
+    <string name="pause_when_idle_never">Tự tạm dừng quay khi không thao tác: không bao giờ</string>
+    <string name="pause_when_idle_after">Tự tạm dừng quay sau %1$s không chạm</string>
+    <string name="smart_pause_explain">Quay màn hình (bộ mã hoá video) là thứ làm máy nóng. Quá thời gian này mà bên điều khiển không chạm, hoặc máy ngủ, việc quay sẽ tạm dừng còn kết nối vẫn giữ; chạm lần nữa là quay tiếp. Khi màn hình đang tắt thì chỉ chờ 15 giây.</string>
+    <string name="record_automatically_when_a_device_connects">Tự quay màn hình chỉ trong lúc có thiết bị được phép điều khiển máy này (không hiện hộp thoại hệ thống)</string>
+    <string name="auto_record_explain">Cần Shizuku. Không quay gì khi không ai xem: việc quay bật lên khi thiết bị được phép mở điều khiển từ xa và tắt khi nó ngắt kết nối. Mỗi lần vẫn có thông báo, báo nổi và rung. Đây là lựa chọn của riêng bạn trên máy này, không thiết bị nào khác bật được. Chế độ này chưa có âm thanh (chỉ có hình).</string>
 </resources>

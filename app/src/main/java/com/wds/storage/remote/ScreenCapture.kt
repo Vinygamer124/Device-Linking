@@ -48,7 +48,7 @@ class RcUnit(val parts: Array<ByteArray>, val bytes: Int, val isVideo: Boolean) 
  */
 class ScreenCapture(
     private val ctx: Context,
-    private val projection: MediaProjection,
+    private val source: CaptureSource,
     private val audioAllowed: Boolean,
     private val onStopped: () -> Unit,
 ) {
@@ -69,6 +69,10 @@ class ScreenCapture(
     @Volatile private var stopped = false
     val alive: Boolean get() = !stopped
 
+    /** true khi bộ mã hoá + màn hình ảo đã dựng xong lần đầu (quay tự động chờ cờ này trước khi báo cho bên xem). */
+    @Volatile var ready = false
+        private set
+
     private val thread = HandlerThread("wds-capture", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
     private val viewers = AtomicInteger(0)
@@ -81,7 +85,6 @@ class ScreenCapture(
     private val dpi = ctx.resources.displayMetrics.densityDpi
 
     // Các biến dưới đây chỉ được đụng tới trên luồng `handler` (trừ khi ghi chú khác).
-    private var display: VirtualDisplay? = null
     private var encoder: MediaCodec? = null
     private var inputSurface: Surface? = null
     private var encFps = 0
@@ -112,14 +115,11 @@ class ScreenCapture(
     fun start() {
         handler.post {
             try {
-                projection.registerCallback(object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        // Người dùng bấm dừng chia sẻ trong hệ thống, hoặc hệ thống thu hồi quyền.
-                        handler.post { release(); onStopped() }
-                    }
-                }, handler)
+                // Nguồn báo mất: người dùng bấm dừng chia sẻ, hệ thống thu hồi quyền, Shizuku chết hoặc chủ máy tắt đồng thuận.
+                source.start(handler) { handler.post { release(); onStopped() } }
                 if (!applyEncoder(captureSize(quality))) throw IllegalStateException(Loc.t(R.string.couldn_t_create_the_h_264))
                 startAudio()
+                ready = true
                 handler.postDelayed(tick, ADAPT_MS)
             } catch (e: Exception) {
                 Log.w(TAG, Loc.t(R.string.couldn_t_start_screen_recording, e.message))
@@ -167,11 +167,60 @@ class ScreenCapture(
             bitrate = q.startBps
             congestion = 0
             ceilUntil = 0
+            if (paused) return@post // đang tạm dừng: mức mới được áp khi [resume] dựng lại bộ mã hoá
             val sz = captureSize(q)
             if (sz != _size.value || q.fps != encFps) applyEncoder(sz) else {
                 setBitrate(bitrate)
                 requestSync()
             }
+        }
+    }
+
+    /** true khi đã tạm dừng (nhả bộ mã hoá + ngắt màn hình ảo để máy nguội); phiên và hàng đợi vẫn còn, [resume] là chạy tiếp. */
+    @Volatile var paused = false
+        private set
+
+    /**
+     * Tạm dừng khi không ai thao tác / máy ngủ: bộ mã hoá H.264 và việc soạn hình vào màn hình ảo là phần ngốn điện và sinh nhiệt
+     * nhất, nên nhả cả hai. Kết nối với bên xem không bị đụng tới (vẫn ping); âm thanh ngừng thu.
+     */
+    fun pause() {
+        handler.post {
+            if (stopped || paused) return@post
+            paused = true
+            handler.removeCallbacks(tick)
+            source.suspend()
+            encoder?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            encoder = null
+            runCatching { inputSurface?.release() }
+            inputSurface = null
+            configPkt = null
+            while (out.tryReceive().isSuccess) { /* bỏ khung tồn */ }
+            while (audioOut.tryReceive().isSuccess) { /* drain */ }
+            pendingBytes.set(0)
+            sendLog.clear()
+            audio?.setActive(false)
+        }
+    }
+
+    /** Chạy tiếp sau [pause]: dựng lại bộ mã hoá + màn hình ảo rồi xin khung chính. [done] chạy trên luồng ghi hình với kết quả. */
+    fun resume(done: (Boolean) -> Unit = {}) {
+        handler.post {
+            if (stopped) return@post done(false)
+            if (!paused) return@post done(true)
+            if (!applyEncoder(captureSize(quality))) {
+                release()
+                onStopped()
+                return@post done(false)
+            }
+            paused = false
+            congestion = 0
+            waitKey = true
+            lastOutAt = SystemClock.uptimeMillis()
+            requestSync()
+            audio?.setActive(viewers.get() > 0)
+            handler.postDelayed(tick, ADAPT_MS)
+            done(true)
         }
     }
 
@@ -301,18 +350,8 @@ class ScreenCapture(
         waitKey = true
         encoder = codec
         inputSurface = surface
-        try {
-            val d = display
-            if (d == null) {
-                display = projection.createVirtualDisplay(
-                    "wds-remote", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler,
-                )
-            } else {
-                d.resize(w, h, dpi)
-                d.surface = surface
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, Loc.t(R.string.virtualdisplay_attach_error, e.message))
+        if (!source.attach(w, h, dpi, surface, handler)) {
+            Log.w(TAG, Loc.t(R.string.virtualdisplay_attach_error, "attach"))
             runCatching { codec.release() }
             encoder = oldCodec
             inputSurface = oldSurface
@@ -412,13 +451,13 @@ class ScreenCapture(
 
     /** Ngắt rồi gắn lại Surface của VirtualDisplay để ép hệ thống soạn lại một khung (xem [adapt]). */
     private fun nudge() {
-        val d = display ?: return
         val s = inputSurface ?: return
+        if (paused) return
         lastNudgeAt = SystemClock.uptimeMillis()
-        runCatching { d.surface = null }
+        source.setSurface(null)
         handler.postDelayed({
-            if (!stopped && display === d && inputSurface === s) {
-                runCatching { d.surface = s }
+            if (!stopped && !paused && inputSurface === s) {
+                source.setSurface(s)
                 requestSync()
             }
         }, 60)
@@ -434,7 +473,7 @@ class ScreenCapture(
 
     /** Mỗi giây: bắt xoay màn hình + tăng/giảm băng thông theo tình trạng mạng. */
     private fun adapt() {
-        if (stopped) return
+        if (stopped || paused) return
         val want = captureSize(quality)
         if (want != _size.value) {
             applyEncoder(want)
@@ -477,10 +516,11 @@ class ScreenCapture(
     // ---------------------------------------------------------------- âm thanh
 
     private fun startAudio() {
-        if (!audioAllowed || Build.VERSION.SDK_INT < 29) return
+        val mp = source.projection
+        if (!audioAllowed || Build.VERSION.SDK_INT < 29 || mp == null) return
         try {
             val a = PlaybackAudio(
-                projection,
+                mp,
                 onConfig = { pkt -> if (viewers.get() > 0) enqueue(RcUnit(arrayOf(pkt), pkt.size, false)) },
                 onPacket = { pkt ->
                     // Âm thanh nhỏ nhưng nhạy độ trễ: đi hàng đợi riêng, tự bỏ gói cũ khi mạng nghẽn.
@@ -506,13 +546,11 @@ class ScreenCapture(
         handler.removeCallbacksAndMessages(null)
         runCatching { audio?.stop() }
         audio = null
-        runCatching { display?.release() }
-        display = null
         encoder?.let { runCatching { it.stop() }; runCatching { it.release() } }
         encoder = null
         runCatching { inputSurface?.release() }
         inputSurface = null
-        runCatching { projection.stop() }
+        runCatching { source.release() }
         thread.quitSafely()
     }
 

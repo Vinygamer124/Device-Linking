@@ -1,5 +1,7 @@
 package com.wds.storage.priv;
 
+import android.view.Surface;
+
 /**
  * Giao diện giữa app và PrivService (chạy trong tiến trình uid shell do Shizuku khởi tạo).
  * Mọi method phải có mã giao dịch tường minh (AIDL không cho trộn). destroy() = 16777114 là mã bắt buộc của Shizuku.
@@ -43,4 +45,21 @@ interface IPrivService {
 
     /** Gia hạn thêm 20 giây cho trạng thái khoá cảm ứng (app gọi mỗi 5 giây). Không làm gì nếu đang không khoá. */
     oneway void touchLockLease() = 15;
+
+    /**
+     * Bắt đầu "gương" màn hình chính vào [surface] (đầu vào của bộ mã hoá bên app) mà KHÔNG cần hộp thoại MediaProjection,
+     * giống scrcpy: tiến trình shell tự tạo màn hình ảo (DisplayManager.createVirtualDisplay, hoặc SurfaceControl trên Android <= 13).
+     * outW/outH = cỡ hình ra, dpi = mật độ. Trả 0 nếu được; 10 = không tạo được bằng cách nào, 11 = tham số sai.
+     * Dịch vụ tự dừng gương nếu quá 15 giây không có [mirrorLease].
+     */
+    int startMirror(in Surface surface, int outW, int outH, int dpi) = 6;
+
+    /** Đổi Surface và/hoặc cỡ hình của gương đang chạy (outW <= 0: giữ cỡ cũ; surface null: ngắt đầu ra tạm thời). 12 = chưa có gương. */
+    int updateMirror(in Surface surface, int outW, int outH, int dpi) = 7;
+
+    /** Dừng gương và giải phóng màn hình ảo. */
+    void stopMirror() = 8;
+
+    /** Gia hạn thêm 15 giây cho gương (app gọi mỗi 5 giây). Không làm gì nếu gương đang tắt. */
+    oneway void mirrorLease() = 16;
 }
