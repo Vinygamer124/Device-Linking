@@ -17,6 +17,9 @@ interface CaptureSource {
     /** Có MediaProjection thì mới thu được tiếng hệ thống ([PlaybackAudio]); nguồn Shizuku trả null (chỉ có hình). */
     val projection: MediaProjection?
 
+    /** Nguồn tiếng đi kèm hình: MediaProjection -> AudioPlaybackCapture; Shizuku -> REMOTE_SUBMIX trong tiến trình shell. null = không có tiếng. */
+    fun audioSource(): PcmSource? = null
+
     /** Gọi một lần trên luồng [handler]. [onLost] báo nguồn không dùng được nữa (người dùng dừng chia sẻ, Shizuku chết, tắt đồng thuận). */
     fun start(handler: Handler, onLost: () -> Unit)
 
@@ -36,6 +39,7 @@ interface CaptureSource {
 /** Nguồn MediaProjection: mỗi token chỉ tạo được MỘT VirtualDisplay (Android 14+), nên tạm dừng chỉ ngắt Surface, không huỷ. */
 class ProjectionSource(private val mp: MediaProjection) : CaptureSource {
     override val projection: MediaProjection get() = mp
+    override fun audioSource(): PcmSource? = if (android.os.Build.VERSION.SDK_INT >= 29) ProjectionPcm(mp) else null
     private var display: VirtualDisplay? = null
 
     override fun start(handler: Handler, onLost: () -> Unit) {
@@ -80,6 +84,7 @@ class ProjectionSource(private val mp: MediaProjection) : CaptureSource {
  */
 class ShizukuMirrorSource(private val gate: ShizukuGate) : CaptureSource {
     override val projection: MediaProjection? = null
+    override fun audioSource(): PcmSource? = ShizukuPcm(gate)
     private var up = false
     private var handler: Handler? = null
     @Volatile private var released = false

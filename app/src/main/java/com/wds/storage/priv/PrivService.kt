@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.hardware.display.VirtualDisplay
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.view.InputDevice
@@ -75,6 +76,14 @@ class PrivService : IPrivService.Stub() {
     @Volatile private var mirrorLeaseUntil = 0L
     private var mirrorWatchdog: Thread? = null
 
+    // Thu tiếng không cần MediaProjection (bước 5): AudioRecord REMOTE_SUBMIX trong tiến trình shell, PCM chảy qua đường ống về app.
+    private val audioLock = Any()
+    private var audioRec: android.media.AudioRecord? = null
+    private var audioOut: java.io.OutputStream? = null
+    private var audioThread: Thread? = null
+    @Volatile private var audioRun = false
+    @Volatile private var audioLeaseUntil = 0L
+
     init {
         initError = resolve()
     }
@@ -140,6 +149,7 @@ class PrivService : IPrivService.Stub() {
         if (screenOffNow) applyPower(false) // Shizuku gọi destroy khi app gỡ dịch vụ: luôn trả màn hình về như cũ
         applyTouchLock(false) // và luôn nhả khoá cảm ứng
         releaseMirror() // và dừng gương màn hình
+        stopAudio() // và dừng thu tiếng
         exitProcess(0)
     }
 
@@ -200,7 +210,85 @@ class PrivService : IPrivService.Stub() {
     override fun stopMirror() = releaseMirror()
 
     override fun mirrorLease() {
-        if (mirrorUp) mirrorLeaseUntil = SystemClock.uptimeMillis() + MIRROR_LEASE_MS
+        val now = SystemClock.uptimeMillis()
+        if (mirrorUp) mirrorLeaseUntil = now + MIRROR_LEASE_MS
+        if (audioRun) audioLeaseUntil = now + MIRROR_LEASE_MS
+    }
+
+    override fun startAudio(sink: ParcelFileDescriptor?): Int {
+        if (sink == null) return 15
+        synchronized(audioLock) {
+            stopAudioLocked()
+            val rec = createSubmixRecord()
+            if (rec == null) {
+                runCatching { sink.close() }
+                return 13
+            }
+            if (rec.state != android.media.AudioRecord.STATE_INITIALIZED) {
+                runCatching { rec.release() }
+                runCatching { sink.close() }
+                return 14
+            }
+            val out = ParcelFileDescriptor.AutoCloseOutputStream(sink)
+            audioRec = rec
+            audioOut = out
+            audioRun = true
+            audioLeaseUntil = SystemClock.uptimeMillis() + MIRROR_LEASE_MS
+            audioThread = Thread({
+                val buf = ByteArray(AUDIO_CHUNK)
+                try {
+                    rec.startRecording()
+                    while (audioRun) {
+                        if (SystemClock.uptimeMillis() > audioLeaseUntil) break
+                        val n = rec.read(buf, 0, buf.size)
+                        if (n > 0) out.write(buf, 0, n) else if (n < 0) break else Thread.sleep(5)
+                    }
+                } catch (_: Throwable) {
+                    // app đóng đường ống hoặc AudioRecord lỗi: dừng
+                } finally {
+                    synchronized(audioLock) { if (audioRec === rec) stopAudioLocked() }
+                }
+            }, "wds-submix").apply { isDaemon = true; start() }
+            return 0
+        }
+    }
+
+    override fun stopAudio() {
+        synchronized(audioLock) { stopAudioLocked() }
+    }
+
+    private fun stopAudioLocked() {
+        audioRun = false
+        audioRec?.let { r ->
+            runCatching { r.stop() }
+            runCatching { r.release() }
+        }
+        audioRec = null
+        runCatching { audioOut?.close() }
+        audioOut = null
+        audioThread = null
+    }
+
+    /**
+     * AudioRecord nguồn REMOTE_SUBMIX (8, ẩn) = toàn bộ âm thanh máy đang phát, như scrcpy. Android 12+ bắt buộc có ngữ cảnh
+     * mang danh shell nên gọi Builder.setContext (ẩn) bằng reflection; thấp hơn thì thử đường cũ, không được thì trả null.
+     */
+    private fun createSubmixRecord(): android.media.AudioRecord? = try {
+        val fmt = android.media.AudioFormat.Builder()
+            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(AUDIO_RATE)
+            .setChannelMask(android.media.AudioFormat.CHANNEL_IN_STEREO)
+            .build()
+        val b = android.media.AudioRecord.Builder()
+        if (Build.VERSION.SDK_INT >= 31) {
+            android.media.AudioRecord.Builder::class.java.getMethod("setContext", Context::class.java).invoke(b, ShellContext())
+        }
+        b.setAudioSource(REMOTE_SUBMIX)
+        b.setAudioFormat(fmt)
+        b.setBufferSizeInBytes(AUDIO_CHUNK * 16)
+        b.build()
+    } catch (_: Throwable) {
+        null
     }
 
     private var mirrorOutW = 0
@@ -650,6 +738,9 @@ class PrivService : IPrivService.Stub() {
         const val LEASE_MS = 15_000L
         const val TOUCH_LEASE_MS = 20_000L
         const val MIRROR_LEASE_MS = 15_000L
+        const val REMOTE_SUBMIX = 8 // MediaRecorder.AudioSource.REMOTE_SUBMIX (ẩn)
+        const val AUDIO_RATE = 48_000
+        const val AUDIO_CHUNK = 4096
         const val DEFAULT_DPI = 320
         const val EVIOCGRAB = 0x40044590 // _IOW('E', 0x90, int)
         val TOUCH_NAME = Regex("touch|(^|[_ -])ts([_ -]|$)|fts|goodix|synaptics|elan|himax|nvt|novatek|atmel|melfas|stm")

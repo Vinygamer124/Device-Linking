@@ -22,7 +22,7 @@ import java.nio.ByteBuffer
  * Chỉ đọc/nén khi có người xem ([setActive]); không có ai xem thì dừng ghi để khỏi tốn pin.
  */
 class PlaybackAudio(
-    projection: MediaProjection,
+    private val source: PcmSource,
     private val onConfig: (ByteArray) -> Unit,
     private val onPacket: (ByteArray) -> Unit,
 ) {
@@ -36,31 +36,10 @@ class PlaybackAudio(
     @Volatile private var active = false
     @Volatile private var running = true
 
-    private val record: AudioRecord
     private val codec: MediaCodec
     private val thread: Thread
 
     init {
-        val cfg = AudioPlaybackCaptureConfiguration.Builder(projection)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .build()
-        val fmt = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(RATE)
-            .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-            .build()
-        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        record = AudioRecord.Builder()
-            .setAudioFormat(fmt)
-            .setBufferSizeInBytes(maxOf(min, PCM_CHUNK * 3)) // ~64 ms (trước đây ~170 ms): ít đệm hơn = tiếng ra sớm hơn
-            .setAudioPlaybackCaptureConfig(cfg)
-            .build()
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            throw IllegalStateException(Loc.t(R.string.audiorecord_couldn_t_be_initialized))
-        }
         val mf = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, CHANNELS).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, BITRATE)
@@ -73,7 +52,7 @@ class PlaybackAudio(
             codec.start()
         } catch (e: Exception) {
             runCatching { codec.release() }
-            record.release()
+            source.release()
             throw e
         }
         thread = Thread({ loop() }, "wds-audio-capture")
@@ -90,10 +69,9 @@ class PlaybackAudio(
 
     fun stop() {
         running = false
+        runCatching { source.release() } // đóng nguồn trước để đọc đang chặn (đường ống) thoát ra
         runCatching { thread.interrupt() }
         runCatching { thread.join(500) }
-        runCatching { record.stop() }
-        runCatching { record.release() }
         runCatching { codec.stop() }
         runCatching { codec.release() }
     }
@@ -108,19 +86,27 @@ class PlaybackAudio(
             while (running) {
                 if (!active) {
                     if (recording) {
-                        runCatching { record.stop() }
+                        source.close()
                         recording = false
                     }
                     Thread.sleep(50)
                     continue
                 }
                 if (!recording) {
-                    record.startRecording()
+                    if (!source.open()) {
+                        Thread.sleep(1500) // chưa thu được (Shizuku chưa sẵn sàng, máy chặn REMOTE_SUBMIX...): thử lại
+                        continue
+                    }
                     recording = true
                 }
-                val n = record.read(pcm, 0, pcm.size)
+                val n = source.read(pcm)
                 if (n <= 0) {
-                    Thread.sleep(5)
+                    if (recording && running) {
+                        // Nguồn đóng bất ngờ (shell dừng): đóng rồi mở lại ở vòng sau.
+                        source.close()
+                        recording = false
+                        Thread.sleep(500)
+                    }
                     continue
                 }
                 val i = codec.dequeueInputBuffer(10_000)
@@ -179,9 +165,9 @@ class PlaybackAudio(
 
     private companion object {
         const val TAG = "PlaybackAudio"
-        const val RATE = 48_000
-        const val CHANNELS = 2
+        const val RATE = PcmFormat.RATE
+        const val CHANNELS = PcmFormat.CHANNELS
         const val BITRATE = 96_000
-        const val PCM_CHUNK = 4096 // 1024 mẫu stereo 16-bit = đúng một khung AAC (~21 ms)
+        const val PCM_CHUNK = PcmFormat.PCM_CHUNK // 1024 mẫu stereo 16-bit = đúng một khung AAC (~21 ms)
     }
 }

@@ -516,11 +516,11 @@ class ScreenCapture(
     // ---------------------------------------------------------------- âm thanh
 
     private fun startAudio() {
-        val mp = source.projection
-        if (!audioAllowed || Build.VERSION.SDK_INT < 29 || mp == null) return
+        if (!audioAllowed || Build.VERSION.SDK_INT < 29) return
         try {
+            val pcm = source.audioSource() ?: return
             val a = PlaybackAudio(
-                mp,
+                pcm,
                 onConfig = { pkt -> if (viewers.get() > 0) enqueue(RcUnit(arrayOf(pkt), pkt.size, false)) },
                 onPacket = { pkt ->
                     // Âm thanh nhỏ nhưng nhạy độ trễ: đi hàng đợi riêng, tự bỏ gói cũ khi mạng nghẽn.

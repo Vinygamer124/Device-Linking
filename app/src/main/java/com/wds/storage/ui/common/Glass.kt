@@ -182,7 +182,7 @@ val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 private val TITLE_BAR_HEIGHT = 52.dp
-private val NAV_HEIGHT = 64.dp
+private val NAV_HEIGHT = 54.dp
 
 /** Khoảng đệm đầu danh sách: thanh trạng thái + thanh tiêu đề nhỏ (tiêu đề lớn nằm ngay dưới). */
 @Composable
@@ -404,15 +404,15 @@ fun GlassTile(
 fun GlassProgress(progress: Float, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     val p = rememberGlassPalette()
     val f = progress.coerceIn(0f, 1f)
-    val fill = if (color == Color.Unspecified) p.ink.copy(alpha = 0.8f) else color
+    val fill = if (color == Color.Unspecified) p.ink.copy(alpha = 0.6f) else color
     Box(
         modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(4.dp)
             .clip(CircleShape)
             .background(p.cardHigh),
     ) {
-        if (f > 0f) Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(fill))
+        if (f > 0f) Box(Modifier.fillMaxWidth(f).height(4.dp).clip(CircleShape).background(fill))
     }
 }
 
@@ -574,7 +574,7 @@ fun GlassNavBar(
                             it0.icon,
                             contentDescription = it0.label,
                             tint = fg,
-                            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                         )
                         Text(
                             it0.label,

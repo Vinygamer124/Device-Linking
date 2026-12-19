@@ -495,7 +495,7 @@ class RemoteControlHost(
      * @return null nếu không dựng được (Shizuku chết, máy không cho tạo màn hình ảo...).
      */
     private suspend fun startAutoCapture(controller: String): ScreenCapture? {
-        val cap = ScreenCapture(appCtx, ShizukuMirrorSource(priv), false) { /* nguồn mất: luồng ghi thấy hàng đợi đóng và kết thúc phiên */ }
+        val cap = ScreenCapture(appCtx, ShizukuMirrorSource(priv), true) { /* nguồn mất: luồng ghi thấy hàng đợi đóng và kết thúc phiên */ }
         capture = cap
         autoOwned = true
         acquireAutoLocks()

@@ -1,5 +1,6 @@
 package com.wds.storage.priv;
 
+import android.os.ParcelFileDescriptor;
 import android.view.Surface;
 
 /**
@@ -62,4 +63,15 @@ interface IPrivService {
 
     /** Gia hạn thêm 15 giây cho gương (app gọi mỗi 5 giây). Không làm gì nếu gương đang tắt. */
     oneway void mirrorLease() = 16;
+
+    /**
+     * Thu tiếng hệ thống KHÔNG cần MediaProjection: tiến trình shell mở AudioRecord nguồn REMOTE_SUBMIX (như scrcpy) rồi ghi
+     * PCM 16-bit stereo 48 kHz vào đầu ghi của đường ống [sink]; app đọc đầu kia. Trả 0 nếu được; 13 = không tạo được AudioRecord
+     * (máy chặn REMOTE_SUBMIX hoặc Android quá cũ), 14 = AudioRecord không khởi tạo được, 15 = tham số sai.
+     * Tự dừng nếu app đóng đường ống hoặc quá 15 giây không có [mirrorLease].
+     */
+    int startAudio(in ParcelFileDescriptor sink) = 17;
+
+    /** Dừng thu tiếng và đóng đầu ghi. */
+    void stopAudio() = 18;
 }

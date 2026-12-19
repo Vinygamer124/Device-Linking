@@ -103,7 +103,7 @@ private enum class Dest(val route: String, @StringRes val labelRes: Int, val ico
 }
 
 // Chiều cao các phần của lớp nổi phía dưới (khớp Glass.kt): tab bar 64dp + cách đáy 12dp; mini player 56dp + khe 8dp.
-private val NAV_BLOCK = 64.dp + 12.dp
+private val NAV_BLOCK = 54.dp + 12.dp
 private val MINI_BLOCK = 56.dp + 8.dp
 
 @Composable
