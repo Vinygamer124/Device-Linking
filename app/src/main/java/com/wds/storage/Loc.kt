@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableIntStateOf
 import java.util.Locale
 
 /**
@@ -28,6 +29,12 @@ object Loc {
     @Volatile private var lang: String = EN
     @Volatile private var localized: Context? = null
 
+    /**
+     * Tăng mỗi khi đổi ngôn ngữ. [t] đọc giá trị này nên mọi Composable đang hiển thị chữ qua [t] tự được vẽ lại bằng
+     * ngôn ngữ mới, KHÔNG cần tạo lại Activity: không nháy màn hình, không mất vị trí cuộn, animation không bị cắt.
+     */
+    private val version = mutableIntStateOf(0)
+
     /** Call as early as possible (Application.attachBaseContext) so any code that runs afterwards can use [t]. */
     fun init(c: Context) {
         val a = c.applicationContext ?: c
@@ -46,12 +53,14 @@ object Loc {
         lang = n
         localized = null
         prefs(c).edit().putString(KEY, n).apply()
+        version.intValue++
         if (Build.VERSION.SDK_INT >= 33) {
             runCatching { c.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList.forLanguageTags(n) }
         }
     }
 
-    fun needsManualRecreate(): Boolean = Build.VERSION.SDK_INT < 33
+    /** Không còn cần: MainActivity tự xử lý đổi locale ([version]), nên không phải tạo lại Activity trên mọi phiên bản Android. */
+    fun needsManualRecreate(): Boolean = false
 
     /**
      * Android 13+: if the person picked a language in the system's "App languages" screen, adopt it; if none is set yet,
@@ -71,6 +80,7 @@ object Loc {
                     lang = tag
                     localized = null
                     prefs(a).edit().putString(KEY, tag).apply()
+                    version.intValue++
                 }
             }
         }
@@ -78,6 +88,7 @@ object Loc {
 
     /** Look up a string in the chosen language, formatting it with [args] when given. */
     fun t(@StringRes id: Int, vararg args: Any?): String {
+        version.intValue // đăng ký theo dõi: đổi ngôn ngữ thì nơi gọi trong Compose tự vẽ lại
         val c = context() ?: return "#$id"
         return if (args.isEmpty()) c.getString(id) else c.getString(id, *args)
     }

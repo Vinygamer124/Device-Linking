@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -258,6 +259,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             SectionLabel(Loc.t(R.string.language))
             GlassGroup {
                 var langIdx by remember { mutableStateOf(Loc.LANGUAGES.indexOf(Loc.language())) }
+                val langScope = rememberCoroutineScope()
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(Loc.t(R.string.app_language), style = MaterialTheme.typography.bodyLarge)
                     GlassSegmented(
@@ -265,9 +267,11 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                         selected = langIdx,
                         onSelect = { i ->
                             langIdx = i
-                            Loc.set(ctx, Loc.LANGUAGES[i])
-                            // Android 13+ recreates the activity by itself when the app locale changes; older versions need a nudge.
-                            if (Loc.needsManualRecreate()) ctx.findActivity()?.recreate()
+                            // Để viên trượt chạy xong rồi mới đổi chữ: đổi ngay giữa animation là nguyên nhân gây giật.
+                            langScope.launch {
+                                delay(320)
+                                Loc.set(ctx, Loc.LANGUAGES[i])
+                            }
                         },
                     )
                     Text(Loc.t(R.string.language_hint), style = MaterialTheme.typography.bodySmall)

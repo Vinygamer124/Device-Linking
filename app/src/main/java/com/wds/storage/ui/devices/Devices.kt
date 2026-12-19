@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -376,7 +378,7 @@ private fun DeviceCard(
             if (total != null && total > 0 && free != null) {
                 val frac = ((total - free).toFloat() / total).coerceIn(0f, 1f)
                 val pp = rememberGlassPalette()
-                GlassProgress(frac, color = if (frac >= 0.9f) pp.red else if (frac >= 0.75f) pp.orange else pp.blue)
+                GlassProgress(frac, color = if (frac >= 0.9f) pp.red else if (frac >= 0.75f) pp.orange else Color.Unspecified)
             }
             Text(
                 Loc.t(R.string.free_of, formatBytes(free), formatBytes(total)),
@@ -412,7 +414,7 @@ private fun DeviceCard(
     }
 }
 
-/** Một thao tác nhanh kiểu Control Center: chấm tròn tô nhạt chứa icon màu, nhãn trung tính bên dưới, huy hiệu số nếu có. */
+/** Một thao tác nhanh kiểu Control Center: chấm tròn xám nhạt chứa icon cùng màu chữ, nhãn trung tính bên dưới, huy hiệu số nếu có. */
 @Composable
 private fun ActionItem(
     icon: ImageVector,
@@ -423,15 +425,14 @@ private fun ActionItem(
     onClick: () -> Unit,
 ) {
     val p = rememberGlassPalette()
-    val a = if (p.dark) 0.2f else 0.13f
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).iosClickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(tint.copy(alpha = a)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = p.readable(tint, a), modifier = Modifier.size(22.dp))
+            Box(Modifier.size(46.dp).clip(CircleShape).background(p.cardHigh), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
             }
             if (badge > 0) {
                 Box(
@@ -446,15 +447,18 @@ private fun ActionItem(
     }
 }
 
-/** Hàng trạng thái màn hình máy kia: chấm màu + chữ + công tắc bật/tắt ngay trên thẻ. */
+/**
+ * Hàng "Màn hình" kiểu danh sách Cài đặt iOS: vạch ngăn mảnh phía trên, tiêu đề + dòng phụ bên trái, công tắc bên phải.
+ * Không còn khung xám lồng trong thẻ, không chấm màu; công tắc bị khoá thì cả công tắc mờ đi nhưng rãnh vẫn thấy rõ.
+ */
 @Composable
 private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, onScreen: (off: Boolean) -> Unit) {
     val p = rememberGlassPalette()
     val on = info.mode == 0
-    val (state, dot) = when (info.mode) {
-        0 -> Loc.t(R.string.on) to p.green
-        2 -> Loc.t(R.string.turned_off_remotely) to p.orange
-        else -> Loc.t(R.string.off_2) to p.inkSoft
+    val state = when (info.mode) {
+        0 -> Loc.t(R.string.on)
+        2 -> Loc.t(R.string.turned_off_remotely)
+        else -> Loc.t(R.string.off_2)
     }
     val allowed = if (on) info.canOff else info.canOn
     val hint = when {
@@ -462,18 +466,21 @@ private fun ScreenRow(info: com.wds.storage.device.ScreenInfo, busy: Boolean, on
         on -> Loc.t(R.string.the_other_device_needs_to_enable, state)
         else -> Loc.t(R.string.the_other_device_hasn_t_allowed_2, state)
     }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.cardHigh).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-        Column(Modifier.weight(1f)) {
-            Text(Loc.t(R.string.screen), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(Loc.t(R.string.screen), style = MaterialTheme.typography.bodyLarge, color = p.ink)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 2)
+            }
+            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = p.inkSoft)
+            else WdsSwitch(checked = on, enabled = allowed, onCheckedChange = { turnOn -> onScreen(!turnOn) })
         }
-        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-        else WdsSwitch(checked = on, enabled = allowed, onCheckedChange = { turnOn -> onScreen(!turnOn) })
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
     }
 }
 

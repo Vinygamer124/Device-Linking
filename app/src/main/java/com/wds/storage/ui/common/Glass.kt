@@ -57,6 +57,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -389,12 +399,12 @@ fun GlassTile(
     }
 }
 
-/** Thanh tiến độ bo tròn: rãnh xám nhạt, phần đầy mặc định màu xanh. */
+/** Thanh tiến độ bo tròn: rãnh xám nhạt, phần đầy mặc định cùng màu chữ (đơn sắc như iOS). */
 @Composable
 fun GlassProgress(progress: Float, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     val p = rememberGlassPalette()
     val f = progress.coerceIn(0f, 1f)
-    val fill = if (color == Color.Unspecified) p.blue else color
+    val fill = if (color == Color.Unspecified) p.ink.copy(alpha = 0.8f) else color
     Box(
         modifier
             .fillMaxWidth()
@@ -406,7 +416,11 @@ fun GlassProgress(progress: Float, modifier: Modifier = Modifier, color: Color =
     }
 }
 
-/** Công tắc kiểu iOS: xanh lá khi bật, rãnh xám khi tắt, nút tròn trắng. */
+/**
+ * Công tắc kiểu iOS (51x31dp): rãnh xanh lá khi bật / xám khi tắt, nút tròn trắng có bóng.
+ * Chạm để đổi, hoặc giữ và kéo nút qua lại; khi giữ nút phình ra như iOS. Khi vô hiệu hoá thì cả công tắc mờ đi
+ * (không đổi màu từng phần), nên rãnh luôn nhìn thấy được.
+ */
 @Composable
 fun WdsSwitch(
     checked: Boolean,
@@ -415,26 +429,79 @@ fun WdsSwitch(
     enabled: Boolean = true,
 ) {
     val p = rememberGlassPalette()
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = p.onInk,
-            checkedTrackColor = p.green,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = p.onInk,
-            uncheckedTrackColor = p.cardHigh,
-            uncheckedBorderColor = Color.Transparent,
-            disabledCheckedThumbColor = p.onInk,
-            disabledCheckedTrackColor = p.green.copy(alpha = 0.4f),
-            disabledCheckedBorderColor = Color.Transparent,
-            disabledUncheckedThumbColor = p.onInk,
-            disabledUncheckedTrackColor = p.cardHigh.copy(alpha = 0.6f),
-            disabledUncheckedBorderColor = Color.Transparent,
-        ),
-    )
+    val c = Ios.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val trackW = 51.dp
+    val trackH = 31.dp
+    val pad = 2.dp
+    val thumbD = trackH - pad * 2
+    val travel = with(density) { (trackW - pad * 2 - thumbD).toPx() }
+    val widen = with(density) { 5.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val pos = remember { Animatable(if (checked) 1f else 0f) }
+    var dragFrac by remember { mutableStateOf<Float?>(null) }
+    var pressed by remember { mutableStateOf(false) }
+    val latestChecked by rememberUpdatedState(checked)
+    val latestChange by rememberUpdatedState(onCheckedChange)
+    LaunchedEffect(checked) {
+        if (dragFrac == null) pos.animateTo(if (checked) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+    }
+    val widenAnim by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "switchWiden")
+    val frac = dragFrac ?: pos.value
+    val trackColor = androidx.compose.ui.graphics.lerp(c.fill, p.green, frac.coerceIn(0f, 1f))
+
+    val gesture = if (enabled && onCheckedChange != null) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                pressed = true
+                val start = down.position.x
+                val startFrac = pos.value
+                var moved = false
+                val slop = viewConfiguration.touchSlop
+                val ok = drag(down.id) { ch ->
+                    val dx = ch.position.x - start
+                    if (!moved && kotlin.math.abs(dx) > slop) moved = true
+                    if (moved) {
+                        dragFrac = (startFrac + dx / travel).coerceIn(0f, 1f)
+                        ch.consume()
+                    }
+                }
+                pressed = false
+                val target = when {
+                    !ok -> latestChecked
+                    moved -> (dragFrac ?: startFrac) >= 0.5f
+                    else -> !latestChecked
+                }
+                val from = dragFrac ?: pos.value
+                scope.launch {
+                    pos.snapTo(from)
+                    dragFrac = null
+                    pos.animateTo(if (target) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+                }
+                if (ok && target != latestChecked) latestChange?.invoke(target)
+            }
+        }
+    } else Modifier
+
+    Box(
+        modifier
+            .size(trackW, trackH)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .clip(CircleShape)
+            .background(trackColor)
+            .then(gesture),
+    ) {
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset((with(density) { pad.toPx() } + travel * frac - widen * widenAnim * frac).toInt(), with(density) { pad.toPx() }.toInt()) }
+                .width(thumbD + 5.dp * widenAnim)
+                .height(thumbD)
+                .shadow(3.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.25f))
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+    }
 }
 
 data class GlassNavItem(val route: String, val label: String, val icon: ImageVector)
@@ -443,8 +510,9 @@ data class GlassNavItem(val route: String, val label: String, val icon: ImageVec
 class GlassNavAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
- * Tab bar nổi kiểu Liquid Glass: viên thuốc kính cách đáy 12dp, lề ngang 16dp; mục đang chọn có viên thuốc sáng
- * bao quanh icon + nhãn; [action] là nút tròn kính tách riêng bên phải. Cần [LocalHazeState] để blur nền thật.
+ * Tab bar nổi kiểu Liquid Glass: viên thuốc kính cách đáy 12dp, lề ngang 16dp. Viên chọn là MỘT viên sáng trượt giữa
+ * các mục: chạm vào mục để trượt sang, hoặc giữ rồi kéo qua lại như tab bar iOS 26 (viên phình lên khi giữ, việc
+ * chuyển tab chỉ xảy ra khi thả tay). [action] là nút tròn kính tách riêng bên phải.
  */
 @Composable
 fun GlassNavBar(
@@ -456,6 +524,13 @@ fun GlassNavBar(
 ) {
     val p = rememberGlassPalette()
     val c = Ios.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val padDp = 4.dp
+    val padPx = with(density) { padDp.toPx() }
+    val selectedIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
+    val state = rememberSlideState(items.size, selectedIndex) { i -> onSelect(items[i].route) }
+    val pillScale by animateFloatAsState(if (state.pressed) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pillScale")
+    val pillBoost by animateFloatAsState(if (state.pressed) 1.6f else 1f, label = "pillBoost")
     Row(
         modifier
             .fillMaxWidth()
@@ -464,46 +539,51 @@ fun GlassNavBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.weight(1f).height(NAV_HEIGHT).liquidGlass(CircleShape).padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier
+                .weight(1f)
+                .height(NAV_HEIGHT)
+                .liquidGlass(CircleShape)
+                .onSizeChanged { state.segW = ((it.width - 2 * padPx) / items.size).coerceAtLeast(0f) }
+                .slideSelect(state, padPx)
+                .padding(padDp),
         ) {
-            items.forEach { it0 ->
-                val selected = it0.route == selectedRoute
-                val fg = if (selected) p.readable(p.blue) else p.inkSoft
-                val selBg by animateColorAsState(
-                    if (selected) c.glassSelected else Color.Transparent,
-                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-                    label = "tabBg",
-                )
-                val scale by animateFloatAsState(
-                    if (selected) 1.08f else 1f,
-                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-                    label = "tabScale",
-                )
-                Column(
+            if (state.segW > 0f) {
+                Box(
                     Modifier
-                        .weight(1f)
+                        .offset { androidx.compose.ui.unit.IntOffset(state.x.toInt(), 0) }
+                        .width(with(density) { state.segW.toDp() })
                         .fillMaxHeight()
+                        .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
                         .clip(CircleShape)
-                        .background(selBg)
-                        .iosClickable(pressScale = 0.92f) { onSelect(it0.route) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        it0.icon,
-                        contentDescription = it0.label,
-                        tint = fg,
-                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-                    )
-                    Text(
-                        it0.label,
-                        color = fg,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                        .background(c.glassSelected.copy(alpha = (c.glassSelected.alpha * pillBoost).coerceAtMost(1f))),
+                )
+            }
+            val visual = state.visualIndex
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                items.forEachIndexed { i, it0 ->
+                    val active = i == visual
+                    val fg by animateColorAsState(if (active) p.readable(p.blue) else p.inkSoft, spring(stiffness = 700f), label = "tabFg")
+                    val scale by animateFloatAsState(if (active) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "tabScale")
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            it0.icon,
+                            contentDescription = it0.label,
+                            tint = fg,
+                            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                        )
+                        Text(
+                            it0.label,
+                            color = fg,
+                            fontSize = 10.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -611,7 +691,10 @@ fun GlassFab(
     }
 }
 
-/** Segmented control kiểu iOS: rãnh xám, nút trượt sáng chạy theo spring. */
+/**
+ * Segmented control kiểu iOS: rãnh xám, viên trượt sáng. Chạm vào ô để chuyển bằng spring, hoặc giữ viên trượt và kéo
+ * qua lại (viên bám theo ngón tay, phình nhẹ khi giữ, thả ra thì hít vào ô gần nhất).
+ */
 @Composable
 fun GlassSegmented(
     options: List<String>,
@@ -621,40 +704,46 @@ fun GlassSegmented(
 ) {
     val p = rememberGlassPalette()
     val c = Ios.colors
-    BoxWithConstraints(
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val padDp = 3.dp
+    val padPx = with(density) { padDp.toPx() }
+    val state = rememberSlideState(options.size, selected, onSelect)
+    val scale by animateFloatAsState(if (state.pressed) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumbScale")
+    val shadowAlpha by animateFloatAsState(if (state.pressed) 0.28f else 0.14f, label = "thumbShadow")
+
+    Box(
         modifier
             .fillMaxWidth()
             .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(CircleShape)
             .background(p.cardHigh)
-            .padding(3.dp),
+            .onSizeChanged { state.segW = ((it.width - 2 * padPx) / options.size).coerceAtLeast(0f) }
+            .slideSelect(state, padPx)
+            .padding(padDp),
     ) {
-        val segW = maxWidth / options.size
-        val x by animateDpAsState(
-            segW * selected.coerceIn(0, options.lastIndex),
-            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-            label = "segment",
-        )
-        Box(
-            Modifier
-                .offset(x = x)
-                .width(segW)
-                .fillMaxHeight()
-                .shadow(2.dp, CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(c.segmentThumb),
-        )
+        if (state.segW > 0f) {
+            Box(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(state.x.toInt(), 0) }
+                    .width(with(density) { state.segW.toDp() })
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .shadow(4.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = shadowAlpha), spotColor = Color.Black.copy(alpha = shadowAlpha))
+                    .clip(CircleShape)
+                    .background(c.segmentThumb),
+            )
+        }
+        val visual = state.visualIndex
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, label ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).iosClickable(pressScale = 1f) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
+                val active = i == visual
+                val color by animateColorAsState(if (active) p.ink else p.inkSoft, spring(stiffness = 700f), label = "segLabel")
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Text(
                         label,
-                        color = if (i == selected) p.ink else p.inkSoft,
+                        color = color,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,

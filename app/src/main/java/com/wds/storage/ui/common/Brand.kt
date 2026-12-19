@@ -59,18 +59,18 @@ fun brandOf(deviceName: String, isLocal: Boolean): Brand {
     return UNKNOWN
 }
 
-/** Biểu tượng hãng kiểu icon app iOS: ô bo tròn nền màu hãng, chữ cái đầu. */
+/** Biểu tượng hãng: ô bo tròn đơn sắc (xám nhạt, chữ cái đầu màu chữ), không dùng màu thương hiệu cho khỏi loè loẹt. */
 @Composable
 fun BrandAvatar(brand: Brand, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(size * 0.28f)
-    val light = brand.color.luminance() > 0.6f
+    val p = rememberGlassPalette()
+    val shape = RoundedCornerShape(size * 0.3f)
     Box(
-        modifier.size(size).clip(shape).background(brand.color),
+        modifier.size(size).clip(shape).background(p.cardHigh),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             brand.name.take(1).uppercase(),
-            color = if (light) Color(0xFF1C1C1E) else Color.White,
+            color = p.ink,
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
         )

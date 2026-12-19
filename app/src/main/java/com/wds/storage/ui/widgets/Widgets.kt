@@ -234,10 +234,10 @@ private fun WidgetShell(
     GlassCard(modifier.let { if (onClick != null) it.iosClickable(onClick = onClick) else it }, WidgetShape) {
         Column(Modifier.fillMaxWidth().fillMaxHeightIfBounded().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                Icon(icon, contentDescription = null, tint = p.inkSoft, modifier = Modifier.size(16.dp))
                 Text(
                     title,
-                    color = tint,
+                    color = p.inkSoft,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -294,7 +294,7 @@ private fun usageColor(fraction: Float): Color {
     return when {
         fraction >= 0.9f -> p.red
         fraction >= 0.75f -> p.orange
-        else -> p.blue
+        else -> p.ink
     }
 }
 
@@ -342,7 +342,7 @@ private fun BatteryWidget(d: WidgetData) {
                     val c = when {
                         dev.charging -> p.green
                         low -> p.red
-                        else -> p.blue
+                        else -> p.ink
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -378,12 +378,12 @@ private fun NetworkWidget(d: WidgetData) {
     SmallShell(Loc.t(R.string.network), if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt, p.indigo) {
         Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(p.indigo.copy(alpha = if (p.dark) 0.25f else 0.14f)),
+            Modifier.size(44.dp).clip(CircleShape).background(p.cardHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt,
-                contentDescription = null, tint = p.indigo, modifier = Modifier.size(24.dp),
+                contentDescription = null, tint = p.ink, modifier = Modifier.size(24.dp),
             )
         }
         Spacer(Modifier.height(10.dp))
@@ -421,7 +421,7 @@ private fun SpeedWidget(d: WidgetData, a: WidgetActions) {
         )
         Spacer(Modifier.height(8.dp))
         val peak = (samples.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
-        val bar = p.orange
+        val bar = p.ink
         val track = p.cardHigh
         Canvas(Modifier.fillMaxWidth().height(34.dp)) {
             val n = samples.size
@@ -473,9 +473,9 @@ private fun QuickActionsWidget(a: WidgetActions) {
     WidgetShell(Loc.t(R.string.quick_actions), Icons.Filled.Bolt, p.yellow, Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassTile(Icons.Filled.Add, Loc.t(R.string.pair), false, Modifier.weight(1f), a.onPair, p.blue)
-            GlassTile(Icons.Filled.Folder, Loc.t(R.string.files), false, Modifier.weight(1f), a.onFiles, p.orange)
-            GlassTile(Icons.Filled.SwapVert, Loc.t(R.string.transfers), false, Modifier.weight(1f), a.onTransfer, p.green)
+            GlassTile(Icons.Filled.Add, Loc.t(R.string.pair), false, Modifier.weight(1f), a.onPair, p.ink)
+            GlassTile(Icons.Filled.Folder, Loc.t(R.string.files), false, Modifier.weight(1f), a.onFiles, p.ink)
+            GlassTile(Icons.Filled.SwapVert, Loc.t(R.string.transfers), false, Modifier.weight(1f), a.onTransfer, p.ink)
             GlassTile(Icons.Filled.Settings, Loc.t(R.string.settings), false, Modifier.weight(1f), a.onSettings, p.inkSoft)
         }
     }
@@ -502,7 +502,7 @@ private fun TransferWidget(d: WidgetData, a: WidgetActions) {
         Spacer(Modifier.height(10.dp))
         if (cur == null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = p.green, modifier = Modifier.size(28.dp))
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = p.ink, modifier = Modifier.size(28.dp))
                 Column {
                     Text(Loc.t(R.string.no_transfers_in_progress_2), style = MaterialTheme.typography.titleMedium, color = p.ink)
                     Text(Loc.t(R.string.all_files_have_finished_transferring), style = MaterialTheme.typography.bodySmall, color = p.inkSoft)
@@ -515,7 +515,7 @@ private fun TransferWidget(d: WidgetData, a: WidgetActions) {
                 style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))
-            GlassProgress(f, color = p.green)
+            GlassProgress(f)
             Spacer(Modifier.height(6.dp))
             Row {
                 Text(
@@ -580,10 +580,10 @@ private fun categoryIcon(c: FileCategory): ImageVector = when (c) {
 private fun categoryColor(c: FileCategory): Color {
     val p = rememberGlassPalette()
     return when (c) {
-        FileCategory.VIDEO -> p.purple
-        FileCategory.IMAGE -> p.orange
-        FileCategory.DOCUMENT -> p.blue
-        else -> p.inkSoft
+        FileCategory.VIDEO -> p.ink.copy(alpha = 0.85f)
+        FileCategory.IMAGE -> p.ink.copy(alpha = 0.55f)
+        FileCategory.DOCUMENT -> p.ink.copy(alpha = 0.32f)
+        else -> p.ink.copy(alpha = 0.16f)
     }
 }
 
@@ -649,9 +649,9 @@ private fun RecentFilesWidget(d: WidgetData, a: WidgetActions) {
             if (i > 0) HorizontalDivider(Modifier.padding(start = 46.dp), thickness = 0.5.dp, color = p.line)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(col.copy(alpha = if (p.dark) 0.25f else 0.14f)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(p.cardHigh),
                     contentAlignment = Alignment.Center,
-                ) { Icon(categoryIcon(c), contentDescription = null, tint = col, modifier = Modifier.size(20.dp)) }
+                ) { Icon(categoryIcon(c), contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp)) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(f.originalName, style = MaterialTheme.typography.bodyLarge, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
