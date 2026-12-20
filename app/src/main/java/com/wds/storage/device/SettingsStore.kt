@@ -210,7 +210,26 @@ class SettingsStore(context: Context) {
         thumbsOnMobile = prefs.getBoolean(KEY_THUMB_MOBILE, false),
     )
 
+    private val _btAssist = MutableStateFlow(prefs.getBoolean(KEY_BT_ASSIST, false))
+
+    /** Owner opt-in: run a Bluetooth side link next to Wi-Fi during remote-control sessions (see BtAssist). Default off. */
+    val btAssist: StateFlow<Boolean> = _btAssist
+
+    fun setBtAssist(on: Boolean) {
+        prefs.edit().putBoolean(KEY_BT_ASSIST, on).apply()
+        _btAssist.value = on
+    }
+
+    /** Bluetooth address that worked last time for the paired device [fp] (null = never connected). */
+    fun btPeer(fp: String): String? = prefs.getString(KEY_BT_PEER_PREFIX + fp, null)
+
+    fun setBtPeer(fp: String, mac: String) {
+        if (btPeer(fp) != mac) prefs.edit().putString(KEY_BT_PEER_PREFIX + fp, mac).apply()
+    }
+
     private companion object {
+        const val KEY_BT_ASSIST = "bt_assist"
+        const val KEY_BT_PEER_PREFIX = "bt_peer_"
         const val KEY_ID = "device_id"
         const val KEY_NAME = "device_name"
         const val KEY_QUOTA = "quota_bytes"

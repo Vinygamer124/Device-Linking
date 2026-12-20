@@ -687,4 +687,15 @@
     <string name="smart_pause_explain">Recording (video encoder) is what heats the phone. With no touch from the controller for this long, or when the phone sleeps, it pauses and the connection stays open; the next touch resumes it. When the screen is turned off the wait is shortened to 15 seconds.</string>
     <string name="record_automatically_when_a_device_connects">Record the screen automatically only while a permitted device is controlling this one (no system prompt)</string>
     <string name="auto_record_explain">Needs Shizuku. Nothing is recorded while nobody is watching: recording starts when a permitted device opens remote control and stops when it disconnects. You still get a notification, a heads-up alert and a vibration each time. This is your own choice on this device; no other device can turn it on. Audio isn\'t available in this mode (video only).</string>
+
+    <!-- Bluetooth backup link (runs in parallel with Wi-Fi during screen sharing) -->
+    <string name="bluetooth_fallback_quality">Bluetooth backup (low quality)</string>
+    <string name="bluetooth_backup_title">Bluetooth backup for screen sharing</string>
+    <string name="bluetooth_backup_toggle">Use Bluetooth alongside Wi-Fi</string>
+    <string name="bluetooth_backup_desc">Keeps a second, encrypted link over Bluetooth while you control a device. If Wi-Fi stalls, the picture and your touches continue over Bluetooth at lower quality, then return to Wi-Fi when it is stable. Turn this on on both phones and pair them once in Android\'s Bluetooth settings.</string>
+    <string name="open_bluetooth_settings">Open Bluetooth settings</string>
+    <string name="bluetooth_backup_link_ready">Bluetooth backup link is ready</string>
+    <string name="bluetooth_backup_link_failed">Couldn\'t set up the Bluetooth backup link. Pair the two phones in Android\'s Bluetooth settings first and turn this option on for both.</string>
+    <string name="wifi_unstable_switched_to_bluetooth">Wi-Fi is unstable: switched to Bluetooth (lower quality)</string>
+    <string name="wifi_stable_again_back_on_wifi">Wi-Fi is stable again: back on Wi-Fi</string>
 </resources>

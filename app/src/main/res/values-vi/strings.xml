@@ -687,4 +687,15 @@
     <string name="smart_pause_explain">Quay màn hình (bộ mã hoá video) là thứ làm máy nóng. Quá thời gian này mà bên điều khiển không chạm, hoặc máy ngủ, việc quay sẽ tạm dừng còn kết nối vẫn giữ; chạm lần nữa là quay tiếp. Khi màn hình đang tắt thì chỉ chờ 15 giây.</string>
     <string name="record_automatically_when_a_device_connects">Tự quay màn hình chỉ trong lúc có thiết bị được phép điều khiển máy này (không hiện hộp thoại hệ thống)</string>
     <string name="auto_record_explain">Cần Shizuku. Không quay gì khi không ai xem: việc quay bật lên khi thiết bị được phép mở điều khiển từ xa và tắt khi nó ngắt kết nối. Mỗi lần vẫn có thông báo, báo nổi và rung. Đây là lựa chọn của riêng bạn trên máy này, không thiết bị nào khác bật được. Chế độ này chưa có âm thanh (chỉ có hình).</string>
+
+    <!-- Bluetooth dự phòng (chạy song song với Wi-Fi khi chia sẻ màn hình) -->
+    <string name="bluetooth_fallback_quality">Dự phòng Bluetooth (chất lượng thấp)</string>
+    <string name="bluetooth_backup_title">Bluetooth dự phòng khi chia sẻ màn hình</string>
+    <string name="bluetooth_backup_toggle">Dùng Bluetooth song song với Wi-Fi</string>
+    <string name="bluetooth_backup_desc">Giữ thêm một đường Bluetooth được mã hoá trong lúc bạn điều khiển thiết bị. Khi Wi-Fi bị đứng, hình ảnh và thao tác chạm vẫn tiếp tục qua Bluetooth với chất lượng thấp hơn, rồi tự quay lại Wi-Fi khi Wi-Fi ổn định. Hãy bật ở cả hai máy và ghép đôi hai máy một lần trong cài đặt Bluetooth của Android.</string>
+    <string name="open_bluetooth_settings">Mở cài đặt Bluetooth</string>
+    <string name="bluetooth_backup_link_ready">Đã nối Bluetooth dự phòng</string>
+    <string name="bluetooth_backup_link_failed">Không nối được Bluetooth dự phòng. Hãy ghép đôi hai máy trong cài đặt Bluetooth của Android trước và bật tuỳ chọn này ở cả hai máy.</string>
+    <string name="wifi_unstable_switched_to_bluetooth">Wi-Fi không ổn định: đã chuyển sang Bluetooth (chất lượng thấp hơn)</string>
+    <string name="wifi_stable_again_back_on_wifi">Wi-Fi đã ổn định: quay lại Wi-Fi</string>
 </resources>

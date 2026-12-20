@@ -6,6 +6,10 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import com.wds.storage.bt.BtAssist
+import com.wds.storage.bt.BtChannel
+import com.wds.storage.bt.BtFrameCodec
+import com.wds.storage.bt.BtSession
 import com.wds.storage.device.SettingsStore
 import com.wds.storage.network.PeerConnection
 import com.wds.storage.network.jsonOf
@@ -49,6 +53,7 @@ class RemoteControlHost(
     private val settings: SettingsStore,
     private val priv: ShizukuGate,
     private val mute: HostMute,
+    private val bt: BtAssist,
 ) {
     private val appCtx = app.applicationContext
     private val power = app.applicationContext.getSystemService(PowerManager::class.java)
@@ -86,7 +91,7 @@ class RemoteControlHost(
     /** Thông báo trạng thái gửi cho bên điều khiển ([Rc.PKT_NOTE]); chỉ luồng ghi mới được ghi ra socket nên xếp hàng ở đây. */
     private val notes = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
-    suspend fun serve(conn: PeerConnection, controllerFp: String, controllerName: String, mode: String = "video") {
+    suspend fun serve(conn: PeerConnection, controllerFp: String, controllerName: String, mode: String = "video", btWanted: Boolean = false) {
         if (mode == "tree") {
             serveTree(conn, controllerFp, controllerName)
             return
@@ -122,8 +127,14 @@ class RemoteControlHost(
             // Quay thủ công đang tạm dừng (phiên trước hết, không ai xem): thiết bị vừa vào xem là quay tiếp.
             if (cap.paused) resumeCapture(cap)
             val (w, h) = cap.size.value
-            conn.send(jsonOf("t" to "rc_ok", "w" to w, "h" to h))
-            conn.setTimeout(Rc.HOST_READ_TIMEOUT_MS)
+            // Bluetooth side link (opt-in on both phones): the session secret travels only inside this authenticated reply.
+            val btSession = if (btWanted && bt.available()) BtSession.create() else null
+            val paths = btSession?.let { RcHostPaths() }
+            userQuality = RcQuality.AUTO
+            val okReply = jsonOf("t" to "rc_ok", "w" to w, "h" to h)
+            btSession?.let { okReply.put("bt", it.toJson()) }
+            conn.send(okReply)
+            conn.setTimeout(if (paths != null) Rc.MULTI_READ_TIMEOUT_MS else Rc.HOST_READ_TIMEOUT_MS)
             conn.setSendBuffer(128 * 1024)
             notes.clear()
             sessionTurnedScreenOff = false
@@ -138,19 +149,28 @@ class RemoteControlHost(
                     // Hình và âm thanh có hai luồng ghi riêng (khoá [sendLock] để mỗi lần chỉ một bên ghi vào kết nối): tiếng
                     // không phải xếp hàng sau cả loạt khung hình đang chờ, nên trễ âm giảm rõ rệt khi mạng chậm.
                     val sendLock = Mutex()
-                    val writer = launch(Dispatchers.IO) { writeLoop(conn, cap, sendLock) }
-                    val audioWriter = launch(Dispatchers.IO) { audioLoop(conn, cap, sendLock) }
+                    val writer = launch(Dispatchers.IO) {
+                        if (paths == null) writeLoop(conn, cap, sendLock) else writeLoopMulti(conn, cap, sendLock, paths)
+                    }
+                    // Wi-Fi writer of the multi-path mode: may block when Wi-Fi stalls, which is exactly why it is separate.
+                    val wifiWriter = if (paths != null) launch(Dispatchers.IO) { wifiWriteLoop(conn, cap, sendLock, paths) } else null
+                    val audioWriter = launch(Dispatchers.IO) { audioLoop(conn, cap, sendLock, paths) }
                     val gov = launch(Dispatchers.Default) { governor(cap) }
+                    val btJob = if (btSession != null && paths != null) launch(Dispatchers.IO) { btSupervisor(conn, cap, controllerFp, btSession, paths) } else null
                     try {
-                        readLoop(conn, cap, controllerFp)
+                        readLoop(conn, cap, controllerFp, paths)
                     } finally {
                         writer.cancel()
+                        wifiWriter?.cancel()
                         audioWriter.cancel()
                         gov.cancel()
+                        btJob?.cancel()
+                        paths?.bt?.close() // unblocks the Bluetooth reader
                         conn.close() // mở khóa luồng ghi đang chặn trên socket
                     }
                 }
             } finally {
+                if (paths?.onBt == true && cap.alive) cap.setQuality(userQuality) // do not leave the Bluetooth tier behind
                 cap.removeViewer()
             }
         } catch (e: IOException) {
@@ -311,11 +331,12 @@ class RemoteControlHost(
      * Luồng ghi riêng cho âm thanh: gói tiếng nhỏ và nhạy độ trễ nên được chen vào giữa các khung hình thay vì đứng chờ
      * sau hàng đợi video. Hàng đợi tiếng giữ tối đa vài chục gói và bỏ gói cũ nhất khi đầy (xem [ScreenCapture.audioOut]).
      */
-    private suspend fun audioLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex) {
+    private suspend fun audioLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex, paths: RcHostPaths? = null) {
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
         try {
             while (true) {
                 val u = cap.audioOut.receiveCatching().getOrNull() ?: return
+                if (paths?.onBt == true) continue // no room for audio on the Bluetooth link: video and input first
                 lock.withLock {
                     for (p in u.parts) conn.sendFrame(p, 0, p.size)
                     conn.flush()
@@ -327,6 +348,201 @@ class RemoteControlHost(
         }
     }
 
+    /** Quality the viewer asked for; restored when the stream returns from the Bluetooth tier to Wi-Fi. */
+    @Volatile private var userQuality = RcQuality.AUTO
+
+    private fun packetOf(type: Int, text: String): ByteArray {
+        val body = text.toByteArray(Charsets.UTF_8)
+        val pkt = ByteArray(1 + body.size)
+        pkt[0] = type.toByte()
+        System.arraycopy(body, 0, pkt, 1, body.size)
+        return pkt
+    }
+
+    private fun controlUnit(pkt: ByteArray) = RcUnit(arrayOf(pkt), pkt.size, false)
+
+    /**
+     * Multi-path replacement of [writeLoop] (used only when a Bluetooth side link was negotiated). It never blocks on Wi-Fi:
+     * video goes to a tiny queue drained by [wifiWriteLoop]; if that queue is full Wi-Fi is stalled, the unit is dropped and a
+     * fresh key frame requested. While [RcHostPaths.onBt] is set, units go straight to Bluetooth instead.
+     */
+    private suspend fun writeLoopMulti(conn: PeerConnection, cap: ScreenCapture, lock: Mutex, paths: RcHostPaths) {
+        val oldPrio = Process.getThreadPriority(Process.myTid())
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY) }
+        try {
+            var lastPingAt = SystemClock.uptimeMillis()
+            while (true) {
+                drainNotesMulti(paths)
+                val r = select<ChannelResult<RcUnit>?> {
+                    cap.out.onReceiveCatching { it }
+                    onTimeout(NOTE_POLL_MS) { null }
+                }
+                val now = SystemClock.uptimeMillis()
+                if (r == null) {
+                    if (now - lastPingAt >= Rc.PATH_HB_MS) {
+                        // Wi-Fi heartbeat so the viewer can tell a quiet screen from a dead link (ignored if the queue is full).
+                        paths.wifiQ.trySend(RcHostPaths.WifiItem(controlUnit(packetOf(Rc.PKT_PING, "")), false, paths.epoch))
+                        lastPingAt = now
+                    }
+                } else if (r.isClosed) {
+                    val end = packetOf(Rc.PKT_END, "capture_stopped")
+                    paths.bt?.takeIf { paths.onBt }?.let { runCatching { it.sendPacket(end, 0, end.size) } }
+                    paths.wifiQ.trySend(RcHostPaths.WifiItem(controlUnit(end), false, paths.epoch))
+                    delay(300) // let the Wi-Fi writer flush the end marker before the session is torn down
+                    return
+                } else {
+                    val u = r.getOrNull() ?: continue
+                    cap.onDequeued(u)
+                    if (paths.onBt) {
+                        if (!sendUnitBt(u, cap, paths)) delay(20)
+                    } else if (paths.wifiQ.trySend(RcHostPaths.WifiItem(u, true, paths.epoch)).isFailure) {
+                        // Wi-Fi writer is stuck: drop rather than let latency pile up; the monitor decides about Bluetooth.
+                        cap.onDropped(u)
+                        cap.requestKeyFrame()
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            // socket đã đóng
+        } finally {
+            runCatching { Process.setThreadPriority(oldPrio) }
+            conn.close()
+        }
+    }
+
+    /** The only place that writes to the Wi-Fi stream in multi-path mode. May block for a long time when Wi-Fi is dead. */
+    private suspend fun wifiWriteLoop(conn: PeerConnection, cap: ScreenCapture, lock: Mutex, paths: RcHostPaths) {
+        try {
+            for (item in paths.wifiQ) {
+                val u = item.unit
+                if (item.epoch != paths.epoch && item.counted) { // queued before a path switch: stale
+                    cap.onDropped(u)
+                    continue
+                }
+                lock.withLock {
+                    for (p in u.parts) conn.sendFrame(p, 0, p.size)
+                    conn.flush()
+                }
+                if (item.counted) {
+                    if (item.epoch == paths.epoch) cap.onSent(u) else cap.onDropped(u)
+                }
+            }
+        } catch (e: IOException) {
+            conn.close()
+        }
+    }
+
+    private fun sendUnitBt(u: RcUnit, cap: ScreenCapture, paths: RcHostPaths): Boolean {
+        val ch = paths.bt ?: return false
+        return try {
+            for (p in u.parts) ch.sendPacket(p, 0, p.size)
+            cap.onSent(u)
+            true
+        } catch (e: IOException) {
+            cap.onDropped(u)
+            ch.close() // the monitor sees the dead link and returns to Wi-Fi
+            false
+        }
+    }
+
+    /** Status notes in multi-path mode: Bluetooth if it carries the stream, else the Wi-Fi queue; kept queued if neither accepts. */
+    private fun drainNotesMulti(paths: RcHostPaths) {
+        while (true) {
+            val n = notes.peek() ?: return
+            val pkt = packetOf(Rc.PKT_NOTE, n)
+            val ok = if (paths.onBt) {
+                val ch = paths.bt
+                ch != null && runCatching { ch.sendPacket(pkt, 0, pkt.size) }.isSuccess
+            } else {
+                paths.wifiQ.trySend(RcHostPaths.WifiItem(controlUnit(pkt), false, paths.epoch)).isSuccess
+            }
+            if (!ok) return
+            notes.poll()
+        }
+    }
+
+    /**
+     * Brings the Bluetooth link up (waits for the viewer to connect), then watches both paths every [MONITOR_MS]:
+     *  - Wi-Fi silent for [Rc.WIFI_STALL_MS] and Bluetooth alive -> switch the stream to Bluetooth (low-quality tier);
+     *  - Wi-Fi healthy again for [WIFI_RECOVER_MS], or Bluetooth died -> switch back to Wi-Fi;
+     *  - neither path delivered anything for [Rc.HOST_READ_TIMEOUT_MS] -> end the session (same as the old Wi-Fi-only timeout).
+     */
+    private suspend fun btSupervisor(conn: PeerConnection, cap: ScreenCapture, fp: String, session: BtSession, paths: RcHostPaths) {
+        kotlinx.coroutines.coroutineScope {
+            launch(Dispatchers.IO) {
+                val ch = bt.accept(session, BT_ACCEPT_MS) ?: return@launch
+                paths.bt = ch
+                try {
+                    while (true) {
+                        val (kind, data) = ch.receive()
+                        if (kind != BtFrameCodec.KIND_JSON) continue
+                        if (!handleMessage(JSONObject(String(data, Charsets.UTF_8)), cap, fp, paths)) {
+                            conn.close() // bye / permission revoked arriving over Bluetooth ends the whole session
+                            return@launch
+                        }
+                    }
+                } catch (e: IOException) {
+                    // link lost; the monitor notices
+                } finally {
+                    ch.close()
+                }
+            }
+            var lastHb = 0L
+            while (true) {
+                delay(MONITOR_MS)
+                val now = SystemClock.uptimeMillis()
+                val ch = paths.bt?.takeIf { !it.closed }
+                val wifiAge = now - paths.lastWifiRxAt
+                val btFresh = ch != null && now - ch.lastRxAt < BT_FRESH_MS
+                if (ch != null && !paths.onBt && now - lastHb >= Rc.PATH_HB_MS) {
+                    lastHb = now
+                    runCatching { ch.sendJson(jsonOf("t" to "hb")) } // while Bluetooth carries video, video + acks prove it is alive
+                }
+                if (!paths.onBt) {
+                    if (wifiAge > Rc.WIFI_STALL_MS && btFresh && ch != null) switchToBt(cap, ch, paths)
+                } else if (!btFresh) {
+                    switchToWifi(cap, null, paths)
+                } else if (wifiAge < Rc.WIFI_STALL_MS) {
+                    if (paths.wifiGoodSince == 0L) paths.wifiGoodSince = now
+                    if (now - paths.wifiGoodSince >= WIFI_RECOVER_MS) switchToWifi(cap, ch, paths)
+                } else {
+                    paths.wifiGoodSince = 0L
+                }
+                if (wifiAge > Rc.HOST_READ_TIMEOUT_MS && !(paths.onBt && btFresh)) {
+                    conn.close()
+                    return@coroutineScope
+                }
+            }
+        }
+    }
+
+    private fun switchToBt(cap: ScreenCapture, ch: BtChannel, paths: RcHostPaths) {
+        paths.epoch++
+        paths.wifiGoodSince = 0L
+        cap.pathReset()
+        val note = packetOf(Rc.PKT_NOTE, "path:bt:${paths.epoch}")
+        // The note must be the FIRST thing on Bluetooth: it tells the viewer to start listening there.
+        if (runCatching { ch.sendPacket(note, 0, note.size) }.isFailure) return
+        paths.onBt = true
+        cap.setQuality(RcQuality.BT)
+        cap.requestKeyFrame()
+    }
+
+    private fun switchToWifi(cap: ScreenCapture, ch: BtChannel?, paths: RcHostPaths) {
+        paths.epoch++
+        paths.wifiGoodSince = 0L
+        cap.pathReset()
+        val text = "path:wifi:${paths.epoch}"
+        ch?.let { c ->
+            val note = packetOf(Rc.PKT_NOTE, text)
+            runCatching { c.sendPacket(note, 0, note.size) }
+        }
+        notes.add(text) // also over Wi-Fi: the viewer may have lost Bluetooth first
+        paths.onBt = false
+        cap.setQuality(userQuality)
+        cap.requestKeyFrame()
+    }
+
     private fun sendPacket(conn: PeerConnection, type: Int, text: String) {
         val body = text.toByteArray(Charsets.UTF_8)
         val pkt = ByteArray(1 + body.size)
@@ -336,42 +552,55 @@ class RemoteControlHost(
         conn.flush()
     }
 
-    private fun readLoop(conn: PeerConnection, cap: ScreenCapture, fp: String) {
+    private fun readLoop(conn: PeerConnection, cap: ScreenCapture, fp: String, paths: RcHostPaths? = null) {
         while (true) {
             val m = conn.receive()
-            // Chủ máy tắt chia sẻ hoặc thu hồi quyền giữa chừng thì dừng ngay.
-            if (!cap.alive || fp !in settings.remoteAllowed.value || !inputAvailable()) return
-            when (m.optString("t")) {
-                "touch" -> {
-                    markActive(cap)
-                    routeTouch(m.optString("a"), m.optInt("p", 0), m.optDouble("x"), m.optDouble("y"), m.optLong("ts"))
-                }
-                "key" -> {
-                    markActive(cap)
-                    routeKey(m.optString("k"))
-                }
-                "text" -> {
-                    markActive(cap)
-                    RemoteAccessibilityService.instance?.edit(m.optString("s"), m.optInt("bs"))
-                }
-                "screen" -> {
-                    markActive(cap)
-                    handleScreen(m.optBoolean("off"))
-                }
-                "touchlock" -> handleTouchLock(m.optBoolean("on"))
-                "hostmute" -> handleHostMute(m.optBoolean("on"))
-                "quality" -> cap.setQuality(RcQuality.byId(m.optString("q")))
-                "idr" -> {
-                    // Bên xem vừa gắn lại Surface (người dùng quay lại màn hình xem): đang tạm dừng vì không thao tác thì quay tiếp.
-                    if (cap.paused && !pausedForSleep) resumeCapture(cap)
-                    cap.requestKeyFrame()
-                }
-                "ack" -> cap.onAck(m.optLong("b"))
-                "audio" -> cap.setAudioEnabled(m.optBoolean("on", true))
-                "bye" -> return
-                else -> Unit // "ping" và tin lạ: bỏ qua
-            }
+            paths?.lastWifiRxAt = SystemClock.uptimeMillis()
+            if (!handleMessage(m, cap, fp, paths)) return
         }
+    }
+
+    /** One controller message, from either path. Returns false when the session must end. */
+    private fun handleMessage(m: JSONObject, cap: ScreenCapture, fp: String, paths: RcHostPaths?): Boolean {
+        // Chủ máy tắt chia sẻ hoặc thu hồi quyền giữa chừng thì dừng ngay.
+        if (!cap.alive || fp !in settings.remoteAllowed.value || !inputAvailable()) return false
+        when (m.optString("t")) {
+            "touch" -> {
+                markActive(cap)
+                routeTouch(m.optString("a"), m.optInt("p", 0), m.optDouble("x"), m.optDouble("y"), m.optLong("ts"))
+            }
+            "key" -> {
+                markActive(cap)
+                routeKey(m.optString("k"))
+            }
+            "text" -> {
+                markActive(cap)
+                RemoteAccessibilityService.instance?.edit(m.optString("s"), m.optInt("bs"))
+            }
+            "screen" -> {
+                markActive(cap)
+                handleScreen(m.optBoolean("off"))
+            }
+            "touchlock" -> handleTouchLock(m.optBoolean("on"))
+            "hostmute" -> handleHostMute(m.optBoolean("on"))
+            "quality" -> {
+                val q = RcQuality.byId(m.optString("q"))
+                if (q != RcQuality.BT) { // the Bluetooth tier is the host's own call, never a viewer's choice
+                    userQuality = q
+                    if (paths?.onBt != true) cap.setQuality(q)
+                }
+            }
+            "idr" -> {
+                // Bên xem vừa gắn lại Surface (người dùng quay lại màn hình xem): đang tạm dừng vì không thao tác thì quay tiếp.
+                if (cap.paused && !pausedForSleep) resumeCapture(cap)
+                cap.requestKeyFrame()
+            }
+            "ack" -> if (paths == null || m.optInt("e", 0) == paths.epoch) cap.onAck(m.optLong("b"))
+            "audio" -> cap.setAudioEnabled(m.optBoolean("on", true))
+            "bye" -> return false
+            else -> Unit // "ping", "hb" và tin lạ: bỏ qua
+        }
+        return true
     }
 
     /** Gửi các thông báo đang chờ; trả thời điểm gửi gần nhất, hoặc null nếu không có gì. */
@@ -649,6 +878,16 @@ class RemoteControlHost(
     private companion object {
         /** Chu kỳ luồng ghi kiểm tra hàng đợi thông báo khi không có khung hình mới (màn hình tĩnh). */
         const val NOTE_POLL_MS = 400L
+
+        /** How long the controlled device waits for the viewer to connect over Bluetooth. */
+        const val BT_ACCEPT_MS = 20_000L
+        const val MONITOR_MS = 250L
+
+        /** Bluetooth counts as alive if any frame (heartbeat, ack, input) arrived this recently. */
+        const val BT_FRESH_MS = 2_500L
+
+        /** Wi-Fi must stay healthy this long before the stream leaves Bluetooth again (avoids flapping). */
+        const val WIFI_RECOVER_MS = 4_000L
 
         /** Chờ bộ mã hoá + gương dựng xong khi tự bật quay. */
         const val AUTO_START_TIMEOUT_MS = 4_000L

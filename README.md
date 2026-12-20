@@ -112,6 +112,16 @@ that block capture (banking apps, some password fields) appear black; an accessi
 battery saver must be turned on again; accessibility and screen-recording consent can only be given on the controlled
 device itself.
 
+## Bluetooth side link (remote control)
+
+Wi-Fi is not always stable, so remote control can keep a second link over Bluetooth **in parallel** with the Wi-Fi/Iroh session.
+
+- **Enable:** Settings → "Bluetooth backup for screen sharing" on **both** phones, and pair the two phones once in Android's Bluetooth settings (that is how they find each other's address without scanning or location permission). Needs the `BLUETOOTH_CONNECT` permission on Android 12+.
+- **How it behaves:** Wi-Fi is always the primary path. Both sides exchange a tiny heartbeat on both paths. If the controlled device hears nothing from Wi-Fi for 1.5 s it switches the video to Bluetooth (640 px, ~15 fps, 120–450 kbit/s, audio paused) and the viewer's touches/keys also go over Bluetooth. After Wi-Fi has been healthy for 4 s the stream returns to Wi-Fi at the quality you chose. The session ends only if **neither** path delivers anything for 20 s.
+- **Realistic expectations:** classic Bluetooth carries roughly 1–2 Mbit/s in practice, so this is a *lifeline* (you keep seeing and controlling the screen during a Wi-Fi hiccup), not a replacement for Wi-Fi quality. Games and video will look rough on Bluetooth.
+- **Security:** the Bluetooth socket is opened without the system pairing dialog and is treated as untrusted. The controlled device creates a random one-time RFCOMM UUID and a 32-byte key and returns them only inside the authenticated `rc_ok` reply (so only a paired, allowed device that just passed the normal remote-control checks gets them). Every Bluetooth frame is AES-256-GCM sealed with direction-separated, strictly increasing nonces (`BtFrameCodec`). The Bluetooth link is only offered for the screen-video mode, never for the wireframe mode.
+- **Limits:** the session must first be opened over Wi-Fi (that is where the key is exchanged); if Wi-Fi is down at start, the usual retry applies. Bluetooth is not re-established if it drops mid-session (the session simply continues on Wi-Fi).
+
 ## Messaging
 
 Messages travel over the same authenticated connection as file transfers. If the other device is offline a message stays

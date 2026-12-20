@@ -253,6 +253,24 @@ class ScreenCapture(
         queueDelayMs = SystemClock.uptimeMillis() - u.at
     }
 
+    /** A unit was dropped instead of sent (the path was stalled or switched): give its bytes back to the backlog counter. */
+    fun onDropped(u: RcUnit) {
+        if (u.isVideo) pendingBytes.addAndGet(-u.bytes)
+    }
+
+    /**
+     * The transport path changed (Wi-Fi <-> Bluetooth): the viewer restarts its received-byte counter, so restart the
+     * book of what is awaiting acknowledgement too. Otherwise bytes stuck on the old path would look like permanent lag.
+     */
+    fun pathReset() {
+        handler.post {
+            sendLog.clear()
+            sentBytes.set(0)
+            baseRttMs = -1
+            queueDelayMs = 0
+        }
+    }
+
     /** Bên xem báo đã nhận tổng cộng [total] byte: những đơn vị gửi trước mốc đó đã tới nơi. */
     fun onAck(total: Long) {
         while (true) {

@@ -194,7 +194,12 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                     "mute:error" -> _notice.value = Loc.t(R.string.the_other_device_couldn_t_mute)
                     // Máy kia tạm dừng quay vì lâu không thao tác / máy ngủ (cho nguội); chạm là tự quay tiếp. Hình cuối giữ nguyên.
                     "cap:paused" -> _notice.value = Loc.t(R.string.recording_paused_to_save_power_touch)
-                    else -> if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
+                    // Bluetooth side link (runs next to Wi-Fi): tell the user when it comes up and when the stream changes path.
+                    "bt:on" -> _notice.value = Loc.t(R.string.bluetooth_backup_link_ready)
+                    "bt:failed" -> _notice.value = Loc.t(R.string.bluetooth_backup_link_failed)
+                    else -> if (note.startsWith("path:bt")) _notice.value = Loc.t(R.string.wifi_unstable_switched_to_bluetooth)
+                    else if (note.startsWith("path:wifi")) _notice.value = Loc.t(R.string.wifi_stable_again_back_on_wifi)
+                    else if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
                         "7" -> Loc.t(R.string.no_touchscreen_found_in_dev_input)
                         "8" -> Loc.t(R.string.the_other_device_doesn_t_allow_3)
                         "9" -> Loc.t(R.string.couldn_t_open_the_other_device)
@@ -392,7 +397,7 @@ fun RemoteControlScreen(deviceId: String, mode: String, onExit: () -> Unit) {
             title = { Text(Loc.t(R.string.video_quality)) },
             text = {
                 Column {
-                    RcQuality.values().forEach { q ->
+                    RcQuality.values().filter { it != RcQuality.BT }.forEach { q ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = quality == q.id, onClick = { vm.setQuality(q); pickQuality = false })
                             Text(q.label)

@@ -150,6 +150,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val settings: StateFlow<AppSettings> = c.settings.settings
+
+    /** Bluetooth side link for remote control (opt-in). */
+    val btAssist: StateFlow<Boolean> = c.settings.btAssist
+    fun setBtAssist(on: Boolean) = c.settings.setBtAssist(on)
     val pairedCount: StateFlow<Int> = c.deviceRepository.devices
         .map { list -> list.count { !it.isLocal } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -374,6 +378,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
                 GlassGroup { Column(Modifier.padding(16.dp)) { TransferSection(s.autoDeleteSource) { v -> vm.update { it.copy(autoDeleteSource = v) } } } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { UsbSection() } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { RendezvousSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { DiagnosticsSection(vm) } }
             }
@@ -629,6 +634,27 @@ private fun TransferSection(autoDelete: Boolean, onChange: (Boolean) -> Unit) {
             onDismiss = { confirm = false },
             onConfirm = { onChange(true); confirm = false },
         )
+    }
+}
+
+@Composable
+private fun BluetoothSection(vm: SettingsViewModel) {
+    val ctx = LocalContext.current
+    val on by vm.btAssist.collectAsStateWithLifecycle()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> vm.setBtAssist(granted) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(Loc.t(R.string.bluetooth_backup_title), style = MaterialTheme.typography.titleMedium)
+        ToggleRow(Loc.t(R.string.bluetooth_backup_toggle), on) { v ->
+            if (!v) vm.setBtAssist(false)
+            else if (Build.VERSION.SDK_INT >= 31 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            else vm.setBtAssist(true)
+        }
+        Text(Loc.t(R.string.bluetooth_backup_desc), style = MaterialTheme.typography.bodySmall)
+        GlassTextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+            Text(Loc.t(R.string.open_bluetooth_settings))
+        }
     }
 }
 

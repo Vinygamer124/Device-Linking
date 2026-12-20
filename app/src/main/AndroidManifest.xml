@@ -27,6 +27,11 @@
          App phát hành qua APK (GitHub), không qua Google Play nên không vướng chính sách của Play. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Chỉ dùng để quét mã QR ghép nối -->
+    <!-- Bluetooth side link for remote control (runs next to Wi-Fi; opt-in in Settings). No scanning, so no SCAN/location needed. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Điều khiển từ xa: bắt âm thanh đang phát trên máy bị điều khiển (AudioPlaybackCapture, Android 10+) để truyền cho bên xem. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

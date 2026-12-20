@@ -2,10 +2,12 @@
 
 ## Unreleased
 ### Mới
+- Bluetooth chạy song song với Wi-Fi khi điều khiển từ xa (tuỳ chọn, bật ở CẢ HAI máy trong Cài đặt; hai máy cần ghép đôi một lần trong cài đặt Bluetooth của Android). Khi Wi-Fi đứng hơn 1,5 giây, hình ảnh (chất lượng thấp, không tiếng) và thao tác chạm tiếp tục qua Bluetooth rồi tự quay lại Wi-Fi khi ổn định 4 giây. Đường Bluetooth được mã hoá AES-256-GCM bằng khoá một lần lấy từ phiên Wi-Fi đã xác thực.
 - Quay màn hình tự động bằng Shizuku, KHÔNG hộp thoại hệ thống: chỉ quay trong lúc có thiết bị được phép đang điều khiển, hết phiên là tắt hẳn (công tắc riêng, mặc định tắt, trong mục Shizuku). Vẫn có thông báo + báo nổi + rung mỗi lần. Chưa có âm thanh ở chế độ này.
 - Tự tạm dừng quay thông minh (cả quay thủ công lẫn tự động): không có thao tác chạm quá 30 giây–10 phút (chọn được; mặc định 1 phút; 15 giây nếu màn hình đang tắt) hoặc máy ngủ thì nhả bộ mã hoá cho máy nguội, kết nối vẫn giữ; chạm là quay tiếp. Hết phiên thì quay thủ công cũng tạm dừng thay vì mã hoá vô ích.
 
 ### English
+- New: optional Bluetooth side link that runs in parallel with Wi-Fi during remote control (enable on BOTH phones; pair them once in Android Bluetooth settings). If Wi-Fi stalls for 1.5 s, the picture (low quality, no audio) and touches continue over Bluetooth, then return to Wi-Fi after 4 s of stable Wi-Fi. Bluetooth traffic is AES-256-GCM encrypted with a one-time key delivered inside the already-authenticated Wi-Fi session.
 - New: Shizuku auto-recording with no system prompt, only while a permitted device is controlling (separate switch, off by default; video only). Smart auto-pause of recording when no touch arrives or the phone sleeps (applies to manual recording too); touching resumes it.
 
 ## 1.4.0

@@ -23,7 +23,14 @@ import com.wds.storage.network.Frames
  *    `{"t":"screen","off":true|false}` (xin tắt/bật màn hình vật lý máy kia; chỉ chạy khi chủ máy đã bật Shizuku + công tắc riêng),
  *    `{"t":"touchlock","on":true|false}` (khoá/mở khoá cảm ứng VẬT LÝ máy kia; cần Shizuku + công tắc riêng của chủ máy, hết phiên tự mở),
  *    `{"t":"hostmute","on":true|false}` (tắt loa máy kia để chỉ bên xem nghe),
- *    `{"t":"audio","on":true|false}`, `{"t":"ack","b":tổng byte đã nhận}` (mỗi ~100 ms, để máy kia đo độ trễ mạng thật), `{"t":"ping"}`, `{"t":"bye"}`. Toạ độ chuẩn hoá theo toàn màn hình máy B.
+ *    `{"t":"audio","on":true|false}`, `{"t":"ack","b":tổng byte đã nhận,"e":epoch}` (mỗi ~100 ms, để máy kia đo độ trễ mạng thật), `{"t":"ping"}`, `{"t":"hb"}`, `{"t":"bye"}`.
+ *
+ *  Bluetooth bên cạnh Wi-Fi (tuỳ chọn, chỉ chế độ video): A thêm `"bt":true` vào `rc_open`; B (nếu đã bật) trả `rc_ok` kèm
+ *    `"bt":{"u":<UUID RFCOMM dùng một lần>,"k":<khoá AES-256 base64>}` rồi nghe RFCOMM. A nối tới B qua Bluetooth (hai máy phải đã
+ *    ghép đôi trong cài đặt hệ thống), mọi khung được mã hoá AES-GCM bằng khoá đó (xem BtFrameCodec). Hai bên gửi `hb` trên CẢ hai đường.
+ *    Wi-Fi vẫn là đường chính; khi B không nhận được gì từ Wi-Fi > [WIFI_STALL_MS] thì B gửi PKT_NOTE `path:bt:<epoch>` qua Bluetooth rồi
+ *    chuyển luồng hình sang Bluetooth ở mức [RcQuality.BT] (bỏ tiếng); khi Wi-Fi ổn lại thì `path:wifi:<epoch>`. A chỉ nhận hình/tiếng từ đường
+ *    đang hoạt động, đặt lại bộ đếm byte `ack` theo epoch. Toạ độ chuẩn hoá theo toàn màn hình máy B.
  */
 object Rc {
     const val PKT_PING = 3
@@ -68,6 +75,17 @@ object Rc {
 
     const val MAX_TEXT = 2_000
 
+    /**
+     * With the Bluetooth side link both ends exchange a tiny heartbeat on every path every [PATH_HB_MS], and the Wi-Fi read
+     * timeout is long: a Wi-Fi outage must not end the session while Bluetooth is still alive (a watchdog ends it when NEITHER
+     * path has delivered anything for [HOST_READ_TIMEOUT_MS]).
+     */
+    const val PATH_HB_MS = 500L
+    const val MULTI_READ_TIMEOUT_MS = 120_000
+
+    /** Wi-Fi counts as stalled after this long without any message; Bluetooth takes over (host) / carries input (viewer). */
+    const val WIFI_STALL_MS = 1_500L
+
     /** Số ngón tối đa cùng lúc (khe 0 until MAX_POINTERS); hai phía phải dùng chung giá trị này. */
     const val MAX_POINTERS = 6
 }
@@ -90,7 +108,10 @@ enum class RcQuality(
     LOW("low", R.string.low_smooth_saves_data, 854, 24, 1_000_000, 300_000, 1_500_000),
     BALANCED("medium", R.string.balanced, 1280, 30, 3_000_000, 800_000, 4_000_000),
     HIGH("high", R.string.quality_high, 1920, 30, 6_000_000, 2_000_000, 8_000_000),
-    ULTRA("ultra", R.string.very_sharp_needs_a_good_lan, 2560, 60, 12_000_000, 4_000_000, 16_000_000);
+    ULTRA("ultra", R.string.very_sharp_needs_a_good_lan, 2560, 60, 12_000_000, 4_000_000, 16_000_000),
+
+    /** Not user-selectable: applied automatically while the stream is carried by the Bluetooth side link (~2 Mbit/s at best). */
+    BT("bt", R.string.bluetooth_fallback_quality, 640, 15, 300_000, 120_000, 450_000);
 
     val label: String get() = Loc.t(labelRes)
 

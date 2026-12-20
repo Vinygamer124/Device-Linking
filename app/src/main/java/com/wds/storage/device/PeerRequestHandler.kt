@@ -101,7 +101,7 @@ class PeerRequestHandler(
             }
             "speed_test" -> handleSpeedTest(conn, msg)
             "screen_set" -> conn.send(remote.setScreenFromPeer(owner, msg.optBoolean("off")))
-            "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device), msg.optString("mode", "video"))
+            "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device), msg.optString("mode", "video"), msg.optBoolean("bt", false))
             "loc_open" -> location.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device))
             "msg" -> conn.send(jsonOf("t" to if (chat.onIncoming(owner, msg)) "msg_ok" else "error", "reason" to "bad_message"))
             "blob_claim" -> {
