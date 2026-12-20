@@ -505,25 +505,29 @@ class ScreenCapture(
         // hệ thống vẽ lại một khung vào bộ mã hoá.
         if (waitKey && now - lastOutAt > STALL_MS && now - lastNudgeAt > NUDGE_GAP_MS) nudge()
         if (congestion > 0) {
+            val hits = congestion
             congestion = 0
+            // Một vài khung bị bỏ trong một giây là đợt trễ thoáng qua: chỉ hạ bitrate khi nghẽn kéo dài (từ 3 khung trở lên)
+            // hoặc đã hạ gần đây. Khung phụ vẫn được bỏ ngay để không dồn trễ.
+            if (hits < 3 && now - lastDownAt > 6_000) return
             if (now - lastDownAt < 2_000) return
             lastDownAt = now
-            val next = max(quality.minBps, (bitrate * 0.75f).toInt())
+            val next = max(quality.minBps, (bitrate * 0.85f).toInt())
             // Nhớ mức đã làm nghẽn: 10 giây tới không thử vượt nó (tránh vòng tăng-nghẽn-giật lặp lại).
-            ceilBps = max(quality.minBps, (bitrate * 0.9f).toInt())
+            ceilBps = max(quality.minBps, (bitrate * 0.95f).toInt())
             ceilUntil = now + 10_000
             if (next != bitrate) {
                 Log.i(TAG, Loc.t(R.string.network_congested_lowering_bitrate, bitrate, next))
                 setBitrate(next)
             }
-        } else if (now - lastDownAt > 3_000 && now - lastUpAt > 1_500 && netLagMs() < 250 + baseLag()) {
+        } else if (now - lastDownAt > 4_000 && now - lastUpAt > 2_000 && netLagMs() < 250 + baseLag()) {
             // Dưới mức khởi điểm (hình đang vỡ) thì hồi nhanh, và không bị mức trần tạm giữ lại.
             val low = bitrate < quality.startBps
             val top = if (now < ceilUntil && !low) ceilBps else quality.maxBps
             if (bitrate < top) {
                 lastUpAt = now
                 val before = bitrate
-                setBitrate(min(top, (bitrate * if (low) 1.3f else 1.12f).toInt() + 1))
+                setBitrate(min(top, (bitrate * if (low) 1.3f else 1.08f).toInt() + 1))
                 // Vừa thoát vùng mờ: xin khung chính để hình nét lại ngay, không chờ chu kỳ.
                 val clear = quality.startBps * 6 / 10
                 if (before < clear && bitrate >= clear) requestSync()
@@ -608,9 +612,11 @@ class ScreenCapture(
         const val NUDGE_GAP_MS = 2_500L
         // Ngưỡng nghẽn chặt hơn trước (500/300 ms, 256 KiB): hạ băng thông sớm hơn nên độ trễ hình không kịp dồn lên.
         const val HARD_BACKLOG_MIN = 160 * 1024
-        const val LAG_LIMIT_MS = 320L
+        // Nới nhẹ ngưỡng: Wi-Fi hay có đợt trễ ngắn (quét kênh, tiết kiệm điện) mà không phải nghẽn thật. Ngưỡng quá chặt
+        // làm bộ điều tiết hạ-tăng bitrate liên tục, hình đổi nét/mờ và giật dù mạng khoẻ.
+        const val LAG_LIMIT_MS = 450L
         const val MAX_BASE_RTT_MS = 600L
-        const val QUEUE_LIMIT_MS = 180L
+        const val QUEUE_LIMIT_MS = 260L
         const val AUDIO_QUEUE = 24
     }
 }

@@ -22,7 +22,6 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
 
@@ -102,7 +101,8 @@ class RcSession internal constructor(
     @Volatile private var lastWifiRxAt = SystemClock.uptimeMillis()
     @Volatile private var lastAnyRxAt = SystemClock.uptimeMillis()
     private val rxLock = Any()
-    private val asm = ByteArrayOutputStream(128 * 1024)
+    /** Bộ ghép khung dùng lại: tránh ByteArrayOutputStream (tự nhân đôi mảng khi đầy + chép thêm lần nữa ở toByteArray). */
+    private val asm = FrameAssembler()
     private var asmKey = false
     private var asmOk = false
 
@@ -284,7 +284,8 @@ class RcSession internal constructor(
                     if (asmOk) {
                         asm.write(buf, 2, n - 2)
                         if (flags and Rc.VF_LAST != 0) {
-                            player.onVideoUnit(asmKey, asm.toByteArray())
+                            // Khung một phần (đa số) đi thẳng bằng đúng một lần sao chép; không giữ mảng trung gian.
+                            player.onVideoUnit(asmKey, asm.takeCopy())
                             asm.reset()
                             asmOk = false
                         }
@@ -317,6 +318,22 @@ class RcSession internal constructor(
             }
         }
         onNote?.invoke(note)
+    }
+
+    /** Bộ ghép các phần của một khung hình vào một mảng dùng lại; chỉ cấp phát đúng cỡ khung khi giao cho bộ giải mã. */
+    private class FrameAssembler {
+        private var data = ByteArray(256 * 1024)
+        private var size = 0
+
+        fun reset() { size = 0 }
+
+        fun write(src: ByteArray, off: Int, len: Int) {
+            if (size + len > data.size) data = data.copyOf(maxOf(data.size * 2, size + len))
+            System.arraycopy(src, off, data, size, len)
+            size += len
+        }
+
+        fun takeCopy(): ByteArray = data.copyOfRange(0, size)
     }
 
     private fun readInt(a: ByteArray, off: Int): Int =

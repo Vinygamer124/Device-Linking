@@ -28,7 +28,7 @@ fn rt() -> &'static Runtime {
     static RT: OnceLock<Runtime> = OnceLock::new();
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(3)
             .thread_name("wds-iroh")
             .enable_all()
             .build()
@@ -37,6 +37,12 @@ fn rt() -> &'static Runtime {
 }
 
 static NEXT: AtomicI64 = AtomicI64::new(1);
+
+thread_local! {
+    /// Bộ đệm dùng lại cho mỗi luồng JNI gọi vào: trước đây mỗi lần đọc/ghi cấp phát một vùng 64-128 KiB mới,
+    /// ở 60 khung/giây sinh ra rất nhiều rác và làm bộ dọn rác chen vào gây giật khi RAM eo hẹp.
+    static SCRATCH: std::cell::RefCell<Vec<u8>> = std::cell::RefCell::new(Vec::with_capacity(160 * 1024));
+}
 
 struct Stream {
     send: tokio::sync::Mutex<SendStream>,
@@ -397,20 +403,25 @@ pub extern "system" fn Java_com_wds_storage_iroh_IrohNative_nativeRead<'a>(
             return Ok(0);
         }
         let st = stream_of(stream)?;
-        let mut tmp = vec![0u8; len as usize];
-        let res = rt().block_on(async {
-            tokio::time::timeout(ms(timeout_ms), async { st.recv.lock().await.read(&mut tmp).await }).await
-        });
-        match res {
-            Err(_) => Err(E::Timeout),
-            Ok(Err(e)) => Err(E::Io(format!("đọc lỗi: {e}"))),
-            Ok(Ok(None)) => Ok(-1),
-            Ok(Ok(Some(n))) => {
-                let sl = unsafe { std::slice::from_raw_parts(tmp.as_ptr() as *const i8, n) };
-                env.set_byte_array_region(&buf, off, sl).map_err(|e| E::Io(format!("{e}")))?;
-                Ok(n as jint)
+        SCRATCH.with(|cell| {
+            let mut tmp = cell.borrow_mut();
+            if tmp.len() < len as usize {
+                tmp.resize(len as usize, 0);
             }
-        }
+            let res = rt().block_on(async {
+                tokio::time::timeout(ms(timeout_ms), async { st.recv.lock().await.read(&mut tmp[..len as usize]).await }).await
+            });
+            match res {
+                Err(_) => Err(E::Timeout),
+                Ok(Err(e)) => Err(E::Io(format!("đọc lỗi: {e}"))),
+                Ok(Ok(None)) => Ok(-1),
+                Ok(Ok(Some(n))) => {
+                    let sl = unsafe { std::slice::from_raw_parts(tmp.as_ptr() as *const i8, n) };
+                    env.set_byte_array_region(&buf, off, sl).map_err(|e| E::Io(format!("{e}")))?;
+                    Ok(n as jint)
+                }
+            }
+        })
     })
 }
 
@@ -429,11 +440,16 @@ pub extern "system" fn Java_com_wds_storage_iroh_IrohNative_nativeWrite<'a>(
             return Ok(());
         }
         let st = stream_of(stream)?;
-        let mut tmp = vec![0i8; len as usize];
-        env.get_byte_array_region(&buf, off, &mut tmp).map_err(|e| E::Io(format!("{e}")))?;
-        let data = unsafe { std::slice::from_raw_parts(tmp.as_ptr() as *const u8, tmp.len()) };
-        rt().block_on(async { st.send.lock().await.write_all(data).await })
-            .map_err(|e| E::Io(format!("ghi lỗi: {e}")))
+        SCRATCH.with(|cell| {
+            let mut tmp = cell.borrow_mut();
+            if tmp.len() < len as usize {
+                tmp.resize(len as usize, 0);
+            }
+            let dst = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr() as *mut i8, len as usize) };
+            env.get_byte_array_region(&buf, off, dst).map_err(|e| E::Io(format!("{e}")))?;
+            rt().block_on(async { st.send.lock().await.write_all(&tmp[..len as usize]).await })
+                .map_err(|e| E::Io(format!("ghi lỗi: {e}")))
+        })
     })
 }
 

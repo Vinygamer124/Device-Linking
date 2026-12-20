@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+### Sửa lỗi (độ mượt điều khiển từ xa)
+- Hình lúc mượt lúc giật dù đứng cạnh modem, giải phóng RAM thì đỡ rồi lại lag: giảm mạnh việc cấp phát bộ nhớ trên đường nhận/gửi (cầu nối Rust không còn tạo vùng đệm 64–128 KiB mới cho mỗi lần đọc/ghi; máy xem ghép khung bằng bộ đệm dùng lại thay vì ByteArrayOutputStream), nên bộ dọn rác ít chen vào hơn.
+- Bộ điều tiết bitrate bớt nhạy: ngưỡng nghẽn nới (320→450 ms, 180→260 ms), chỉ hạ bitrate khi nghẽn kéo dài, hạ nhẹ hơn (−15% thay vì −25%) và tăng lại chậm hơn, nên hình không còn đổi nét/mờ liên tục.
+- Bộ giải mã máy xem chịu được cụm khung đến dồn (15→30 khung chờ) thay vì bỏ sạch rồi chờ khung chính.
+- Runtime Rust dùng 3 luồng thay vì 2.
+
+### English
+- Smoothness: much less allocation on the send/receive path (Rust bridge reuses a per-thread scratch buffer; viewer assembles frames into a reusable buffer), gentler bitrate governor (wider congestion limits, needs sustained congestion, -15% steps, slower ramp-up), and a larger decoder backlog before dropping to the next key frame.
+
 ### Mới
 - Bluetooth chạy song song với Wi-Fi khi điều khiển từ xa (tuỳ chọn, bật ở CẢ HAI máy trong Cài đặt; hai máy cần ghép đôi một lần trong cài đặt Bluetooth của Android). Khi Wi-Fi đứng hơn 1,5 giây, hình ảnh (chất lượng thấp, không tiếng) và thao tác chạm tiếp tục qua Bluetooth rồi tự quay lại Wi-Fi khi ổn định 4 giây. Đường Bluetooth được mã hoá AES-256-GCM bằng khoá một lần lấy từ phiên Wi-Fi đã xác thực.
 - Quay màn hình tự động bằng Shizuku, KHÔNG hộp thoại hệ thống: chỉ quay trong lúc có thiết bị được phép đang điều khiển, hết phiên là tắt hẳn (công tắc riêng, mặc định tắt, trong mục Shizuku). Vẫn có thông báo + báo nổi + rung mỗi lần. Chưa có âm thanh ở chế độ này.

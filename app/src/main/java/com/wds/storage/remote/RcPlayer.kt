@@ -411,7 +411,10 @@ class RcPlayer {
     private companion object {
         const val TAG = "RcPlayer"
 
-        /** Tối đa chừng này khung chờ bộ giải mã (~0,25 giây ở 60 fps): quá thì bỏ để không dồn trễ. */
-        const val MAX_PENDING = 15
+        /**
+         * Tối đa chừng này khung chờ bộ giải mã (~0,5 giây ở 60 fps): quá thì bỏ để không dồn trễ. Trước đây 15 khung (~0,25 giây):
+         * Wi-Fi giao khung theo từng cụm nên cụm vừa phải đã bị coi là dồn, bỏ sạch rồi chờ khung chính => giật rõ.
+         */
+        const val MAX_PENDING = 30
     }
 }
