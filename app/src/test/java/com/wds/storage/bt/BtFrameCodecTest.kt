@@ -65,4 +65,28 @@ class BtFrameCodecTest {
         val second = host.seal(BtFrameCodec.KIND_PACKET, byteArrayOf(2))
         assertThrows(GeneralSecurityException::class.java) { client.open(second) }
     }
+
+    @Test
+    fun linkKeyDependsOnBothNoncesAndTheSessionKey() {
+        val hn = ByteArray(16) { (it + 1).toByte() }
+        val cn = ByteArray(16) { (it + 100).toByte() }
+        val k = BtFrameCodec.deriveLinkKey(key, hn, cn)
+        assertEquals(32, k.size)
+        assertArrayEquals(k, BtFrameCodec.deriveLinkKey(key, hn, cn)) // both ends derive the same key
+        assertEquals(false, k.contentEquals(BtFrameCodec.deriveLinkKey(key, ByteArray(16) { 9 }, cn)))
+        assertEquals(false, k.contentEquals(BtFrameCodec.deriveLinkKey(key, hn, ByteArray(16) { 9 })))
+        assertEquals(false, k.contentEquals(BtFrameCodec.deriveLinkKey(ByteArray(32) { 7 }, hn, cn)))
+    }
+
+    @Test
+    fun recordedConnectionCannotBeReplayedIntoANewOne() {
+        // Same session key, two different connections: a frame sealed for the first must fail on the second.
+        val k1 = BtFrameCodec.deriveLinkKey(key, ByteArray(16) { 1 }, ByteArray(16) { 2 })
+        val k2 = BtFrameCodec.deriveLinkKey(key, ByteArray(16) { 3 }, ByteArray(16) { 4 })
+        val recorded = BtFrameCodec(k1, isHost = false).seal(BtFrameCodec.KIND_JSON, "{\"t\":\"bt_hello\"}".toByteArray())
+        assertThrows(GeneralSecurityException::class.java) { BtFrameCodec(k2, isHost = true).open(recorded) }
+        // ...while the legitimate peer of the first connection opens it fine.
+        val (kind, _) = BtFrameCodec(k1, isHost = true).open(recorded)
+        assertEquals(BtFrameCodec.KIND_JSON, kind)
+    }
 }

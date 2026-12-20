@@ -698,4 +698,11 @@
     <string name="bluetooth_backup_link_failed">Không nối được Bluetooth dự phòng. Hãy ghép đôi hai máy trong cài đặt Bluetooth của Android trước và bật tuỳ chọn này ở cả hai máy.</string>
     <string name="wifi_unstable_switched_to_bluetooth">Wi-Fi không ổn định: đã chuyển sang Bluetooth (chất lượng thấp hơn)</string>
     <string name="wifi_stable_again_back_on_wifi">Wi-Fi đã ổn định: quay lại Wi-Fi</string>
+    <!-- Extra parallel backup links (LAN / USB / hotspot TCP) next to Bluetooth -->
+    <string name="backup_links_title">Đường dự phòng LAN / USB khi chia sẻ màn hình</string>
+    <string name="backup_links_toggle">Dùng thêm đường dự phòng song song với Wi-Fi</string>
+    <string name="backup_links_desc">Trong lúc bạn điều khiển thiết bị, app giữ thêm nhiều đường được mã hoá chạy song song: mỗi mạng mà hai máy cùng có là một đường (cùng Wi-Fi, cáp USB tethering, điểm phát Wi-Fi của máy, Ethernet). Khi đường chính bị đứng, hình ảnh, âm thanh và thao tác chạm chuyển sang đường dự phòng tốt nhất đang sống trong chừng một giây, rồi quay lại khi đường chính ổn định. Không cần ghép đôi. Hãy bật ở cả hai máy.</string>
+    <string name="backup_link_ready">Đã nối đường dự phòng: %1$s</string>
+    <string name="backup_link_failed">Không nối được đường dự phòng nào (Bluetooth, LAN hoặc USB). Chỉ dùng đường chính.</string>
+    <string name="switched_to_backup_link">Đường chính không ổn định: đã chuyển sang đường dự phòng (%1$s)</string>
 </resources>

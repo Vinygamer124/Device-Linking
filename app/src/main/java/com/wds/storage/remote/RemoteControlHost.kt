@@ -7,7 +7,8 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import com.wds.storage.bt.BtAssist
-import com.wds.storage.bt.BtChannel
+import com.wds.storage.bt.SecureChannel
+import com.wds.storage.bt.TcpAssist
 import com.wds.storage.bt.BtFrameCodec
 import com.wds.storage.bt.BtSession
 import com.wds.storage.device.SettingsStore
@@ -30,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -54,6 +56,7 @@ class RemoteControlHost(
     private val priv: ShizukuGate,
     private val mute: HostMute,
     private val bt: BtAssist,
+    private val tcp: TcpAssist,
 ) {
     private val appCtx = app.applicationContext
     private val power = app.applicationContext.getSystemService(PowerManager::class.java)
@@ -114,6 +117,7 @@ class RemoteControlHost(
             conn.send(jsonOf("t" to "rc_denied", "reason" to "busy"))
             return
         }
+        var tcpServer: ServerSocket? = null
         try {
             val cap = existing ?: startAutoCapture(controllerName)
             if (cap == null) {
@@ -128,7 +132,13 @@ class RemoteControlHost(
             if (cap.paused) resumeCapture(cap)
             val (w, h) = cap.size.value
             // Bluetooth side link (opt-in on both phones): the session secret travels only inside this authenticated reply.
-            val btSession = if (btWanted && bt.available()) BtSession.create() else null
+            // Side links (opt-in on both phones): Bluetooth and/or TCP on every shared network. The secret travels only in this reply.
+            val offerBt = btWanted && bt.available()
+            val ips = if (btWanted && tcp.available()) tcp.localAddresses() else emptyList()
+            tcpServer = if (ips.isNotEmpty()) tcp.open() else null
+            val btSession = if (offerBt || tcpServer != null) {
+                BtSession.create(bt = offerBt, tcpPort = tcpServer?.localPort ?: 0, tcpIps = if (tcpServer != null) ips else emptyList())
+            } else null
             val paths = btSession?.let { RcHostPaths() }
             userQuality = RcQuality.AUTO
             val okReply = jsonOf("t" to "rc_ok", "w" to w, "h" to h)
@@ -156,7 +166,7 @@ class RemoteControlHost(
                     val wifiWriter = if (paths != null) launch(Dispatchers.IO) { wifiWriteLoop(conn, cap, sendLock, paths) } else null
                     val audioWriter = launch(Dispatchers.IO) { audioLoop(conn, cap, sendLock, paths) }
                     val gov = launch(Dispatchers.Default) { governor(cap) }
-                    val btJob = if (btSession != null && paths != null) launch(Dispatchers.IO) { btSupervisor(conn, cap, controllerFp, btSession, paths) } else null
+                    val btJob = if (btSession != null && paths != null) launch(Dispatchers.IO) { sideSupervisor(conn, cap, controllerFp, btSession, paths, tcpServer) } else null
                     try {
                         readLoop(conn, cap, controllerFp, paths)
                     } finally {
@@ -165,17 +175,20 @@ class RemoteControlHost(
                         audioWriter.cancel()
                         gov.cancel()
                         btJob?.cancel()
-                        paths?.bt?.close() // unblocks the Bluetooth reader
+                        // Unblock every side-link reader; a link still in its handshake sees [RcHostPaths.closed] and closes itself.
+                        paths?.let { p -> p.closed = true; p.links.forEach { it.close() } }
+                        runCatching { tcpServer?.close() }
                         conn.close() // mở khóa luồng ghi đang chặn trên socket
                     }
                 }
             } finally {
-                if (paths?.onBt == true && cap.alive) cap.setQuality(userQuality) // do not leave the Bluetooth tier behind
+                if (paths?.active?.lowBandwidth == true && cap.alive) cap.setQuality(userQuality) // do not leave the Bluetooth tier behind
                 cap.removeViewer()
             }
         } catch (e: IOException) {
             // Bên điều khiển đóng kết nối, rớt mạng hoặc quá hạn: phiên kết thúc bình thường.
         } finally {
+            runCatching { tcpServer?.close() }
             currentConn = null
             // Quay tự động chỉ sống trong phiên: hết phiên là dừng hẳn, không để quay "chờ" khi không ai xem.
             if (autoOwned) stopAutoCapture()
@@ -336,7 +349,18 @@ class RemoteControlHost(
         try {
             while (true) {
                 val u = cap.audioOut.receiveCatching().getOrNull() ?: return
-                if (paths?.onBt == true) continue // no room for audio on the Bluetooth link: video and input first
+                val side = paths?.active
+                if (side != null) {
+                    // Bluetooth has no room for audio (video and input first); a TCP side link carries it like the main stream does.
+                    if (!side.carriesAudio) continue
+                    try {
+                        for (p in u.parts) side.sendPacket(p, 0, p.size)
+                        cap.onSent(u)
+                    } catch (e: IOException) {
+                        side.close() // the monitor notices the dead link and moves the stream
+                    }
+                    continue
+                }
                 lock.withLock {
                     for (p in u.parts) conn.sendFrame(p, 0, p.size)
                     conn.flush()
@@ -364,7 +388,7 @@ class RemoteControlHost(
     /**
      * Multi-path replacement of [writeLoop] (used only when a Bluetooth side link was negotiated). It never blocks on Wi-Fi:
      * video goes to a tiny queue drained by [wifiWriteLoop]; if that queue is full Wi-Fi is stalled, the unit is dropped and a
-     * fresh key frame requested. While [RcHostPaths.onBt] is set, units go straight to Bluetooth instead.
+     * fresh key frame requested. While [RcHostPaths.active] is set, units go straight to that side link instead.
      */
     private suspend fun writeLoopMulti(conn: PeerConnection, cap: ScreenCapture, lock: Mutex, paths: RcHostPaths) {
         val oldPrio = Process.getThreadPriority(Process.myTid())
@@ -386,15 +410,16 @@ class RemoteControlHost(
                     }
                 } else if (r.isClosed) {
                     val end = packetOf(Rc.PKT_END, "capture_stopped")
-                    paths.bt?.takeIf { paths.onBt }?.let { runCatching { it.sendPacket(end, 0, end.size) } }
+                    paths.active?.let { runCatching { it.sendPacket(end, 0, end.size) } }
                     paths.wifiQ.trySend(RcHostPaths.WifiItem(controlUnit(end), false, paths.epoch))
                     delay(300) // let the Wi-Fi writer flush the end marker before the session is torn down
                     return
                 } else {
                     val u = r.getOrNull() ?: continue
                     cap.onDequeued(u)
-                    if (paths.onBt) {
-                        if (!sendUnitBt(u, cap, paths)) delay(20)
+                    val side = paths.active
+                    if (side != null) {
+                        if (!sendUnitSide(u, cap, side)) delay(20)
                     } else if (paths.wifiQ.trySend(RcHostPaths.WifiItem(u, true, paths.epoch)).isFailure) {
                         // Wi-Fi writer is stuck: drop rather than let latency pile up; the monitor decides about Bluetooth.
                         cap.onDropped(u)
@@ -432,15 +457,14 @@ class RemoteControlHost(
         }
     }
 
-    private fun sendUnitBt(u: RcUnit, cap: ScreenCapture, paths: RcHostPaths): Boolean {
-        val ch = paths.bt ?: return false
+    private fun sendUnitSide(u: RcUnit, cap: ScreenCapture, ch: SecureChannel): Boolean {
         return try {
             for (p in u.parts) ch.sendPacket(p, 0, p.size)
             cap.onSent(u)
             true
         } catch (e: IOException) {
             cap.onDropped(u)
-            ch.close() // the monitor sees the dead link and returns to Wi-Fi
+            ch.close() // the monitor sees the dead link and moves the stream to the next path
             false
         }
     }
@@ -450,8 +474,8 @@ class RemoteControlHost(
         while (true) {
             val n = notes.peek() ?: return
             val pkt = packetOf(Rc.PKT_NOTE, n)
-            val ok = if (paths.onBt) {
-                val ch = paths.bt
+            val ok = if (paths.onSide) {
+                val ch = paths.active
                 ch != null && runCatching { ch.sendPacket(pkt, 0, pkt.size) }.isSuccess
             } else {
                 paths.wifiQ.trySend(RcHostPaths.WifiItem(controlUnit(pkt), false, paths.epoch)).isSuccess
@@ -462,53 +486,54 @@ class RemoteControlHost(
     }
 
     /**
-     * Brings the Bluetooth link up (waits for the viewer to connect), then watches both paths every [MONITOR_MS]:
-     *  - Wi-Fi silent for [Rc.WIFI_STALL_MS] and Bluetooth alive -> switch the stream to Bluetooth (low-quality tier);
-     *  - Wi-Fi healthy again for [WIFI_RECOVER_MS], or Bluetooth died -> switch back to Wi-Fi;
-     *  - neither path delivered anything for [Rc.HOST_READ_TIMEOUT_MS] -> end the session (same as the old Wi-Fi-only timeout).
+     * Brings the side links up, then watches the main stream and every side link each [MONITOR_MS]:
+     *  - Bluetooth: waits once for the viewer to connect (it is a one-shot RFCOMM server);
+     *  - TCP: accepts connections for the whole session, so a link that drops is simply re-dialed by the viewer;
+     *  - main stream silent for [Rc.WIFI_STALL_MS] and a side link alive -> move the stream to the best live side link;
+     *  - active side link died or a better one appeared (e.g. a USB cable) -> move again;
+     *  - main stream healthy again for [WIFI_RECOVER_MS], or no side link left -> back to the main stream;
+     *  - nothing delivered anything for [Rc.HOST_READ_TIMEOUT_MS] -> end the session (same as the old Wi-Fi-only timeout).
      */
-    private suspend fun btSupervisor(conn: PeerConnection, cap: ScreenCapture, fp: String, session: BtSession, paths: RcHostPaths) {
+    private suspend fun sideSupervisor(
+        conn: PeerConnection, cap: ScreenCapture, fp: String, session: BtSession, paths: RcHostPaths, tcpServer: ServerSocket?,
+    ) {
         kotlinx.coroutines.coroutineScope {
-            launch(Dispatchers.IO) {
+            if (session.bt && bt.available()) launch(Dispatchers.IO) {
                 val ch = bt.accept(session, BT_ACCEPT_MS) ?: return@launch
-                paths.bt = ch
-                try {
-                    while (true) {
-                        val (kind, data) = ch.receive()
-                        if (kind != BtFrameCodec.KIND_JSON) continue
-                        if (!handleMessage(JSONObject(String(data, Charsets.UTF_8)), cap, fp, paths)) {
-                            conn.close() // bye / permission revoked arriving over Bluetooth ends the whole session
-                            return@launch
-                        }
-                    }
-                } catch (e: IOException) {
-                    // link lost; the monitor notices
-                } finally {
-                    ch.close()
-                }
+                ch.id = "bt"
+                runLink(ch, conn, cap, fp, paths)
+            }
+            if (tcpServer != null) launch(Dispatchers.IO) {
+                tcp.acceptLoop(tcpServer, session.key) { ch -> runLink(ch, conn, cap, fp, paths) }
             }
             var lastHb = 0L
             while (true) {
                 delay(MONITOR_MS)
                 val now = SystemClock.uptimeMillis()
-                val ch = paths.bt?.takeIf { !it.closed }
                 val wifiAge = now - paths.lastWifiRxAt
-                val btFresh = ch != null && now - ch.lastRxAt < BT_FRESH_MS
-                if (ch != null && !paths.onBt && now - lastHb >= Rc.PATH_HB_MS) {
+                val fresh = paths.fresh(now, SIDE_FRESH_MS)
+                val best = fresh.firstOrNull()
+                if (now - lastHb >= Rc.PATH_HB_MS) {
                     lastHb = now
-                    runCatching { ch.sendJson(jsonOf("t" to "hb")) } // while Bluetooth carries video, video + acks prove it is alive
+                    // While a link carries video, video + acks prove it is alive; the others get a tiny heartbeat.
+                    for (l in paths.links) if (l !== paths.active && !l.closed) runCatching { l.sendJson(jsonOf("t" to "hb")) }
                 }
-                if (!paths.onBt) {
-                    if (wifiAge > Rc.WIFI_STALL_MS && btFresh && ch != null) switchToBt(cap, ch, paths)
-                } else if (!btFresh) {
-                    switchToWifi(cap, null, paths)
+                val act = paths.active
+                if (act == null) {
+                    if (wifiAge > Rc.WIFI_STALL_MS && best != null) switchToSide(cap, best, paths)
+                } else if (act !in fresh) {
+                    // The link carrying the stream died: another live one if the main stream is still down, else back to the main stream.
+                    if (wifiAge > Rc.WIFI_STALL_MS && best != null) switchToSide(cap, best, paths) else switchToWifi(cap, paths)
                 } else if (wifiAge < Rc.WIFI_STALL_MS) {
                     if (paths.wifiGoodSince == 0L) paths.wifiGoodSince = now
-                    if (now - paths.wifiGoodSince >= WIFI_RECOVER_MS) switchToWifi(cap, ch, paths)
+                    if (now - paths.wifiGoodSince >= WIFI_RECOVER_MS) switchToWifi(cap, paths)
                 } else {
                     paths.wifiGoodSince = 0L
+                    // Still on the backup: if a better link came up (USB plugged in), move up to it.
+                    if (best != null && best.priority < act.priority) switchToSide(cap, best, paths)
                 }
-                if (wifiAge > Rc.HOST_READ_TIMEOUT_MS && !(paths.onBt && btFresh)) {
+                val cur = paths.active
+                if (wifiAge > Rc.HOST_READ_TIMEOUT_MS && !(cur != null && cur in fresh)) {
                     conn.close()
                     return@coroutineScope
                 }
@@ -516,29 +541,58 @@ class RemoteControlHost(
         }
     }
 
-    private fun switchToBt(cap: ScreenCapture, ch: BtChannel, paths: RcHostPaths) {
+    /** One side link for its whole life: register it, read the controller's messages from it, unregister it. Blocking. */
+    private fun runLink(ch: SecureChannel, conn: PeerConnection, cap: ScreenCapture, fp: String, paths: RcHostPaths) {
+        // The controller re-dials a dead link before we noticed it died: the newest one wins.
+        paths.links.filter { it.id == ch.id }.forEach { it.close(); paths.links.remove(it) }
+        paths.links.add(ch)
+        if (paths.closed) { // the session ended while this link was still in its handshake
+            ch.close()
+            paths.links.remove(ch)
+            return
+        }
+        try {
+            while (true) {
+                val (kind, data) = ch.receive()
+                if (kind != BtFrameCodec.KIND_JSON) continue
+                if (!handleMessage(JSONObject(String(data, Charsets.UTF_8)), cap, fp, paths)) {
+                    conn.close() // bye / permission revoked arriving over a side link ends the whole session
+                    return
+                }
+            }
+        } catch (e: Exception) {
+            // link lost; the monitor notices
+        } finally {
+            ch.close()
+            paths.links.remove(ch)
+        }
+    }
+
+    /** Quality tier of the stream while it runs over [ch]: Bluetooth is slow, a TCP link carries what the viewer chose. */
+    private fun tierFor(ch: SecureChannel): RcQuality = if (ch.lowBandwidth) RcQuality.BT else userQuality
+
+    private fun switchToSide(cap: ScreenCapture, ch: SecureChannel, paths: RcHostPaths) {
         paths.epoch++
         paths.wifiGoodSince = 0L
         cap.pathReset()
-        val note = packetOf(Rc.PKT_NOTE, "path:bt:${paths.epoch}")
-        // The note must be the FIRST thing on Bluetooth: it tells the viewer to start listening there.
+        val note = packetOf(Rc.PKT_NOTE, "path:${ch.id}:${paths.epoch}")
+        // The note must be the FIRST thing on the new link: it tells the viewer to start listening there.
         if (runCatching { ch.sendPacket(note, 0, note.size) }.isFailure) return
-        paths.onBt = true
-        cap.setQuality(RcQuality.BT)
+        paths.active = ch
+        cap.setQuality(tierFor(ch))
         cap.requestKeyFrame()
     }
 
-    private fun switchToWifi(cap: ScreenCapture, ch: BtChannel?, paths: RcHostPaths) {
+    private fun switchToWifi(cap: ScreenCapture, paths: RcHostPaths) {
         paths.epoch++
         paths.wifiGoodSince = 0L
         cap.pathReset()
         val text = "path:wifi:${paths.epoch}"
-        ch?.let { c ->
-            val note = packetOf(Rc.PKT_NOTE, text)
-            runCatching { c.sendPacket(note, 0, note.size) }
-        }
-        notes.add(text) // also over Wi-Fi: the viewer may have lost Bluetooth first
-        paths.onBt = false
+        val note = packetOf(Rc.PKT_NOTE, text)
+        // Over every live side link too: the viewer may have lost the main stream first and be listening on any of them.
+        for (l in paths.links) if (!l.closed) runCatching { l.sendPacket(note, 0, note.size) }
+        notes.add(text)
+        paths.active = null
         cap.setQuality(userQuality)
         cap.requestKeyFrame()
     }
@@ -587,7 +641,7 @@ class RemoteControlHost(
                 val q = RcQuality.byId(m.optString("q"))
                 if (q != RcQuality.BT) { // the Bluetooth tier is the host's own call, never a viewer's choice
                     userQuality = q
-                    if (paths?.onBt != true) cap.setQuality(q)
+                    if (paths?.active?.lowBandwidth != true) cap.setQuality(q)
                 }
             }
             "idr" -> {
@@ -883,8 +937,8 @@ class RemoteControlHost(
         const val BT_ACCEPT_MS = 20_000L
         const val MONITOR_MS = 250L
 
-        /** Bluetooth counts as alive if any frame (heartbeat, ack, input) arrived this recently. */
-        const val BT_FRESH_MS = 2_500L
+        /** A side link counts as alive if any frame (heartbeat, ack, input) arrived this recently. */
+        const val SIDE_FRESH_MS = 2_500L
 
         /** Wi-Fi must stay healthy this long before the stream leaves Bluetooth again (avoids flapping). */
         const val WIFI_RECOVER_MS = 4_000L

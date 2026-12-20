@@ -154,6 +154,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** Bluetooth side link for remote control (opt-in). */
     val btAssist: StateFlow<Boolean> = c.settings.btAssist
     fun setBtAssist(on: Boolean) = c.settings.setBtAssist(on)
+
+    /** LAN / USB / hotspot side links for remote control (on by default). */
+    val tcpAssist: StateFlow<Boolean> = c.settings.tcpAssist
+    fun setTcpAssist(on: Boolean) = c.settings.setTcpAssist(on)
     val pairedCount: StateFlow<Int> = c.deviceRepository.devices
         .map { list -> list.count { !it.isLocal } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -378,6 +382,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
                 GlassGroup { Column(Modifier.padding(16.dp)) { TransferSection(s.autoDeleteSource) { v -> vm.update { it.copy(autoDeleteSource = v) } } } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { UsbSection() } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { BackupLinksSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { RendezvousSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { DiagnosticsSection(vm) } }
@@ -634,6 +639,16 @@ private fun TransferSection(autoDelete: Boolean, onChange: (Boolean) -> Unit) {
             onDismiss = { confirm = false },
             onConfirm = { onChange(true); confirm = false },
         )
+    }
+}
+
+@Composable
+private fun BackupLinksSection(vm: SettingsViewModel) {
+    val on by vm.tcpAssist.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(Loc.t(R.string.backup_links_title), style = MaterialTheme.typography.titleMedium)
+        ToggleRow(Loc.t(R.string.backup_links_toggle), on) { v -> vm.setTcpAssist(v) }
+        Text(Loc.t(R.string.backup_links_desc), style = MaterialTheme.typography.bodySmall)
     }
 }
 

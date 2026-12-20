@@ -194,11 +194,11 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
                     "mute:error" -> _notice.value = Loc.t(R.string.the_other_device_couldn_t_mute)
                     // Máy kia tạm dừng quay vì lâu không thao tác / máy ngủ (cho nguội); chạm là tự quay tiếp. Hình cuối giữ nguyên.
                     "cap:paused" -> _notice.value = Loc.t(R.string.recording_paused_to_save_power_touch)
-                    // Bluetooth side link (runs next to Wi-Fi): tell the user when it comes up and when the stream changes path.
-                    "bt:on" -> _notice.value = Loc.t(R.string.bluetooth_backup_link_ready)
-                    "bt:failed" -> _notice.value = Loc.t(R.string.bluetooth_backup_link_failed)
-                    else -> if (note.startsWith("path:bt")) _notice.value = Loc.t(R.string.wifi_unstable_switched_to_bluetooth)
+                    // Side links (Bluetooth / LAN / USB, run next to the main link): tell the user when one comes up and when the stream moves.
+                    "bt:failed", "link:failed" -> _notice.value = Loc.t(R.string.backup_link_failed)
+                    else -> if (note.startsWith("link:on:")) _notice.value = Loc.t(R.string.backup_link_ready, linkLabel(note.substringAfterLast(':')))
                     else if (note.startsWith("path:wifi")) _notice.value = Loc.t(R.string.wifi_stable_again_back_on_wifi)
+                    else if (note.startsWith("path:")) _notice.value = Loc.t(R.string.switched_to_backup_link, linkLabel(note.split(':').getOrElse(1) { "" }))
                     else if (note.startsWith("touch:error")) _notice.value = when (note.substringAfterLast(':')) {
                         "7" -> Loc.t(R.string.no_touchscreen_found_in_dev_input)
                         "8" -> Loc.t(R.string.the_other_device_doesn_t_allow_3)
@@ -796,4 +796,11 @@ private fun ToolTile(t: Tool, height: Dp, modifier: Modifier = Modifier) {
             Text(it, color = fg.copy(alpha = 0.7f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Display name of a side-link kind as reported in `link:on:<kind>` / `path:<kind>:<epoch>` notes. */
+private fun linkLabel(kind: String): String = when (kind) {
+    "bt" -> "Bluetooth"
+    "usb" -> "USB"
+    else -> "LAN"
 }

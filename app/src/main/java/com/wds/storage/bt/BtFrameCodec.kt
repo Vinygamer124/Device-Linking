@@ -2,6 +2,7 @@ package com.wds.storage.bt
 
 import java.security.GeneralSecurityException
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
@@ -55,6 +56,21 @@ class BtFrameCodec(key: ByteArray, private val isHost: Boolean) {
     }
 
     companion object {
+        /**
+         * Key of ONE TCP side-link connection: HMAC-SHA256(sessionKey, "WDS-LINK-1" || hostNonce || clientNonce).
+         * The session key is shared by every side link of a session, but each connection starts its frame counters at 0.
+         * Mixing in two fresh random nonces (one from each end) gives every connection its own key, so a recorded
+         * connection can never be replayed into a new one.
+         */
+        fun deriveLinkKey(sessionKey: ByteArray, hostNonce: ByteArray, clientNonce: ByteArray): ByteArray {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(sessionKey, "HmacSHA256"))
+            mac.update("WDS-LINK-1".toByteArray(Charsets.US_ASCII))
+            mac.update(hostNonce)
+            mac.update(clientNonce)
+            return mac.doFinal()
+        }
+
         const val KIND_JSON = 1
         const val KIND_PACKET = 2
 

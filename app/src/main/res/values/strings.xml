@@ -698,4 +698,11 @@
     <string name="bluetooth_backup_link_failed">Couldn\'t set up the Bluetooth backup link. Pair the two phones in Android\'s Bluetooth settings first and turn this option on for both.</string>
     <string name="wifi_unstable_switched_to_bluetooth">Wi-Fi is unstable: switched to Bluetooth (lower quality)</string>
     <string name="wifi_stable_again_back_on_wifi">Wi-Fi is stable again: back on Wi-Fi</string>
+    <!-- Extra parallel backup links (LAN / USB / hotspot TCP) next to Bluetooth -->
+    <string name="backup_links_title">LAN / USB backup links for screen sharing</string>
+    <string name="backup_links_toggle">Use extra backup links alongside Wi-Fi</string>
+    <string name="backup_links_desc">While you control a device, keeps additional encrypted links open in parallel: one per network the two phones share (the same Wi-Fi, a USB tethering cable, a phone hotspot, Ethernet). If the main link stalls, the picture, sound and touches move to the best live backup within about a second and return when the main link is stable. Needs no pairing. Turn it on on both phones.</string>
+    <string name="backup_link_ready">Backup link ready: %1$s</string>
+    <string name="backup_link_failed">No backup link could be set up (Bluetooth, LAN or USB). Using the main link only.</string>
+    <string name="switched_to_backup_link">Main link is unstable: switched to backup (%1$s)</string>
 </resources>

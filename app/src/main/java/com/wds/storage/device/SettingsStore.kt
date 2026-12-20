@@ -220,6 +220,19 @@ class SettingsStore(context: Context) {
         _btAssist.value = on
     }
 
+    private val _tcpAssist = MutableStateFlow(prefs.getBoolean(KEY_TCP_ASSIST, true))
+
+    /**
+     * Owner switch: run extra encrypted TCP side links (LAN, USB tethering, hotspot, Ethernet: one per network interface) next
+     * to Wi-Fi during remote-control sessions (see TcpAssist). Default ON: no pairing and no permission needed.
+     */
+    val tcpAssist: StateFlow<Boolean> = _tcpAssist
+
+    fun setTcpAssist(on: Boolean) {
+        prefs.edit().putBoolean(KEY_TCP_ASSIST, on).apply()
+        _tcpAssist.value = on
+    }
+
     /** Bluetooth address that worked last time for the paired device [fp] (null = never connected). */
     fun btPeer(fp: String): String? = prefs.getString(KEY_BT_PEER_PREFIX + fp, null)
 
@@ -229,6 +242,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_BT_ASSIST = "bt_assist"
+        const val KEY_TCP_ASSIST = "tcp_assist"
         const val KEY_BT_PEER_PREFIX = "bt_peer_"
         const val KEY_ID = "device_id"
         const val KEY_NAME = "device_name"

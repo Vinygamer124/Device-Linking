@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+### Tính năng mới: nhiều đường truyền dự phòng song song
+- Ngoài Wi-Fi/Iroh (đường chính) và Bluetooth, thêm các đường TCP mã hoá chạy song song: mỗi mạng hai máy cùng có (cùng Wi-Fi, cáp USB tethering, hotspot, Ethernet) là một đường riêng. Máy bị điều khiển chọn đường còn sống tốt nhất (cáp USB > LAN/hotspot > Bluetooth), nhảy lên đường tốt hơn khi có, và về đường chính khi nó ổn định 4 giây. Đường TCP giữ chất lượng đã chọn và vẫn có tiếng; đường rớt được nối lại tự động.
+- Bảo mật: mỗi kết nối có khoá riêng dẫn xuất từ khoá phiên và hai nonce ngẫu nhiên (không phát lại được), phải chứng minh khoá trong 5 giây; cổng chỉ mở trong lúc có phiên điều khiển.
+- Cài đặt mới "Đường dự phòng LAN / USB" (mặc định bật, bật ở cả hai máy).
+
+### English
+- Parallel backup links: besides the main Wi-Fi/Iroh stream and Bluetooth, one encrypted TCP link per shared network (LAN, USB tethering, hotspot, Ethernet). Failover/failback picks the best live link (USB > LAN > Bluetooth), TCP links keep the chosen quality and audio, dropped links are re-dialed. Per-connection keys (HMAC of session key + two nonces) prevent replay. New setting "LAN / USB backup links" (default on, enable on both phones).
+
 ### Sửa lỗi (độ mượt điều khiển từ xa)
 - Hình lúc mượt lúc giật dù đứng cạnh modem, giải phóng RAM thì đỡ rồi lại lag: giảm mạnh việc cấp phát bộ nhớ trên đường nhận/gửi (cầu nối Rust không còn tạo vùng đệm 64–128 KiB mới cho mỗi lần đọc/ghi; máy xem ghép khung bằng bộ đệm dùng lại thay vì ByteArrayOutputStream), nên bộ dọn rác ít chen vào hơn.
 - Bộ điều tiết bitrate bớt nhạy: ngưỡng nghẽn nới (320→450 ms, 180→260 ms), chỉ hạ bitrate khi nghẽn kéo dài, hạ nhẹ hơn (−15% thay vì −25%) và tăng lại chậm hơn, nên hình không còn đổi nét/mờ liên tục.

@@ -69,8 +69,9 @@ class AppContainer(private val app: Application) {
     val privGate = com.wds.storage.priv.ShizukuGate(app, settings)
     val hostMute = com.wds.storage.remote.HostMute(app)
     val btAssist = com.wds.storage.bt.BtAssist(app, settings)
-    val remoteHost = RemoteControlHost(app, settings, privGate, hostMute, btAssist)
-    val remoteClient = RemoteControlClient(dialer, db.deviceDao(), btAssist)
+    val tcpAssist = com.wds.storage.bt.TcpAssist(settings)
+    val remoteHost = RemoteControlHost(app, settings, privGate, hostMute, btAssist, tcpAssist)
+    val remoteClient = RemoteControlClient(dialer, db.deviceDao(), btAssist, tcpAssist)
     val locationHost = LocationHost(app, settings)
     val locationClient = LocationClient(dialer, db.deviceDao())
     /** Kiểm tra bản mới trên GitHub Releases (kho lấy từ BuildConfig.UPDATE_REPO; trống = tắt). */

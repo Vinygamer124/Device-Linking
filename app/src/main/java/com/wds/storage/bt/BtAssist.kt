@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -35,20 +36,42 @@ import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.UUID
 
-/** Per-session secret: a random RFCOMM service UUID plus the AES key. Travels only inside the Iroh `rc_ok` reply. */
-class BtSession(val uuid: UUID, val key: ByteArray) {
+/**
+ * Per-session secret: a random RFCOMM service UUID plus the AES key. Travels only inside the Iroh `rc_ok` reply.
+ * It also carries what the controlled device OFFERS as side links: Bluetooth ([bt]) and/or a TCP port with the IPv4
+ * addresses it can be reached on ([tcpPort], [tcpIps]: one address per network interface, so USB / hotspot / LAN each
+ * become an independent path).
+ */
+class BtSession(
+    val uuid: UUID,
+    val key: ByteArray,
+    val bt: Boolean = true,
+    val tcpPort: Int = 0,
+    val tcpIps: List<String> = emptyList(),
+) {
     fun toJson(): JSONObject = JSONObject()
         .put("u", uuid.toString())
         .put("k", Base64.encodeToString(key, Base64.NO_WRAP))
+        .put("b", bt)
+        .apply {
+            if (tcpPort > 0 && tcpIps.isNotEmpty()) {
+                put("tp", tcpPort)
+                put("ti", JSONArray(tcpIps))
+            }
+        }
 
     companion object {
-        fun create(): BtSession = BtSession(UUID.randomUUID(), ByteArray(32).also { SecureRandom().nextBytes(it) })
+        fun create(bt: Boolean = true, tcpPort: Int = 0, tcpIps: List<String> = emptyList()): BtSession =
+            BtSession(UUID.randomUUID(), ByteArray(32).also { SecureRandom().nextBytes(it) }, bt, tcpPort, tcpIps)
 
         fun parse(o: JSONObject?): BtSession? {
             o ?: return null
             return try {
                 val key = Base64.decode(o.getString("k"), Base64.NO_WRAP)
-                if (key.size != 32) null else BtSession(UUID.fromString(o.getString("u")), key)
+                if (key.size != 32) return null
+                val arr = o.optJSONArray("ti")
+                val ips = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+                BtSession(UUID.fromString(o.getString("u")), key, o.optBoolean("b", true), o.optInt("tp", 0), ips)
             } catch (e: Exception) {
                 null
             }
@@ -58,70 +81,10 @@ class BtSession(val uuid: UUID, val key: ByteArray) {
 
 /** One authenticated + encrypted Bluetooth (RFCOMM) link to the other device. */
 class BtChannel internal constructor(
-    private val socket: BluetoothSocket,
+    socket: BluetoothSocket,
     key: ByteArray,
     isHost: Boolean,
-) : Closeable {
-    private val codec = BtFrameCodec(key, isHost)
-    private val input = DataInputStream(BufferedInputStream(socket.inputStream, 32 * 1024))
-    private val output = DataOutputStream(BufferedOutputStream(socket.outputStream, 16 * 1024))
-    private val sendLock = Any()
-
-    /** Last time any valid frame arrived (for liveness; the peer sends a heartbeat at least every second). */
-    @Volatile var lastRxAt = SystemClock.uptimeMillis()
-        private set
-
-    @Volatile var closed = false
-        private set
-
-    fun sendJson(m: JSONObject) {
-        val b = m.toString().toByteArray(Charsets.UTF_8)
-        sendSealed(BtFrameCodec.KIND_JSON, b, 0, b.size)
-    }
-
-    /** One Rc packet, byte-for-byte what would travel as a QUIC frame: `[type][payload]`. */
-    fun sendPacket(buf: ByteArray, off: Int, len: Int) = sendSealed(BtFrameCodec.KIND_PACKET, buf, off, len)
-
-    private fun sendSealed(kind: Int, buf: ByteArray, off: Int, len: Int) {
-        if (len > MAX_PLAIN) throw IOException("bt frame too large")
-        synchronized(sendLock) {
-            if (closed) throw IOException("bt closed")
-            val s = codec.seal(kind, buf, off, len)
-            output.writeInt(s.size)
-            output.write(s)
-            output.flush()
-        }
-    }
-
-    /** Blocks until a frame arrives. Throws IOException on close, corruption or forgery. */
-    fun receive(): Pair<Int, ByteArray> {
-        val n = input.readInt()
-        if (n !in (BtFrameCodec.OVERHEAD + 1)..(MAX_PLAIN + BtFrameCodec.OVERHEAD)) throw IOException("bad bt frame length $n")
-        val b = ByteArray(n)
-        input.readFully(b)
-        val r = try {
-            codec.open(b)
-        } catch (e: GeneralSecurityException) {
-            throw IOException("bt frame rejected")
-        }
-        lastRxAt = SystemClock.uptimeMillis()
-        return r
-    }
-
-    fun receiveJson(): JSONObject? {
-        val (kind, data) = receive()
-        return if (kind == BtFrameCodec.KIND_JSON) JSONObject(String(data, Charsets.UTF_8)) else null
-    }
-
-    override fun close() {
-        closed = true
-        runCatching { socket.close() }
-    }
-
-    private companion object {
-        const val MAX_PLAIN = 128 * 1024
-    }
-}
+) : SecureChannel(socket.inputStream, socket.outputStream, key, isHost, { socket.close() }, SecureChannel.KIND_BT, 2, false)
 
 /**
  * Bluetooth side link that runs IN PARALLEL with the Wi-Fi/Iroh session (see RemoteControlHost / RcSession).

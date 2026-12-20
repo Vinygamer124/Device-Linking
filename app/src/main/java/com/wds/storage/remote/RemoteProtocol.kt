@@ -25,12 +25,19 @@ import com.wds.storage.network.Frames
  *    `{"t":"hostmute","on":true|false}` (tắt loa máy kia để chỉ bên xem nghe),
  *    `{"t":"audio","on":true|false}`, `{"t":"ack","b":tổng byte đã nhận,"e":epoch}` (mỗi ~100 ms, để máy kia đo độ trễ mạng thật), `{"t":"ping"}`, `{"t":"hb"}`, `{"t":"bye"}`.
  *
- *  Bluetooth bên cạnh Wi-Fi (tuỳ chọn, chỉ chế độ video): A thêm `"bt":true` vào `rc_open`; B (nếu đã bật) trả `rc_ok` kèm
- *    `"bt":{"u":<UUID RFCOMM dùng một lần>,"k":<khoá AES-256 base64>}` rồi nghe RFCOMM. A nối tới B qua Bluetooth (hai máy phải đã
- *    ghép đôi trong cài đặt hệ thống), mọi khung được mã hoá AES-GCM bằng khoá đó (xem BtFrameCodec). Hai bên gửi `hb` trên CẢ hai đường.
- *    Wi-Fi vẫn là đường chính; khi B không nhận được gì từ Wi-Fi > [WIFI_STALL_MS] thì B gửi PKT_NOTE `path:bt:<epoch>` qua Bluetooth rồi
- *    chuyển luồng hình sang Bluetooth ở mức [RcQuality.BT] (bỏ tiếng); khi Wi-Fi ổn lại thì `path:wifi:<epoch>`. A chỉ nhận hình/tiếng từ đường
- *    đang hoạt động, đặt lại bộ đếm byte `ack` theo epoch. Toạ độ chuẩn hoá theo toàn màn hình máy B.
+ *  Nhiều đường dự phòng song song với Wi-Fi/Iroh (tuỳ chọn, chỉ chế độ video): A thêm `"bt":true` vào `rc_open` (nghĩa là "A hỗ trợ đường phụ");
+ *    B (nếu chủ máy đã bật ít nhất một loại) trả `rc_ok` kèm `"bt":{"u":<UUID RFCOMM dùng một lần>,"k":<khoá AES-256 base64>,"b":<B có
+ *    mở Bluetooth không>,"tp":<cổng TCP>,"ti":[<IPv4 của từng giao diện mạng của B>]}`. Mỗi đường phụ là một kết nối mã hoá AES-GCM (BtFrameCodec):
+ *      - Bluetooth RFCOMM (hai máy đã ghép đôi): khoá là `k`.
+ *      - TCP, MỖI địa chỉ trong `ti` mà A có chung mạng con (Wi-Fi LAN, cáp USB tethering, hotspot, Ethernet) là MỘT đường riêng: B gửi 16 byte
+ *        ngẫu nhiên, A trả 16 byte ngẫu nhiên, khoá của kết nối = HMAC-SHA256(k, "WDS-LINK-1"||nonceB||nonceA) (mỗi kết nối một khoá, không phát lại
+ *        được); rồi A gửi `bt_hello` đã mã hoá, B trả `bt_ok`. Đường rớt thì A tự nối lại (lùi dần tới 8 giây).
+ *    Tên đường: `bt` hoặc `ip-<IPv4 của B>` (cả hai bên suy ra như nhau, không cần bắt tay thêm). Hai bên gửi `hb` trên MỌI đường.
+ *    Wi-Fi vẫn là đường chính; khi B không nhận được gì từ Wi-Fi > [WIFI_STALL_MS] thì B chọn đường phụ còn sống tốt nhất (cáp USB > LAN/hotspot >
+ *    Bluetooth), gửi PKT_NOTE `path:<tên đường>:<epoch>` qua chính đường đó rồi chuyển luồng sang đó (Bluetooth ở mức [RcQuality.BT] và bỏ tiếng;
+ *    đường TCP giữ chất lượng bên xem chọn và vẫn có tiếng). Đường đang chạy chết thì chuyển sang đường tốt kế tiếp, hết đường thì về Wi-Fi; có
+ *    đường tốt hơn xuất hiện (cắm cáp USB) thì nhảy lên nó. Khi Wi-Fi ổn lại thì `path:wifi:<epoch>` (gửi trên mọi đường). A chỉ nhận hình/tiếng
+ *    từ đường đang hoạt động, đặt lại bộ đếm byte `ack` theo epoch. Toạ độ chuẩn hoá theo toàn màn hình máy B.
  */
 object Rc {
     const val PKT_PING = 3
