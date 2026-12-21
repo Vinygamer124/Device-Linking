@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithCache
@@ -573,11 +574,32 @@ private fun GlassNavBarContent(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .drawBehind {
+                if (action == null || state.segW <= 0f) return@drawBehind
+                // càng kéo giọt về gần nút, cầu nối càng dày
+                val near = (state.x / (state.segW * (items.size - 1)).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val k = (press * ((near - 0.5f) * 2f)).coerceIn(0f, 1f)
+                if (k <= 0.01f) return@drawBehind
+                val right = size.width - NAV_HEIGHT.toPx() + 6.dp.toPx()
+                val left = right - 18.dp.toPx()
+                val mid = (left + right) / 2
+                val cy = size.height / 2
+                val end = 19.dp.toPx() * k
+                val neck = 11.dp.toPx() * k * k
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(left, cy - end)
+                    quadraticTo(mid, cy - neck, right, cy - end)
+                    lineTo(right, cy + end)
+                    quadraticTo(mid, cy + neck, left, cy + end)
+                    close()
+                }
+                drawPath(path, c.cardElevated.copy(alpha = 0.85f))
+            },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }.glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated)) {
+        Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }.glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated, p.blue)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -608,7 +630,7 @@ private fun GlassNavBarContent(
             ) {
                 items.forEachIndexed { i, it0 ->
                     val active = i == visual
-                    val fg by animateColorAsState(if (active) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
+                    val fg by animateColorAsState(if (active && !state.pressed) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
                     val scale by animateFloatAsState(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "tabScale")
                     Column(
                         Modifier.weight(1f).fillMaxHeight(),

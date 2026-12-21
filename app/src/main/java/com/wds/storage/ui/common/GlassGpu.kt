@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
@@ -147,6 +148,7 @@ fun Modifier.glassBubble(
     press: () -> Float,
     padPx: Float,
     fill: Color,
+    accent: Color = Color.Unspecified,
 ): Modifier = composed {
     var snap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
@@ -183,28 +185,21 @@ fun Modifier.glassBubble(
                     m.verts[i + 1] = vy + top
                 }
                 paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                drawContext.canvas.nativeCanvas.drawVertices(
-                    android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
-                    m.texs, 0, null, 0, m.indices, 0, m.indices.size, paint,
-                )
-                val inner = Path().apply {
-                    val t = 9.dp.toPx()
-                    addRoundRect(RoundRect(left + t, top + t, left + w - t, top + h - t, CornerRadius(h / 2)))
+                fun mesh(texs: FloatArray, color: Color, alpha: Int) {
+                    paint.colorFilter = if (color == Color.Unspecified) null
+                        else PorterDuffColorFilter(color.toArgb(), PorterDuff.Mode.SRC_IN)
+                    paint.alpha = alpha
+                    drawContext.canvas.nativeCanvas.drawVertices(
+                        android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
+                        texs, 0, null, 0, m.indices, 0, m.indices.size, paint,
+                    )
                 }
-                clipPath(inner, clipOp = ClipOp.Difference) {
-                    // hai bản màu lệch nhau theo hướng pháp tuyến của mép
-                    for ((color, amount) in listOf(0xFFFF3B6B.toInt() to 0.22f, 0xFF20D5FF.toInt() to -0.22f)) {
-                        val moved = FloatArray(m.texs.size) { m.texs[it] - m.shift[it] * amount * p }
-                        paint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
-                        paint.alpha = (150 * p).toInt()
-                        drawContext.canvas.nativeCanvas.drawVertices(
-                            android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
-                            moved, 0, null, 0, m.indices, 0, m.indices.size, paint,
-                        )
-                    }
-                    paint.colorFilter = null
-                    paint.alpha = 255
+                // viền tán sắc rất nhẹ: hai bản lệch vẽ dưới bản chính, chỉ ló ra ở mép bị bẻ cong
+                for ((color, amount) in listOf(Color(0xFF35E6B0) to 0.09f, Color(0xFF5A6CFF) to -0.09f)) {
+                    mesh(FloatArray(m.texs.size) { m.texs[it] - m.shift[it] * amount * p }, color, (110 * p).toInt())
                 }
+                // nằm trong giọt là đổi sang màu nhấn ngay, đúng tới từng điểm ảnh
+                mesh(m.texs, accent, 255)
             } else {
                 translate(padPx, padPx) { drawLayer(labels) }
             }
