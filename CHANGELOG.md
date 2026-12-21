@@ -7,9 +7,9 @@
 - Bảng màu mới đồng bộ cho chế độ sáng và tối; ô icon, nút chính và tab đang chọn không còn bị làm tối.
 - Kính lỏng gọn hơn với viền phản quang; bỏ vệt sáng chéo. Nền chuyển màu nhẹ, thẻ hơi trong.
 - Thanh tab và nút cao hơn, icon tab to hơn.
-- Cài đặt mới "Làm mờ trực tiếp" (Android 12+, mặc định tắt).
+- Cài đặt mới "Làm mờ trực tiếp" (Android 13+, mặc định tắt).
 
-- Sửa: chữ phía sau lộ qua thanh tiêu đề và thanh tab khi bật làm mờ trên Android 12; tiêu đề lớn và nhỏ hiện chồng nhau.
+- Sửa: chữ phía sau lộ qua thanh tiêu đề và thanh tab trên Android 12; tiêu đề lớn và nhỏ hiện chồng nhau.
 
 - Kính khúc xạ (Android 13+, khi bật làm mờ trực tiếp), dựa trên dự án MIT liquid-glass của Archis Vaze.
 
@@ -20,7 +20,7 @@
 - Lưu ý: cả hai máy cần bản này để dùng tin thoại.
 
 **English**
-- iOS-style refresh: unified light/dark palette, cleaner glass, optional live blur (Android 12+).
+- iOS-style refresh: unified light/dark palette, cleaner glass, optional live blur (Android 13+).
 - Redesigned chat with voice messages (up to 25 s) and emoji avatars. Both phones need this build for voice messages.
 
 ## 1.4.0

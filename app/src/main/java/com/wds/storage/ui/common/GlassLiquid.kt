@@ -22,12 +22,12 @@ object GlassConfig {
         private set
 
     fun load(ctx: Context) {
-        LIVE_BLUR = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("live_blur", false)
+        LIVE_BLUR = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("live_blur_v2", false)
     }
 
     fun setLiveBlur(ctx: Context, on: Boolean) {
         LIVE_BLUR = on
-        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("live_blur", on).apply()
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("live_blur_v2", on).apply()
     }
 
     private val t0 = SystemClock.uptimeMillis()

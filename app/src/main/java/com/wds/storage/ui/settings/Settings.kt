@@ -263,7 +263,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     )
                 }
                 GlassDivider(inset = 16.dp)
-                val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
                 GlassRow(
                     title = Loc.t(R.string.live_blur),
                     subtitle = Loc.t(if (canBlur) R.string.live_blur_hint else R.string.live_blur_unsupported),

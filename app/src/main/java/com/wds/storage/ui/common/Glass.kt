@@ -254,7 +254,7 @@ fun Modifier.liquidGlass(
 ): Modifier = composed {
     val c = Ios.colors
     val haze = LocalHazeState.current
-    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= 33
     val backdrop = LocalBackdrop.current
     // Android 13+: kính khúc xạ thật (GlassLens). Thấp hơn: giữ đường Haze bên dưới.
     if (GlassConfig.LIVE_BLUR && backdrop != null && Build.VERSION.SDK_INT >= 33) {
@@ -282,7 +282,6 @@ fun Modifier.liquidGlass(
         .then(
             if (blur) {
                 Modifier.hazeChild(haze!!) {
-                    blurEnabled = true
                     blurRadius = 24.dp
                     noiseFactor = 0.03f
                 }.background(tintColor)
@@ -866,14 +865,14 @@ fun GlassTitleBar(
 ) {
     val p = rememberGlassPalette()
     val haze = LocalHazeState.current
-    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= 33
     Box(modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                 .then(
-                    if (blur) Modifier.hazeChild(haze!!) { blurEnabled = true; blurRadius = 32.dp }.background(p.bg.copy(alpha = 0.72f))
+                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp }.background(p.bg.copy(alpha = 0.72f))
                     else Modifier.background(p.bg.copy(alpha = 0.92f)),
                 ),
         )
@@ -924,7 +923,7 @@ fun GlassScreen(
     val state = remember { HazeState() }
     val backdrop = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(state).backdropSource(backdrop) else Modifier)) { body() }
+        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR && Build.VERSION.SDK_INT >= 33) Modifier.haze(state).backdropSource(backdrop) else Modifier)) { body() }
         CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop) { overlay() }
     }
 }

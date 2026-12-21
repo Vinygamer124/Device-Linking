@@ -707,7 +707,7 @@
     <string name="switched_to_backup_link">Đường chính không ổn định: đã chuyển sang đường dự phòng (%1$s)</string>
     <string name="live_blur">Làm mờ trực tiếp</string>
     <string name="live_blur_hint">Kính mờ thật. Có thể giật khi vuốt.</string>
-    <string name="live_blur_unsupported">Cần Android 12 trở lên</string>
+    <string name="live_blur_unsupported">Cần Android 13 trở lên</string>
     <string name="my_avatar">Avatar của tôi</string>
     <string name="done_avatar">Xong</string>
     <string name="voice_message">Tin nhắn thoại</string>

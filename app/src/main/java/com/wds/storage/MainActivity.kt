@@ -150,7 +150,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
     GlassBackground {
         Box(Modifier.fillMaxSize()) {
             // Nội dung chạy xuyên dưới tab bar nổi: không đệm Scaffold, mỗi danh sách tự đệm cuối bằng LocalBottomBarPadding.
-            Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(hazeState).backdropSource(backdrop) else Modifier)) {
+            Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR && android.os.Build.VERSION.SDK_INT >= 33) Modifier.haze(hazeState).backdropSource(backdrop) else Modifier)) {
                 CompositionLocalProvider(LocalBottomBarPadding provides bottomPad) {
                     NavHost(nav, startDestination = Dest.DEVICES.route) {
                         composable(Dest.DEVICES.route) {

@@ -707,7 +707,7 @@
     <string name="switched_to_backup_link">Main link is unstable: switched to backup (%1$s)</string>
     <string name="live_blur">Live blur</string>
     <string name="live_blur_hint">Real glass blur. May stutter while scrolling.</string>
-    <string name="live_blur_unsupported">Requires Android 12 or later</string>
+    <string name="live_blur_unsupported">Requires Android 13 or later</string>
     <string name="my_avatar">My avatar</string>
     <string name="done_avatar">Done</string>
     <string name="voice_message">Voice message</string>
