@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
 /** Lưới đỉnh khúc xạ: dày ở mép, thưa ở giữa. GPU lấy mẫu ảnh nền ở độ phân giải gốc. */
-private class LensMesh(w: Float, h: Float, radius: Float, d: Float) {
+private class LensMesh(w: Float, h: Float, radius: Float, private val d: Float) {
     private fun axis(len: Float): FloatArray {
         val out = ArrayList<Float>()
         var v = 0f
