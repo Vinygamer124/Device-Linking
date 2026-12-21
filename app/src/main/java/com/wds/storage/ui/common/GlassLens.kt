@@ -23,6 +23,7 @@ import android.util.Log
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -314,7 +315,10 @@ fun Modifier.cpuFrost(backdrop: Backdrop, overlay: Color): Modifier = composed {
                     frost.record(size = IntSize(size.width.roundToInt(), size.height.roundToInt())) {
                         translate(backdrop.origin.x - at.x, backdrop.origin.y - at.y) { drawLayer(backdrop.layer) }
                     }
-                    drawLayer(frost)
+                    clipRect {
+                        drawRect(overlay.copy(alpha = 1f))
+                        drawLayer(frost)
+                    }
                 }
                 drawRect(overlay)
                 drawContent()

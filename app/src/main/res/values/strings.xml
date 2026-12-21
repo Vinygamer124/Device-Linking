@@ -714,4 +714,5 @@
     <string name="crash_log">Crash log</string>
     <string name="crash_log_hint">Send this file when reporting a crash.</string>
     <string name="crash_log_share">Share</string>
+    <string name="glass_opacity">Glass opacity (clear ↔ tinted)</string>
 </resources>

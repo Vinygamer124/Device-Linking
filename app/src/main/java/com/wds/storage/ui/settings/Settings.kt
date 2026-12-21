@@ -273,6 +273,13 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                         )
                     },
                 )
+                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text(Loc.t(R.string.glass_opacity))
+                    androidx.compose.material3.Slider(
+                        value = GlassConfig.OPACITY,
+                        onValueChange = { GlassConfig.setOpacity(ctx, it) },
+                    )
+                }
                 if (com.wds.storage.diagnostics.CrashLog.exists(ctx)) {
                     GlassDivider(inset = 16.dp)
                     GlassRow(

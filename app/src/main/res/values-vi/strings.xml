@@ -714,4 +714,5 @@
     <string name="crash_log">Log crash</string>
     <string name="crash_log_hint">Gửi log này khi báo lỗi crash.</string>
     <string name="crash_log_share">Chia sẻ</string>
+    <string name="glass_opacity">Độ đục của kính (trong ↔ đậm)</string>
 </resources>

@@ -4,6 +4,8 @@ import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.annotation.RequiresApi
+import android.os.Build
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Modifier
@@ -61,7 +63,7 @@ private class LensMesh(w: Float, h: Float, radius: Float, private val d: Float) 
             if (nx == 0f && ny == 0f) { if (qx > qy) nx = 1f else ny = 1f }
             val n = hypot(nx, ny)
             val t = (-sd / bezel).coerceIn(0f, 1f)
-            val bend = (1 - t).pow(3) * min(r * 0.9f, 28 * d)
+            val bend = (1 - t).pow(3) * min(r * 0.45f, 18 * d)
             verts[k] = x
             verts[k + 1] = y
             shift[k] = -sign(px) * nx / n * bend
@@ -111,7 +113,7 @@ fun Modifier.gpuLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Color)
                     m.texs[i + 1] = m.verts[i + 1] + m.shift[i + 1] + oy
                 }
                 paint.shader = cache[3] as Shader
-                layer.renderEffect = BlurEffect(2.dp.toPx(), 2.dp.toPx(), TileMode.Clamp)
+                layer.renderEffect = (1.5f + 8f * GlassConfig.OPACITY).dp.toPx().let { BlurEffect(it, it, TileMode.Clamp) }
                 layer.record(size = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())) {
                     drawContext.canvas.nativeCanvas.drawVertices(
                         android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
@@ -133,8 +135,8 @@ private fun rimBrush(s: Size) = Brush.linearGradient(
 )
 
 /**
- * Giọt kính khi giữ/kéo (tab bar, segmented): vẽ lại lớp chữ [labels] phóng to bên trong viên chọn,
- * mép phóng mạnh hơn để giả khúc xạ. Vẽ vector nên nét, chạy được mọi phiên bản Android.
+ * Giọt kính khi giữ/kéo (tab bar, segmented): một lưới thấu kính liền mạch trên ảnh lớp chữ [labels]
+ * ở độ phân giải gốc; giữa phóng nhẹ, mép bẻ cong như iOS.
  */
 fun Modifier.glassBubble(
     labels: GraphicsLayer,
@@ -143,23 +145,54 @@ fun Modifier.glassBubble(
     press: () -> Float,
     padPx: Float,
     fill: Color,
-): Modifier = drawWithContent {
-    drawContent()
-    val p = press().coerceIn(0f, 1f)
-    if (p < 0.01f || segW() <= 0f) return@drawWithContent
-    val w = segW() * (1f + 0.12f * p)
-    val h = (size.height - 2 * padPx) * (1f + 0.3f * p)
-    val cx = padPx + x() + segW() / 2
-    val cy = size.height / 2
-    fun pill(inset: Float) = Path().apply {
-        addRoundRect(RoundRect(cx - w / 2 + inset, cy - h / 2 + inset, cx + w / 2 - inset, cy + h / 2 - inset, CornerRadius(h)))
+): Modifier = composed {
+    var snap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    val held by remember { derivedStateOf { press() > 0.01f } }
+    LaunchedEffect(held, labels) {
+        // chụp lại liên tục khi đang giữ vì màu chữ đổi theo ô đang chọn
+        while (held) {
+            if (Build.VERSION.SDK_INT >= 29 && labels.size.width > 0) snap = labels.toImageBitmap().asAndroidBitmap()
+            delay(50)
+        }
+        snap = null
     }
-    fun magnified(clip: Path, k: Float) = clipPath(clip) {
-        drawRect(fill.copy(alpha = p))
-        scale(k, Offset(cx, cy)) { translate(padPx, padPx) { drawLayer(labels) } }
+    drawWithContent {
+        drawContent()
+        val p = press().coerceIn(0f, 1f)
+        val bmp = snap
+        if (p < 0.01f || segW() <= 0f) return@drawWithContent
+        val w = segW() * (1f + 0.08f * p)
+        val h = (size.height - 2 * padPx) * (1f + 0.2f * p)
+        val left = padPx + x() + segW() / 2 - w / 2
+        val top = size.height / 2 - h / 2
+        val path = Path().apply { addRoundRect(RoundRect(left, top, left + w, top + h, CornerRadius(h / 2))) }
+        clipPath(path) {
+            drawRect(fill, alpha = p)
+            if (bmp != null) {
+                val m = LensMesh(w, h, h / 2, density)
+                val k = 1f + 0.08f * p
+                for (i in m.verts.indices step 2) {
+                    val vx = m.verts[i]
+                    val vy = m.verts[i + 1]
+                    m.texs[i] = left + w / 2 + (vx - w / 2) / k - m.shift[i] * 0.7f * p - padPx
+                    m.texs[i + 1] = top + h / 2 + (vy - h / 2) / k - m.shift[i + 1] * 0.7f * p - padPx
+                    m.verts[i] = vx + left
+                    m.verts[i + 1] = vy + top
+                }
+                paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                drawContext.canvas.nativeCanvas.drawVertices(
+                    android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
+                    m.texs, 0, null, 0, m.indices, 0, m.indices.size, paint,
+                )
+            } else {
+                translate(padPx, padPx) { drawLayer(labels) }
+            }
+        }
+        val rim = Brush.linearGradient(
+            listOf(Color.White.copy(0.45f), Color.White.copy(0.04f), Color.White.copy(0.25f)),
+            start = Offset(left, top), end = Offset(left + w * 0.3f, top + h),
+        )
+        drawPath(path, rim, alpha = p, style = Stroke(1.dp.toPx()))
     }
-    magnified(pill(0f), 1f + 0.3f * p)
-    magnified(pill(5.dp.toPx()), 1f + 0.14f * p)
-    drawPath(pill(0f), Color.White.copy(alpha = 0.07f * p))
-    drawPath(pill(0.75.dp.toPx()), rimBrush(Size(cx + w / 2, cy + h / 2)), alpha = p, style = Stroke(1.5.dp.toPx()))
 }

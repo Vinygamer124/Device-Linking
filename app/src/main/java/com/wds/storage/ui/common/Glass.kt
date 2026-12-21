@@ -258,6 +258,8 @@ fun Modifier.liquidGlass(
     val backdrop = LocalBackdrop.current
     // Android 13+: RuntimeShader (GlassLens). Thấp hơn: cùng công thức, tính bằng CPU.
     if (GlassConfig.LIVE_BLUR && backdrop != null) {
+        @Suppress("NAME_SHADOWING")
+        val tint = if (tint != Color.Unspecified) tint else c.cardElevated.copy(alpha = 0.85f * GlassConfig.OPACITY)
         val base = this
             .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
             .clip(shape)
@@ -984,7 +986,7 @@ fun GlassDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = if (glass) Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = 0.6f), shadowElevation = 0.dp).then(modifier) else modifier,
+        modifier = if (glass) Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * GlassConfig.OPACITY)), shadowElevation = 0.dp).then(modifier) else modifier,
         shape = shape,
         containerColor = if (glass) Color.Transparent else c.cardElevated.copy(alpha = 0.96f),
         tonalElevation = 0.dp,

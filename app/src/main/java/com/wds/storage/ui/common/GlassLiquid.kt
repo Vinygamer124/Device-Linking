@@ -21,7 +21,17 @@ object GlassConfig {
     var LIVE_BLUR by mutableStateOf(false)
         private set
 
+    /** 0 = trong (Clear), 1 = đục (Tinted). */
+    var OPACITY by mutableStateOf(0.25f)
+        private set
+
+    fun setOpacity(ctx: Context, v: Float) {
+        OPACITY = v
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putFloat("glass_opacity", v).apply()
+    }
+
     fun load(ctx: Context) {
+        OPACITY = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getFloat("glass_opacity", 0.25f)
         LIVE_BLUR = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("live_blur_v2", false)
     }
 
