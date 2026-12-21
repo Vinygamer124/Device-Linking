@@ -569,6 +569,11 @@ private fun GlassNavBarContent(
     modifier: Modifier = Modifier,
     action: GlassNavAction? = null,
 ) {
+    val liquid = LocalGlassState.current
+    if (GlassConfig.LIQUID_BETA && liquid != null) {
+        LiquidNavBar(liquid, items, selectedRoute, onSelect, modifier, action)
+        return
+    }
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -664,6 +669,64 @@ private fun GlassNavBarContent(
             }
         }
         }
+        if (action != null) {
+            LiquidBox(
+                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(action.icon, contentDescription = action.label, tint = p.ink, modifier = Modifier.size(26.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Tab bar bản beta: dùng thẳng [io.github.liquidglass.components.LiquidGlassNavigationBar] của thư viện, nên cách kéo
+ * giống hệt: giữ để viên kính phình lên, kéo thì giãn theo tốc độ, thả ra thì hít vào tab gần nhất rồi mới chuyển tab.
+ */
+@Composable
+private fun LiquidNavBar(
+    state: io.github.liquidglass.LiquidGlassState,
+    items: List<GlassNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier,
+    action: GlassNavAction?,
+) {
+    val p = rememberGlassPalette()
+    val c = Ios.colors
+    val o = GlassConfig.OPACITY
+    val style = LiquidGlassStyle.Regular.copy(
+        blurRadius = (2f + 10f * o).dp,
+        tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o) else Color.White.copy(alpha = 0.30f + 0.45f * o),
+        shadowRadius = 8.dp,
+        contentColor = p.ink,
+    )
+    val navItems = remember(items) {
+        items.map { item ->
+            io.github.liquidglass.components.LiquidGlassNavigationItem(item.label) { tint ->
+                Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+    val selected = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        io.github.liquidglass.components.LiquidGlassNavigationBar(
+            state = state,
+            items = navItems,
+            selectedIndex = selected,
+            onSelect = { i -> onSelect(items[i].route) },
+            modifier = Modifier.weight(1f),
+            style = style,
+            selectedColor = p.blue,
+        )
         if (action != null) {
             LiquidBox(
                 Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick),
