@@ -79,5 +79,6 @@ jobs:
           name: Device Linking ${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
           body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
-          make_latest: true
+          prerelease: ${{ contains(steps.ver.outputs.name, 'beta') }}
+          make_latest: ${{ !contains(steps.ver.outputs.name, 'beta') }}
           files: app/build/outputs/apk/release/app-release.apk

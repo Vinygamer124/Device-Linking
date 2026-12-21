@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0-beta
+**Bản thử nghiệm**
+- Thanh tab, thanh mini, ô tìm kiếm và nút tròn nổi dùng thư viện liquidglass (bộ dựng OpenGL).
+- Tắt được trong Cài đặt > Giao diện > Liquid Glass (beta).
+
 ## 1.4.1
 ### Build 11
 

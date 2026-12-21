@@ -715,4 +715,6 @@
     <string name="crash_log_hint">Send this file when reporting a crash.</string>
     <string name="crash_log_share">Share</string>
     <string name="glass_opacity">Glass opacity (clear ↔ tinted)</string>
+    <string name="liquid_beta">Liquid Glass (beta)</string>
+    <string name="liquid_beta_hint">Tab bar and floating buttons use the new liquidglass library</string>
 </resources>

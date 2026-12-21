@@ -387,8 +387,9 @@ fun FilesScreen() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (searchOpen) {
+                    com.wds.storage.ui.common.LiquidBox(Modifier.weight(1f).height(56.dp)) {
                     Row(
-                        Modifier.weight(1f).height(56.dp).liquidGlass(CircleShape).padding(horizontal = 18.dp),
+                        Modifier.fillMaxSize().padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -407,6 +408,7 @@ fun FilesScreen() {
                                 }
                             },
                         )
+                    }
                     }
                     GlassFab(Icons.Filled.Close, Loc.t(R.string.close_search), onClick = { vm.query.value = ""; searchOpen = false })
                 } else {

@@ -1,0 +1,50 @@
+package com.wds.storage.ui.common
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.wds.storage.ui.theme.Ios
+import io.github.liquidglass.LiquidGlass
+import io.github.liquidglass.LiquidGlassDefaults
+import io.github.liquidglass.LiquidGlassState
+import io.github.liquidglass.LiquidGlassStyle
+
+/** Chỉ cấp cho lớp phủ nổi: kính nằm trong chính nguồn của nó sẽ tự chụp lại mình. */
+val LocalGlassState = staticCompositionLocalOf<LiquidGlassState?> { null }
+
+/** Kính nổi dạng viên thuốc/tròn. Bản beta dùng thư viện liquidglass, còn lại dùng kính cũ. */
+@Composable
+fun LiquidBox(
+    modifier: Modifier,
+    inner: Modifier = Modifier,
+    elevation: Dp = 8.dp,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val state = LocalGlassState.current
+    if (GlassConfig.LIQUID_BETA && state != null) {
+        val c = Ios.colors
+        val o = GlassConfig.OPACITY
+        val style = LiquidGlassStyle.Regular.copy(
+            blurRadius = (2f + 10f * o).dp,
+            tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o)
+                else Color.White.copy(alpha = 0.30f + 0.45f * o),
+            shadowRadius = elevation,
+        )
+        LiquidGlass(state, modifier, style, cornerRadius = LiquidGlassDefaults.Capsule) {
+            Box(inner, contentAlignment = contentAlignment, content = content)
+        }
+    } else {
+        Box(
+            modifier.liquidGlass(androidx.compose.foundation.shape.CircleShape, shadowElevation = elevation).then(inner),
+            contentAlignment = contentAlignment,
+            content = content,
+        )
+    }
+}

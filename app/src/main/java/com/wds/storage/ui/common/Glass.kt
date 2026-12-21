@@ -92,6 +92,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import io.github.liquidglass.liquidGlassSource
+import io.github.liquidglass.rememberLiquidGlassState
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import com.wds.storage.ui.theme.Ios
@@ -600,14 +602,13 @@ private fun GlassNavBarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }.glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated, p.blue)) {
-        Box(
+        LiquidBox(
             Modifier
                 .fillMaxWidth()
                 .height(NAV_HEIGHT)
-                .liquidGlass(CircleShape)
                 .onSizeChanged { state.segW = ((it.width - 2 * padPx) / items.size).coerceAtLeast(0f) }
-                .slideSelect(state, padPx)
-                .padding(padDp),
+                .slideSelect(state, padPx),
+            inner = Modifier.padding(padDp),
         ) {
             if (state.segW > 0f) {
                 Box(
@@ -656,8 +657,8 @@ private fun GlassNavBarContent(
         }
         }
         if (action != null) {
-            Box(
-                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick).liquidGlass(CircleShape),
+            LiquidBox(
+                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(action.icon, contentDescription = action.label, tint = p.ink, modifier = Modifier.size(26.dp))
@@ -677,14 +678,16 @@ fun GlassMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val p = rememberGlassPalette()
-    Row(
+    LiquidBox(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(56.dp)
-            .liquidGlass(CircleShape, shadowElevation = 10.dp)
-            .iosClickable(pressScale = 0.98f, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .iosClickable(pressScale = 0.98f, onClick = onClick),
+        elevation = 10.dp,
+    ) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -709,6 +712,7 @@ fun GlassMiniPlayer(
             Icon(Icons.Filled.Pause, contentDescription = Loc.t(R.string.pause), tint = p.ink, modifier = Modifier.size(24.dp))
         }
     }
+    }
 }
 
 /** Nút tròn kính nhỏ ở thanh tiêu đề (lọc, "+", "Sửa"...). [tint] mặc định là màu chữ. */
@@ -722,8 +726,8 @@ fun GlassIconButton(
 ) {
     val p = rememberGlassPalette()
     val c = if (tint == Color.Unspecified) p.ink else tint
-    Box(
-        modifier.size(44.dp).iosClickable(pressScale = 1.15f, onClick = onClick).liquidGlass(CircleShape, shadowElevation = 8.dp),
+    LiquidBox(
+        modifier.size(44.dp).iosClickable(pressScale = 1.15f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = c, modifier = Modifier.size(22.dp))
@@ -753,7 +757,7 @@ fun GlassFab(
             Icon(icon, contentDescription = contentDescription, tint = p.bg, modifier = Modifier.size(26.dp))
         }
     } else {
-        Box(base.iosClickable(pressScale = 1.15f, onClick = onClick).liquidGlass(CircleShape), contentAlignment = Alignment.Center) {
+        LiquidBox(base.iosClickable(pressScale = 1.15f, onClick = onClick), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = contentDescription, tint = p.ink, modifier = Modifier.size(26.dp))
         }
     }
@@ -976,10 +980,12 @@ fun GlassScreen(
 ) {
     val state = remember { HazeState() }
     val backdrop = rememberBackdrop()
+    val glass = rememberLiquidGlassState()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)
-            .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)) { body() }
-        CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop) { overlay() }
+            .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
+            .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass) else Modifier)) { body() }
+        CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop, LocalGlassState provides glass) { overlay() }
     }
 }
 

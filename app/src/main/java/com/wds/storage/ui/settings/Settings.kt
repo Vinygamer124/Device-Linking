@@ -264,6 +264,17 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
                 GlassDivider(inset = 16.dp)
                 GlassRow(
+                    title = Loc.t(R.string.liquid_beta),
+                    subtitle = Loc.t(R.string.liquid_beta_hint),
+                    trailing = {
+                        WdsSwitch(
+                            checked = GlassConfig.LIQUID_BETA,
+                            onCheckedChange = { GlassConfig.setLiquidBeta(ctx, it) },
+                        )
+                    },
+                )
+                GlassDivider(inset = 16.dp)
+                GlassRow(
                     title = Loc.t(R.string.live_blur),
                     subtitle = Loc.t(R.string.live_blur_hint),
                     trailing = {

@@ -21,6 +21,15 @@ object GlassConfig {
     var LIVE_BLUR by mutableStateOf(false)
         private set
 
+    /** Bản beta: kính nổi dựng bằng thư viện liquidglass. */
+    var LIQUID_BETA by mutableStateOf(true)
+        private set
+
+    fun setLiquidBeta(ctx: Context, on: Boolean) {
+        LIQUID_BETA = on
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("liquid_beta", on).apply()
+    }
+
     /** 0 = trong (Clear), 1 = đục (Tinted). */
     var OPACITY by mutableStateOf(0.25f)
         private set
@@ -32,6 +41,7 @@ object GlassConfig {
 
     fun load(ctx: Context) {
         OPACITY = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getFloat("glass_opacity", 0.25f)
+        LIQUID_BETA = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("liquid_beta", true)
         LIVE_BLUR = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("live_blur_v2", false)
     }
 

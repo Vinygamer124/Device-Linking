@@ -1,6 +1,9 @@
 package com.wds.storage
 
 import com.wds.storage.ui.common.LocalBackdrop
+import com.wds.storage.ui.common.LocalGlassState
+import io.github.liquidglass.liquidGlassSource
+import io.github.liquidglass.rememberLiquidGlassState
 import com.wds.storage.ui.common.backdropSource
 import kotlinx.coroutines.launch
 import androidx.annotation.StringRes
@@ -138,6 +141,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
     }
     val hazeState = remember { HazeState() }
     val backdrop = com.wds.storage.ui.common.rememberBackdrop()
+    val glass = rememberLiquidGlassState()
 
     fun go(route: String) {
         nav.navigate(route) {
@@ -152,7 +156,8 @@ private fun WdsApp(openChat: MutableState<String?>) {
             // Nội dung chạy xuyên dưới tab bar nổi: không đệm Scaffold, mỗi danh sách tự đệm cuối bằng LocalBottomBarPadding.
             Box(
                 Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(hazeState) else Modifier)
-                    .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier),
+                    .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
+                    .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass) else Modifier),
             ) {
                 CompositionLocalProvider(LocalBottomBarPadding provides bottomPad) {
                     NavHost(nav, startDestination = Dest.DEVICES.route) {
@@ -186,7 +191,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
                 }
             }
             if (isTab) {
-                CompositionLocalProvider(LocalHazeState provides hazeState, LocalBackdrop provides backdrop) {
+                CompositionLocalProvider(LocalHazeState provides hazeState, LocalBackdrop provides backdrop, LocalGlassState provides glass) {
                     Column(Modifier.align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (showMini && active != null) {
                             val total = active.totalBytes
