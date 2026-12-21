@@ -253,16 +253,14 @@ fun Modifier.liquidGlass(
     shadowElevation: Dp = 8.dp,
 ): Modifier = composed {
     val c = Ios.colors
-    val haze = LocalHazeState.current
-    val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= 33
     val backdrop = LocalBackdrop.current
-    // Android 13+: kính khúc xạ thật (GlassLens). Thấp hơn: giữ đường Haze bên dưới.
-    if (GlassConfig.LIVE_BLUR && backdrop != null && Build.VERSION.SDK_INT >= 33) {
-        val glass = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.45f else 0.55f)
-        return@composed this
+    // Android 13+: RuntimeShader (GlassLens). Thấp hơn: cùng công thức, tính bằng CPU.
+    if (GlassConfig.LIVE_BLUR && backdrop != null) {
+        val base = this
             .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
             .clip(shape)
-            .glassLens(backdrop, shape, c.cardElevated, glass)
+        return@composed if (Build.VERSION.SDK_INT >= 33) base.glassLens(backdrop, shape, c.cardElevated, tint)
+        else base.cpuLens(backdrop, shape, c.cardElevated, tint)
     }
     val tintColor = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.72f else 0.75f)
     val edge = Brush.linearGradient(
@@ -279,16 +277,7 @@ fun Modifier.liquidGlass(
             spotColor = c.shadow.copy(alpha = 0.22f),
         )
         .clip(shape)
-        .then(
-            if (blur) {
-                Modifier.hazeChild(haze!!) {
-                    blurRadius = 24.dp
-                    noiseFactor = 0.03f
-                }.background(tintColor)
-            } else {
-                Modifier.liquidSurface(tint)
-            },
-        )
+        .liquidSurface(tint)
         .border(1.dp, edge, shape)
 }
 
@@ -866,6 +855,8 @@ fun GlassTitleBar(
     val p = rememberGlassPalette()
     val haze = LocalHazeState.current
     val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= 33
+    val backdrop = LocalBackdrop.current
+    val cpu = GlassConfig.LIVE_BLUR && backdrop != null && Build.VERSION.SDK_INT < 33
     Box(modifier.fillMaxWidth()) {
         Box(
             Modifier
@@ -873,6 +864,7 @@ fun GlassTitleBar(
                 .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                 .then(
                     if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp }.background(p.bg.copy(alpha = 0.72f))
+                    else if (cpu) Modifier.cpuFrost(backdrop!!, p.bg.copy(alpha = 0.72f))
                     else Modifier.background(p.bg.copy(alpha = 0.92f)),
                 ),
         )
@@ -923,7 +915,8 @@ fun GlassScreen(
     val state = remember { HazeState() }
     val backdrop = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR && Build.VERSION.SDK_INT >= 33) Modifier.haze(state).backdropSource(backdrop) else Modifier)) { body() }
+        Box(Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)
+            .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)) { body() }
         CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop) { overlay() }
     }
 }

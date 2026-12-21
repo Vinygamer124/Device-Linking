@@ -263,18 +263,28 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     )
                 }
                 GlassDivider(inset = 16.dp)
-                val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
                 GlassRow(
                     title = Loc.t(R.string.live_blur),
-                    subtitle = Loc.t(if (canBlur) R.string.live_blur_hint else R.string.live_blur_unsupported),
+                    subtitle = Loc.t(R.string.live_blur_hint),
                     trailing = {
                         WdsSwitch(
-                            checked = canBlur && GlassConfig.LIVE_BLUR,
+                            checked = GlassConfig.LIVE_BLUR,
                             onCheckedChange = { GlassConfig.setLiveBlur(ctx, it) },
-                            enabled = canBlur,
                         )
                     },
                 )
+                if (com.wds.storage.diagnostics.CrashLog.exists(ctx)) {
+                    GlassDivider(inset = 16.dp)
+                    GlassRow(
+                        title = Loc.t(R.string.crash_log),
+                        subtitle = Loc.t(R.string.crash_log_hint),
+                        trailing = {
+                            com.wds.storage.ui.common.GlassButton(onClick = { com.wds.storage.diagnostics.CrashLog.share(ctx) }) {
+                                Text(Loc.t(R.string.crash_log_share))
+                            }
+                        },
+                    )
+                }
             }
 
             // ----- Language

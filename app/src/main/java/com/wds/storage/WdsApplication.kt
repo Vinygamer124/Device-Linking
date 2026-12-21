@@ -165,21 +165,16 @@ class WdsApplication : Application() {
 
     val viewModelFactory: ViewModelProvider.Factory by lazy { AppViewModelFactory(container) }
 
-    private fun isCrashProcess(): Boolean = runCatching {
-        java.io.File("/proc/self/cmdline").readText().trim { it <= ' ' }.endsWith(":crash")
-    }.getOrDefault(false)
-
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         Loc.init(base) // language must be known before anything else builds a user-visible string
-        if (!isCrashProcess()) com.wds.storage.diagnostics.CrashLog.install(this)
     }
 
     override fun onCreate() {
         super.onCreate()
+        com.wds.storage.diagnostics.CrashLog.install(this)
         Loc.init(this)
         Loc.syncSystem()
-        if (isCrashProcess()) return // tiến trình hiện nhật ký lỗi: không khởi động gì khác
         container = AppContainer(this)
         // Giữ bản ghi thiết bị cục bộ luôn khớp với cài đặt (tên, quota).
         container.appScope.launch {

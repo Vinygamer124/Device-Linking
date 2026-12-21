@@ -74,11 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         openChat.value = intent?.getStringExtra(EXTRA_OPEN_CHAT)
-        // Đọc trước khi vẽ: nếu vừa crash liên tục thì làm mờ đã bị tắt, phải nạp lại cài đặt.
-        val showCrashLog = com.wds.storage.diagnostics.CrashLog.consumePending(this)
-        if (showCrashLog) GlassConfig.load(this)
         setContent { WdsTheme { WdsApp(openChat) } }
-        if (showCrashLog) com.wds.storage.diagnostics.CrashLog.open(this)
     }
 
     override fun onStart() {
@@ -154,7 +150,10 @@ private fun WdsApp(openChat: MutableState<String?>) {
     GlassBackground {
         Box(Modifier.fillMaxSize()) {
             // Nội dung chạy xuyên dưới tab bar nổi: không đệm Scaffold, mỗi danh sách tự đệm cuối bằng LocalBottomBarPadding.
-            Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR && android.os.Build.VERSION.SDK_INT >= 33) Modifier.haze(hazeState).backdropSource(backdrop) else Modifier)) {
+            Box(
+                Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(hazeState) else Modifier)
+                    .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier),
+            ) {
                 CompositionLocalProvider(LocalBottomBarPadding provides bottomPad) {
                     NavHost(nav, startDestination = Dest.DEVICES.route) {
                         composable(Dest.DEVICES.route) {

@@ -706,12 +706,12 @@
     <string name="backup_link_failed">No backup link could be set up (Bluetooth, LAN or USB). Using the main link only.</string>
     <string name="switched_to_backup_link">Main link is unstable: switched to backup (%1$s)</string>
     <string name="live_blur">Live blur</string>
-    <string name="live_blur_hint">Real glass blur. May stutter while scrolling.</string>
+    <string name="live_blur_hint">Real glass lens. May stutter while scrolling.</string>
     <string name="live_blur_unsupported">Requires Android 13 or later</string>
     <string name="my_avatar">My avatar</string>
     <string name="done_avatar">Done</string>
     <string name="voice_message">Voice message</string>
-    <string name="crash_message">The app crashed repeatedly. Live blur has been turned off. Copy the log below to report the problem.</string>
-    <string name="crash_copy">Copy log</string>
-    <string name="crash_copied">Copied</string>
+    <string name="crash_log">Crash log</string>
+    <string name="crash_log_hint">Send this file when reporting a crash.</string>
+    <string name="crash_log_share">Share</string>
 </resources>
