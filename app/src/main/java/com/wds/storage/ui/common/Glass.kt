@@ -543,6 +543,21 @@ fun GlassNavBar(
     modifier: Modifier = Modifier,
     action: GlassNavAction? = null,
 ) {
+    val metrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+    val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(shortSide / 393f, 1f),
+    ) { GlassNavBarContent(items, selectedRoute, onSelect, modifier, action) }
+}
+
+@Composable
+private fun GlassNavBarContent(
+    items: List<GlassNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    action: GlassNavAction? = null,
+) {
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -562,7 +577,7 @@ fun GlassNavBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated)) {
+        Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }.glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -620,7 +635,7 @@ fun GlassNavBar(
         }
         if (action != null) {
             Box(
-                Modifier.size(NAV_HEIGHT).liquidGlass(CircleShape).iosClickable(onClick = action.onClick),
+                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick).liquidGlass(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(action.icon, contentDescription = action.label, tint = p.ink, modifier = Modifier.size(26.dp))
@@ -686,7 +701,7 @@ fun GlassIconButton(
     val p = rememberGlassPalette()
     val c = if (tint == Color.Unspecified) p.ink else tint
     Box(
-        modifier.size(44.dp).liquidGlass(CircleShape, shadowElevation = 8.dp).iosClickable(onClick = onClick),
+        modifier.size(44.dp).iosClickable(pressScale = 1.15f, onClick = onClick).liquidGlass(CircleShape, shadowElevation = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = c, modifier = Modifier.size(22.dp))
@@ -716,7 +731,7 @@ fun GlassFab(
             Icon(icon, contentDescription = contentDescription, tint = p.bg, modifier = Modifier.size(26.dp))
         }
     } else {
-        Box(base.liquidGlass(CircleShape).iosClickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(base.iosClickable(pressScale = 1.15f, onClick = onClick).liquidGlass(CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = contentDescription, tint = p.ink, modifier = Modifier.size(26.dp))
         }
     }

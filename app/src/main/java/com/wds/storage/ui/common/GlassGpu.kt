@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.annotation.RequiresApi
 import android.os.Build
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.positionOnScreen
@@ -162,8 +164,8 @@ fun Modifier.glassBubble(
         val p = press().coerceIn(0f, 1f)
         val bmp = snap
         if (p < 0.01f || segW() <= 0f) return@drawWithContent
-        val w = segW() * (1f + 0.08f * p)
-        val h = (size.height - 2 * padPx) * (1f + 0.2f * p)
+        val w = segW() * (1f + 0.22f * p)
+        val h = (size.height - 2 * padPx) * (1f + 0.28f * p)
         val left = padPx + x() + segW() / 2 - w / 2
         val top = size.height / 2 - h / 2
         val path = Path().apply { addRoundRect(RoundRect(left, top, left + w, top + h, CornerRadius(h / 2))) }
@@ -175,8 +177,8 @@ fun Modifier.glassBubble(
                 for (i in m.verts.indices step 2) {
                     val vx = m.verts[i]
                     val vy = m.verts[i + 1]
-                    m.texs[i] = left + w / 2 + (vx - w / 2) / k - m.shift[i] * 0.7f * p - padPx
-                    m.texs[i + 1] = top + h / 2 + (vy - h / 2) / k - m.shift[i + 1] * 0.7f * p - padPx
+                    m.texs[i] = left + w / 2 + (vx - w / 2) / k - m.shift[i] * 0.45f * p - padPx
+                    m.texs[i + 1] = top + h / 2 + (vy - h / 2) / k - m.shift[i + 1] * 0.45f * p - padPx
                     m.verts[i] = vx + left
                     m.verts[i + 1] = vy + top
                 }
@@ -185,6 +187,24 @@ fun Modifier.glassBubble(
                     android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
                     m.texs, 0, null, 0, m.indices, 0, m.indices.size, paint,
                 )
+                val inner = Path().apply {
+                    val t = 9.dp.toPx()
+                    addRoundRect(RoundRect(left + t, top + t, left + w - t, top + h - t, CornerRadius(h / 2)))
+                }
+                clipPath(inner, clipOp = ClipOp.Difference) {
+                    // hai bản màu lệch nhau theo hướng pháp tuyến của mép
+                    for ((color, amount) in listOf(0xFFFF3B6B.toInt() to 0.22f, 0xFF20D5FF.toInt() to -0.22f)) {
+                        val moved = FloatArray(m.texs.size) { m.texs[it] - m.shift[it] * amount * p }
+                        paint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+                        paint.alpha = (150 * p).toInt()
+                        drawContext.canvas.nativeCanvas.drawVertices(
+                            android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
+                            moved, 0, null, 0, m.indices, 0, m.indices.size, paint,
+                        )
+                    }
+                    paint.colorFilter = null
+                    paint.alpha = 255
+                }
             } else {
                 translate(padPx, padPx) { drawLayer(labels) }
             }
