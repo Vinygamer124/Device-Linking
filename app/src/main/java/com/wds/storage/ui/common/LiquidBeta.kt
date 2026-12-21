@@ -18,6 +18,10 @@ import io.github.liquidglass.LiquidGlassStyle
 /** Chỉ cấp cho lớp phủ nổi: kính nằm trong chính nguồn của nó sẽ tự chụp lại mình. */
 val LocalGlassState = staticCompositionLocalOf<LiquidGlassState?> { null }
 
+/** Nguồn kính của màn hình cho cửa sổ nổi (menu): cửa sổ riêng không nằm trong nguồn nên không tự chụp lại mình. */
+val LocalMenuGlass = staticCompositionLocalOf<LiquidGlassState?> { null }
+val LocalMenuBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
 /** Kính nổi dạng viên thuốc/tròn. Bản beta dùng thư viện liquidglass, còn lại dùng kính cũ. */
 @Composable
 fun LiquidBox(

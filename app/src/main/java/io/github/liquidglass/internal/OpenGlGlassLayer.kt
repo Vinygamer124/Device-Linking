@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -106,7 +106,7 @@ internal fun OpenGlGlassLayer(
             val source = state.sourceCoordinates?.takeIf { it.isAttached } ?: continue
             val glass = coordinates.glass?.takeIf { it.isAttached } ?: continue
             if (size.width <= 0 || size.height <= 0) continue
-            val offset = glass.positionInWindow() - source.positionInWindow()
+            val offset = glass.positionOnScreen() - source.positionOnScreen()
             val sigma = OpticsUniforms.sigmaFor(currentStyle.blurRadius.value * density.density)
             val region = CaptureRegion.of(
                 offset.x, offset.y, size.width, size.height, source.size.width, source.size.height, sigma,

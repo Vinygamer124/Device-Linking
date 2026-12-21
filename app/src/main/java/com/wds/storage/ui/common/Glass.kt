@@ -93,6 +93,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import io.github.liquidglass.liquidGlassSource
+import io.github.liquidglass.LiquidGlass
+import io.github.liquidglass.LiquidGlassStyle
+import io.github.liquidglass.LiquidGlassDefaults
 import io.github.liquidglass.rememberLiquidGlassState
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
@@ -199,18 +202,24 @@ fun glassTopInset(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTop
 fun GlassBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = rememberGlassPalette()
     // Nền chuyển màu rất nhẹ (xanh, tím, ngọc) để kính có thứ mà phản chiếu.
+    Box(modifier.fillMaxSize().drawBehind { paintGlassBackground(p) }) { content() }
+}
+
+/**
+ * Nền Grouped + ba vệt màu rất nhẹ. Vẽ cả ở [GlassBackground] lẫn bên trong nguồn kính của từng màn hình: nguồn phải
+ * có nền đục, nếu không nền trong suốt bị làm mờ thành màu ĐEN (nút tối thui khi dùng giao diện sáng).
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.paintGlassBackground(p: GlassPalette) {
     val a = if (p.dark) 0.16f else 0.20f
-    Box(
-        modifier.fillMaxSize().background(p.bg).drawWithCache {
-            fun glow(color: Color, x: Float, y: Float) = Brush.radialGradient(
-                listOf(color.copy(alpha = a), Color.Transparent),
-                center = Offset(size.width * x, size.height * y),
-                radius = size.width * 0.95f,
-            )
-            val glows = listOf(glow(p.blue, 0f, 0f), glow(p.purple, 1f, 0.28f), glow(p.teal, 0f, 0.82f))
-            onDrawBehind { glows.forEach { drawRect(it) } }
-        },
-    ) { content() }
+    fun glow(color: Color, x: Float, y: Float) = Brush.radialGradient(
+        listOf(color.copy(alpha = a), Color.Transparent),
+        center = Offset(size.width * x, size.height * y),
+        radius = size.width * 0.95f,
+    )
+    drawRect(p.bg)
+    drawRect(glow(p.blue, 0f, 0f))
+    drawRect(glow(p.purple, 1f, 0.28f))
+    drawRect(glow(p.teal, 0f, 0.82f))
 }
 
 /** Phản hồi chạm kiểu iOS: co nhẹ bằng spring (dampingRatio 0.7) và mờ đi một chút khi nhấn, không ripple. */
@@ -333,9 +342,8 @@ fun GlassButton(
     Row(
         modifier
             .heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(if (enabled) bg else bg.copy(alpha = 0.5f))
             .iosClickable(enabled = enabled, onClick = onClick)
+            .glassFill(CircleShape, if (enabled) bg else bg.copy(alpha = bg.alpha * 0.5f))
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -411,9 +419,8 @@ fun GlassTile(
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier
-            .clip(shape)
-            .background(fill)
             .iosClickable(onClick = onClick)
+            .glassFill(shape, fill)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -508,22 +515,23 @@ fun WdsSwitch(
         }
     } else Modifier
 
+    val g = rememberLocalGlass()
+    val paintTrack: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { drawRect(trackColor) }
     Box(
         modifier
             .size(trackW, trackH)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clip(CircleShape)
-            .background(trackColor)
             .then(gesture),
     ) {
-        Box(
+        // Rãnh là nguồn kính cục bộ của công tắc; viên trượt khúc xạ chính nó khi đang giữ.
+        Box(Modifier.fillMaxSize().localGlassSource(g, paintTrack))
+        GlassThumb(
+            g, pressed, trackColor,
             Modifier
                 .offset { androidx.compose.ui.unit.IntOffset((with(density) { pad.toPx() } + travel * frac - widen * widenAnim * frac).toInt(), with(density) { pad.toPx() }.toInt()) }
                 .width(thumbD + 5.dp * widenAnim)
-                .height(thumbD)
-                .shadow(3.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.25f))
-                .clip(CircleShape)
-                .background(Color.White),
+                .height(thumbD),
         )
     }
 }
@@ -749,9 +757,8 @@ fun GlassFab(
         Box(
             base
                 .shadow(12.dp, CircleShape, clip = false, ambientColor = p.ink.copy(alpha = 0.2f), spotColor = p.ink.copy(alpha = 0.3f))
-                .clip(CircleShape)
-                .background(p.ink)
-                .iosClickable(onClick = onClick),
+                .iosClickable(onClick = onClick)
+                .glassFill(CircleShape, p.ink),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = contentDescription, tint = p.bg, modifier = Modifier.size(26.dp))
@@ -804,8 +811,7 @@ fun GlassSegmented(
                     .fillMaxHeight()
                     .graphicsLayer { scaleX = scale; scaleY = scale }
                     .shadow(4.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = shadowAlpha), spotColor = Color.Black.copy(alpha = shadowAlpha))
-                    .clip(CircleShape)
-                    .background(c.segmentThumb),
+                    .glassFill(CircleShape, c.segmentThumb),
             )
         }
         val visual = state.visualIndex
@@ -981,11 +987,17 @@ fun GlassScreen(
     val state = remember { HazeState() }
     val backdrop = rememberBackdrop()
     val glass = rememberLiquidGlassState()
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)
-            .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
-            .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass) else Modifier)) { body() }
-        CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop, LocalGlassState provides glass) { overlay() }
+    val p = rememberGlassPalette()
+    val paintBg: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = { paintGlassBackground(p) }
+    // LocalMenuGlass / LocalMenuBackdrop chỉ dành cho cửa sổ nổi (menu, hộp thoại): chúng không nằm trong nguồn nên
+    // dùng được cả từ thân màn hình.
+    CompositionLocalProvider(LocalMenuGlass provides glass, LocalMenuBackdrop provides backdrop) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)
+                .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
+                .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass, paintBg) else Modifier)) { body() }
+            CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop, LocalGlassState provides glass) { overlay() }
+        }
     }
 }
 
@@ -1015,7 +1027,12 @@ fun GlassAlertDialog(
     )
 }
 
-/** Thay cho DropdownMenu của Material: bo 20dp, nền kính, bóng mềm. */
+/**
+ * Thay cho DropdownMenu của Material: bo 20dp.
+ *  - Bản beta: kính liquidglass khúc xạ nền màn hình (menu là cửa sổ riêng nên dùng [LocalMenuGlass]).
+ *  - Làm mờ trực tiếp: kính khúc xạ từ [LocalMenuBackdrop].
+ *  - Cả hai tắt: nền đặc bán trong, bóng mềm.
+ */
 @Composable
 fun GlassDropdownMenu(
     expanded: Boolean,
@@ -1025,15 +1042,62 @@ fun GlassDropdownMenu(
 ) {
     val c = Ios.colors
     val shape = RoundedCornerShape(20.dp)
-    val glass = GlassConfig.LIVE_BLUR && LocalBackdrop.current != null
+    val menuGlass = LocalMenuGlass.current
+    val menuBackdrop = LocalMenuBackdrop.current
+    val beta = GlassConfig.LIQUID_BETA && menuGlass != null
+    val live = !beta && GlassConfig.LIVE_BLUR && menuBackdrop != null
+    if (beta) {
+        val o = GlassConfig.OPACITY
+        val style = LiquidGlassStyle.Regular.copy(
+            blurRadius = (4f + 10f * o).dp,
+            refractionWidth = 14.dp,
+            refractionStrength = 20.dp,
+            tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.40f + 0.35f * o)
+                else Color.White.copy(alpha = 0.50f + 0.35f * o),
+            shadowRadius = 0.dp,
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            shape = shape,
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            // DropdownMenu đệm 8dp trên/dưới ngoài nội dung; kính phải phủ cả phần đệm đó.
+            io.github.liquidglass.components.LiquidGlassMenuContent(
+                state = menuGlass!!,
+                style = style,
+                cornerRadius = 20.dp,
+                content = content,
+            )
+        }
+        return
+    }
+    if (live) {
+        CompositionLocalProvider(LocalBackdrop provides menuBackdrop) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                modifier = Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * GlassConfig.OPACITY)), shadowElevation = 0.dp).then(modifier),
+                shape = shape,
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                content = content,
+            )
+        }
+        return
+    }
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = if (glass) Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * GlassConfig.OPACITY)), shadowElevation = 0.dp).then(modifier) else modifier,
+        modifier = modifier,
         shape = shape,
-        containerColor = if (glass) Color.Transparent else c.cardElevated.copy(alpha = 0.96f),
+        containerColor = c.cardElevated.copy(alpha = 0.96f),
         tonalElevation = 0.dp,
-        shadowElevation = if (glass) 0.dp else 12.dp,
+        shadowElevation = 12.dp,
         content = content,
     )
 }

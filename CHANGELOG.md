@@ -4,6 +4,11 @@
 **Bản thử nghiệm**
 - Thanh tab, thanh mini, ô tìm kiếm và nút tròn nổi dùng thư viện liquidglass (bộ dựng OpenGL).
 - Tắt được trong Cài đặt > Giao diện > Liquid Glass (beta).
+- Sửa: nền sáng làm thanh tab, nút tròn nổi bị đen (nguồn kính không có nền đục nên bị làm mờ thành màu đen); nay nguồn vẽ nền và vệt màu của màn hình.
+- Menu 3 gạch / menu hàng tệp có kính ở cả bản beta (liquidglass) lẫn làm mờ trực tiếp, kể cả menu mở từ thân màn hình.
+- Công tắc và thanh kéo (độ trong suốt) kiểu iOS 26: viên trượt hoá kính khúc xạ khi giữ, ở cả hai chế độ.
+- Công tắc, thanh kéo, menu kính và viền nút nay gọi thẳng thư viện liquidglass (components/); chạy tools/sync-to-app.sh của thư viện để đồng bộ.
+- Nút (chính, tinted, ô thao tác, nút tròn đặc, viên segmented) có chất liệu kính: vệt sáng và viền phản quang.
 
 ## 1.4.1
 ### Build 11

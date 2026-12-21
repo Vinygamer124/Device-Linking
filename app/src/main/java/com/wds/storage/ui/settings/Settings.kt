@@ -286,7 +286,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 )
                 androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp)) {
                     Text(Loc.t(R.string.glass_opacity))
-                    androidx.compose.material3.Slider(
+                    com.wds.storage.ui.common.GlassSlider(
                         value = GlassConfig.OPACITY,
                         onValueChange = { GlassConfig.setOpacity(ctx, it) },
                     )

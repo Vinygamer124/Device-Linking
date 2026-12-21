@@ -62,10 +62,15 @@ public fun rememberLiquidGlassState(
 /**
  * Marks the content that glass surfaces refract. Apply it to a sibling drawn *behind* the glass,
  * never to an ancestor of a glass surface, and give the content an opaque background.
+ * Anything the source does not paint is captured as transparent black, so pass [background] to paint the
+ * opaque backdrop (colour, gradients) inside the recording. It is drawn behind the content, on screen too.
  */
-public fun Modifier.liquidGlassSource(state: LiquidGlassState): Modifier =
+public fun Modifier.liquidGlassSource(
+    state: LiquidGlassState,
+    background: (androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)? = null,
+): Modifier =
     when (state.engine) {
         LiquidGlassEngine.OpenGl ->
-            onGloballyPositioned { state.sourceCoordinates = it }.then(CaptureSourceElement(state))
+            onGloballyPositioned { state.sourceCoordinates = it }.then(CaptureSourceElement(state, background))
         else -> this
     }
