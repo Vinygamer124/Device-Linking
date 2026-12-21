@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.4.1
+### Build 11
+
+**Giao diện kiểu iOS**
+- Bảng màu mới đồng bộ cho chế độ sáng và tối; ô icon, nút chính và tab đang chọn không còn bị làm tối.
+- Kính lỏng gọn hơn với viền phản quang; bỏ vệt sáng chéo. Nền chuyển màu nhẹ, thẻ hơi trong.
+- Thanh tab và nút cao hơn, icon tab to hơn.
+- Cài đặt mới "Làm mờ trực tiếp" (Android 12+, mặc định tắt).
+
+**Nhắn tin**
+- Thiết kế lại: avatar và tên ở giữa, bong bóng có đuôi, mốc thời gian, ô nhập dạng viên thuốc.
+- Tin nhắn thoại, tối đa 25 giây.
+- Tạo avatar bằng emoji và màu; máy kia nhận cùng tin nhắn tiếp theo.
+- Lưu ý: cả hai máy cần bản này để dùng tin thoại.
+
+**English**
+- iOS-style refresh: unified light/dark palette, cleaner glass, optional live blur (Android 12+).
+- Redesigned chat with voice messages (up to 25 s) and emoji avatars. Both phones need this build for voice messages.
+
+## 1.4.0
+### Build 10
+
 ### Tính năng mới: nhiều đường truyền dự phòng song song
 - Ngoài Wi-Fi/Iroh (đường chính) và Bluetooth, thêm các đường TCP mã hoá chạy song song: mỗi mạng hai máy cùng có (cùng Wi-Fi, cáp USB tethering, hotspot, Ethernet) là một đường riêng. Máy bị điều khiển chọn đường còn sống tốt nhất (cáp USB > LAN/hotspot > Bluetooth), nhảy lên đường tốt hơn khi có, và về đường chính khi nó ổn định 4 giây. Đường TCP giữ chất lượng đã chọn và vẫn có tiếng; đường rớt được nối lại tự động.
 - Bảo mật: mỗi kết nối có khoá riêng dẫn xuất từ khoá phiên và hai nonce ngẫu nhiên (không phát lại được), phải chứng minh khoá trong 5 giây; cổng chỉ mở trong lúc có phiên điều khiển.
@@ -27,7 +48,7 @@
 - New: optional Bluetooth side link that runs in parallel with Wi-Fi during remote control (enable on BOTH phones; pair them once in Android Bluetooth settings). If Wi-Fi stalls for 1.5 s, the picture (low quality, no audio) and touches continue over Bluetooth, then return to Wi-Fi after 4 s of stable Wi-Fi. Bluetooth traffic is AES-256-GCM encrypted with a one-time key delivered inside the already-authenticated Wi-Fi session.
 - New: Shizuku auto-recording with no system prompt, only while a permitted device is controlling (separate switch, off by default; video only). Smart auto-pause of recording when no touch arrives or the phone sleeps (applies to manual recording too); touching resumes it.
 
-## 1.4.0
+### Các thay đổi trước đó của 1.4.0
 ### Mới
 - Tắt màn hình từ thẻ thiết bị không cần trợ năng hay Shizuku: chỉ cần bật quyền khoá màn hình một lần (mục Điều khiển từ xa).
 

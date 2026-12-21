@@ -73,7 +73,7 @@ class ChatManager(
     /** Lưu rồi gửi. Trả về false nếu nội dung không hợp lệ (rỗng hoặc quá dài). */
     suspend fun send(deviceId: String, text: String): Boolean {
         val body = text.trim()
-        if (body.isEmpty() || body.length > MAX_CHARS) return false
+        if (body.isEmpty() || !ChatExtras.fits(body)) return false
         val m = MessageEntity(
             id = UUID.randomUUID().toString(), deviceId = deviceId, outgoing = true, body = body,
             ts = System.currentTimeMillis(), state = MessageState.PENDING, isRead = true,
@@ -114,7 +114,7 @@ class ChatManager(
             try {
                 val reply = withContext(Dispatchers.IO) {
                     dialer.connect(d).use { conn ->
-                        conn.send(jsonOf("t" to "msg", "id" to m.id, "text" to m.body, "ts" to m.ts))
+                        conn.send(jsonOf("t" to "msg", "id" to m.id, "text" to m.body, "ts" to m.ts, "av" to ChatExtras.avatar(ctx, "me")))
                         conn.receive()
                     }
                 }
@@ -139,7 +139,8 @@ class ChatManager(
         val d = deviceDao.getByFingerprint(fingerprint) ?: return false
         val id = msg.optString("id")
         val text = msg.optString("text")
-        if (id.length !in 8..64 || text.isBlank() || text.length > MAX_CHARS) return false
+        if (id.length !in 8..64 || text.isBlank() || !ChatExtras.fits(text)) return false
+        ChatExtras.setAvatar(ctx, d.id, msg.optString("av"))
         val viewing = openDeviceId == d.id
         val added = dao.insert(
             MessageEntity(
@@ -147,7 +148,7 @@ class ChatManager(
                 ts = System.currentTimeMillis(), state = MessageState.RECEIVED, isRead = viewing,
             )
         ) != -1L
-        if (added && !viewing) notify(d, text)
+        if (added && !viewing) notify(d, if (text.startsWith(ChatExtras.VOICE)) Loc.t(R.string.voice_message) else text)
         return true
     }
 

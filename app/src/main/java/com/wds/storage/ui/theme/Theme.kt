@@ -1,5 +1,7 @@
 package com.wds.storage.ui.theme
 
+import com.wds.storage.ui.common.GlassConfig
+import androidx.compose.runtime.remember
 import androidx.annotation.StringRes
 import com.wds.storage.Loc
 import android.app.Activity
@@ -93,21 +95,21 @@ private val LightIos = IosColors(
     // 68686A: tối hơn iOS (8A8A8E) để chữ phụ đạt 4.5:1 trên cả thẻ trắng lẫn nền F2F2F7 (WCAG AA).
     secondaryLabel = Color(0xFF68686A),
     tertiaryLabel = Color(0xFF8E8E93),
-    blue = Color(0xFF007AFF),
+    blue = Color(0xFF0088FF),
     green = Color(0xFF34C759),
-    orange = Color(0xFFFF9500),
-    red = Color(0xFFFF3B30),
-    purple = Color(0xFFAF52DE),
-    teal = Color(0xFF30B0C7),
+    orange = Color(0xFFFF8D28),
+    red = Color(0xFFFF383C),
+    purple = Color(0xFFCB30E0),
+    teal = Color(0xFF00C3D0),
     pink = Color(0xFFFF2D55),
-    indigo = Color(0xFF5856D6),
+    indigo = Color(0xFF6155F5),
     yellow = Color(0xFFFFCC00),
     onAccent = Color(0xFFFFFFFF),
     glassTint = Color(0xD1FFFFFF),
     glassFallback = Color(0xD9FFFFFF),
-    glassSelected = Color(0x14000000),
+    glassSelected = Color(0x12000000),
     glassEdgeHi = Color(0xF2FFFFFF),
-    glassEdgeLo = Color(0x1A000000),
+    glassEdgeLo = Color(0x12000000),
     shadow = Color(0xFF000000),
     onMedia = Color(0xFFFFFFFF),
     mediaScrim = Color(0x59000000),
@@ -125,15 +127,15 @@ private val DarkIos = IosColors(
     label = Color(0xFFFFFFFF),
     secondaryLabel = Color(0xFF98989F),
     tertiaryLabel = Color(0xFF8E8E93),
-    blue = Color(0xFF0A84FF),
+    blue = Color(0xFF0091FF),
     green = Color(0xFF30D158),
-    orange = Color(0xFFFF9F0A),
-    red = Color(0xFFFF453A),
-    purple = Color(0xFFBF5AF2),
-    teal = Color(0xFF40C8E0),
+    orange = Color(0xFFFF9230),
+    red = Color(0xFFFF4245),
+    purple = Color(0xFFDB34F2),
+    teal = Color(0xFF00D2E0),
     pink = Color(0xFFFF375F),
-    indigo = Color(0xFF5E5CE6),
-    yellow = Color(0xFFFFD60A),
+    indigo = Color(0xFF6D7CFF),
+    yellow = Color(0xFFFFD600),
     onAccent = Color(0xFFFFFFFF),
     glassTint = Color(0xB31C1C1E),
     glassFallback = Color(0xD92C2C2E),
@@ -229,9 +231,9 @@ private val IosTypography = Typography(
 private val IosShapes = Shapes(
     extraSmall = RoundedCornerShape(12.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(28.dp), // hộp thoại, bottom sheet
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(34.dp), // hộp thoại, bottom sheet
 )
 
 /** Chọn giao diện của app: theo hệ thống, luôn sáng hoặc luôn tối. */
@@ -303,6 +305,7 @@ fun WdsTheme(forceDark: Boolean? = null, content: @Composable () -> Unit) {
         ThemeMode.DARK -> true
     }
     val ios = if (dark) DarkIos else LightIos
+    remember(ctx) { GlassConfig.load(ctx) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

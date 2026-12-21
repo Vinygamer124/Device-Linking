@@ -705,4 +705,10 @@
     <string name="backup_link_ready">Backup link ready: %1$s</string>
     <string name="backup_link_failed">No backup link could be set up (Bluetooth, LAN or USB). Using the main link only.</string>
     <string name="switched_to_backup_link">Main link is unstable: switched to backup (%1$s)</string>
+    <string name="live_blur">Live blur</string>
+    <string name="live_blur_hint">Real glass blur. May stutter while scrolling.</string>
+    <string name="live_blur_unsupported">Requires Android 12 or later</string>
+    <string name="my_avatar">My avatar</string>
+    <string name="done_avatar">Done</string>
+    <string name="voice_message">Voice message</string>
 </resources>

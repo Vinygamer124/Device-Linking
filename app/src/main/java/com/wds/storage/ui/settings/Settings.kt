@@ -1,5 +1,6 @@
 package com.wds.storage.ui.settings
 
+import com.wds.storage.ui.common.GlassConfig
 import android.content.ContextWrapper
 import android.app.Activity
 import com.wds.storage.R
@@ -261,6 +262,19 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                         onSelect = { ThemePrefs.set(ctx, ThemeMode.entries[it]) },
                     )
                 }
+                GlassDivider(inset = 16.dp)
+                val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                GlassRow(
+                    title = Loc.t(R.string.live_blur),
+                    subtitle = Loc.t(if (canBlur) R.string.live_blur_hint else R.string.live_blur_unsupported),
+                    trailing = {
+                        WdsSwitch(
+                            checked = canBlur && GlassConfig.LIVE_BLUR,
+                            onCheckedChange = { GlassConfig.setLiveBlur(ctx, it) },
+                            enabled = canBlur,
+                        )
+                    },
+                )
             }
 
             // ----- Language

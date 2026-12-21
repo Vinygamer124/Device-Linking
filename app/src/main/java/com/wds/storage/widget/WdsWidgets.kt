@@ -112,7 +112,7 @@ object WdsWidgets {
         c.drawArc(box, 0f, 360f, false, track)
         if (fraction > 0f) {
             val colors = if (fraction >= 0.85f) intArrayOf(0xFFFF9F0A.toInt(), 0xFFFF453A.toInt())
-            else intArrayOf(0xFF64D2FF.toInt(), 0xFF0A84FF.toInt())
+            else intArrayOf(0xFF64D2FF.toInt(), 0xFF0091FF.toInt())
             val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND
                 shader = SweepGradient(size / 2f, size / 2f, colors, floatArrayOf(0f, fraction.coerceAtLeast(0.02f)))

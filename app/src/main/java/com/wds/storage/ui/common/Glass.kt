@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.ui.draw.drawWithCache
 import com.wds.storage.R
 import com.wds.storage.Loc
 import android.os.Build
@@ -140,7 +141,7 @@ class GlassPalette(
     }
 
     /** Nền ô icon tô màu (kiểu Cài đặt iOS): đủ đậm để glyph trắng đạt 3:1. */
-    fun iconFill(c: Color): Color = c.ensureContrast(onInk, 3f)
+    fun iconFill(c: Color): Color = c
 }
 
 @Composable
@@ -170,7 +171,7 @@ fun rememberGlassPalette(): GlassPalette {
             yellow = c.yellow,
             cardElevated = c.cardElevated,
             inkTertiary = c.tertiaryLabel,
-            blueFill = c.blue.ensureContrast(c.onAccent),
+            blueFill = c.blue,
         )
     }
 }
@@ -182,7 +183,7 @@ val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 private val TITLE_BAR_HEIGHT = 52.dp
-private val NAV_HEIGHT = 54.dp
+private val NAV_HEIGHT = 62.dp
 
 /** Khoảng đệm đầu danh sách: thanh trạng thái + thanh tiêu đề nhỏ (tiêu đề lớn nằm ngay dưới). */
 @Composable
@@ -192,7 +193,19 @@ fun glassTopInset(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTop
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = rememberGlassPalette()
-    Box(modifier.fillMaxSize().background(p.bg)) { content() }
+    // Nền chuyển màu rất nhẹ (xanh, tím, ngọc) để kính có thứ mà phản chiếu.
+    val a = if (p.dark) 0.16f else 0.20f
+    Box(
+        modifier.fillMaxSize().background(p.bg).drawWithCache {
+            fun glow(color: Color, x: Float, y: Float) = Brush.radialGradient(
+                listOf(color.copy(alpha = a), Color.Transparent),
+                center = Offset(size.width * x, size.height * y),
+                radius = size.width * 0.95f,
+            )
+            val glows = listOf(glow(p.blue, 0f, 0f), glow(p.purple, 1f, 0.28f), glow(p.teal, 0f, 0.82f))
+            onDrawBehind { glows.forEach { drawRect(it) } }
+        },
+    ) { content() }
 }
 
 /** Phản hồi chạm kiểu iOS: co nhẹ bằng spring (dampingRatio 0.7) và mờ đi một chút khi nhấn, không ripple. */
@@ -242,9 +255,9 @@ fun Modifier.liquidGlass(
     val c = Ios.colors
     val haze = LocalHazeState.current
     val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val tintColor = if (tint != Color.Unspecified) tint else c.glassTint
+    val tintColor = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.55f else 0.60f)
     val edge = Brush.linearGradient(
-        colors = listOf(c.glassEdgeHi, Color.Transparent, c.glassEdgeLo),
+        colors = listOf(c.glassEdgeHi, c.glassEdgeLo, c.glassEdgeLo, c.glassEdgeHi),
         start = Offset.Zero,
         end = Offset.Infinite,
     )
@@ -267,7 +280,7 @@ fun Modifier.liquidGlass(
                 Modifier.liquidSurface(tint)
             },
         )
-        .border(0.75.dp, edge, shape)
+        .border(1.dp, edge, shape)
 }
 
 /** Thẻ phẳng bo tròn, không viền. [tint] được bỏ qua (giữ tham số để không đổi nơi gọi). */
@@ -279,7 +292,7 @@ fun Modifier.glass(
     val p = rememberGlassPalette()
     this
         .clip(shape)
-        .background(p.card)
+        .background(p.card.copy(alpha = 0.82f))
 }
 
 @Composable
@@ -289,8 +302,13 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Không đi qua Modifier.glass() (dùng composed): thẻ nằm trong danh sách cuộn nên phải rẻ nhất có thể.
-    val card = Ios.colors.card
-    Column(modifier.clip(shape).background(card), content = content)
+    val c = Ios.colors
+    Column(
+        modifier.clip(shape)
+            .background(c.card.copy(alpha = 0.82f))
+            .border(1.dp, if (c.dark) Color.White.copy(alpha = 0.12f) else c.glassEdgeHi, shape),
+        content = content,
+    )
 }
 
 /** Nút viên thuốc. primary = nền xanh chữ trắng; còn lại = kiểu "tinted" (chữ xanh trên nền xanh nhạt). */
@@ -308,7 +326,7 @@ fun GlassButton(
     val fg = if (primary) p.onInk else p.readable(p.blue, tintAlpha)
     Row(
         modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(if (enabled) bg else bg.copy(alpha = 0.5f))
             .iosClickable(enabled = enabled, onClick = onClick)
@@ -563,8 +581,8 @@ fun GlassNavBar(
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 items.forEachIndexed { i, it0 ->
                     val active = i == visual
-                    val fg by animateColorAsState(if (active) p.readable(p.blue) else p.inkSoft, spring(stiffness = 700f), label = "tabFg")
-                    val scale by animateFloatAsState(if (active) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "tabScale")
+                    val fg by animateColorAsState(if (active) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
+                    val scale by animateFloatAsState(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "tabScale")
                     Column(
                         Modifier.weight(1f).fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -574,7 +592,7 @@ fun GlassNavBar(
                             it0.icon,
                             contentDescription = it0.label,
                             tint = fg,
-                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                         )
                         Text(
                             it0.label,
