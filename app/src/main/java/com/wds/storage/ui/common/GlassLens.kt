@@ -23,6 +23,7 @@ import android.util.Log
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
@@ -33,7 +34,6 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
@@ -60,6 +60,9 @@ class Backdrop(val layer: GraphicsLayer) {
 
     /** Số tấm kính CPU đang cần ảnh chụp; bằng 0 thì không chụp. */
     var users by mutableIntStateOf(0)
+
+    /** Bỏ qua đúng một lần vẽ do chính kính gây ra, tránh vòng chụp vô tận. */
+    var selfDraw = false
 
     /** Ảnh chụp đã thu nhỏ còn [CPU_SCALE] điểm ảnh / dp (chỉ dùng dưới Android 13). */
     var snapshot by mutableStateOf<Bitmap?>(null)
@@ -96,7 +99,7 @@ fun rememberBackdrop(): Backdrop {
 
 fun Modifier.backdropSource(b: Backdrop): Modifier = composed {
     if (Build.VERSION.SDK_INT < 33) CaptureLoop(b)
-    onGloballyPositioned { b.origin = it.positionInWindow() }
+    onGloballyPositioned { b.origin = it.positionOnScreen() }
         .graphicsLayer() // tách lớp: kính vẽ lại không kéo theo vẽ lại nguồn
         .drawWithContent {
             b.layer.record { this@drawWithContent.drawContent() }
@@ -112,7 +115,7 @@ private fun CaptureLoop(b: Backdrop) {
     val needed = b.users > 0
     val dirty = remember { Channel<Unit>(Channel.CONFLATED) }
     DisposableEffect(view, needed) {
-        val listener = ViewTreeObserver.OnDrawListener { dirty.trySend(Unit) }
+        val listener = ViewTreeObserver.OnDrawListener { if (b.selfDraw) b.selfDraw = false else dirty.trySend(Unit) }
         if (needed) view.viewTreeObserver.addOnDrawListener(listener)
         onDispose { if (needed && view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(listener) }
     }
@@ -121,7 +124,11 @@ private fun CaptureLoop(b: Backdrop) {
         dirty.trySend(Unit)
         for (tick in dirty) {
             try {
-                if (b.layer.size.width > 0 && b.layer.size.height > 0) {
+                if (Build.VERSION.SDK_INT >= 31 && b.layer.size.width > 0 && b.layer.size.height > 0) {
+                    // Android 12: giữ ảnh phần cứng độ phân giải gốc, không đọc về CPU.
+                    b.snapshot = b.layer.toImageBitmap().asAndroidBitmap()
+                    b.selfDraw = true
+                } else if (b.layer.size.width > 0 && b.layer.size.height > 0) {
                     val full = b.layer.toImageBitmap().asAndroidBitmap()
                     val old = b.snapshot
                     val next = withContext(Dispatchers.Default) {
@@ -140,7 +147,7 @@ private fun CaptureLoop(b: Backdrop) {
                 Log.w("Glass", "backdrop capture failed", e)
                 delay(1000)
             }
-            delay(48)
+            delay(if (Build.VERSION.SDK_INT >= 31) 24 else 48)
         }
     }
 }
@@ -178,7 +185,7 @@ fun Modifier.cpuLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Color)
             }
         }
     }
-    onGloballyPositioned { pos = it.positionInWindow() }
+    onGloballyPositioned { pos = it.positionOnScreen() }
         .onSizeChanged { size = it }
         .graphicsLayer()
         .drawWithContent {
@@ -263,7 +270,7 @@ fun Modifier.glassLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Colo
     val lens = rememberGraphicsLayer()
     val shader = remember { RuntimeShader(LENS) }
     var pos by remember { mutableStateOf(Offset.Zero) }
-    onGloballyPositioned { pos = it.positionInWindow() }
+    onGloballyPositioned { pos = it.positionOnScreen() }
         .drawWithContent {
             val w = size.width.roundToInt()
             val h = size.height.roundToInt()
@@ -296,13 +303,30 @@ fun Modifier.glassLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Colo
 
 /** Nền mờ mạnh cho thanh tiêu đề dưới Android 13: thu nhỏ rồi phóng lại (không cần Haze). */
 fun Modifier.cpuFrost(backdrop: Backdrop, overlay: Color): Modifier = composed {
+    if (Build.VERSION.SDK_INT >= 31) {
+        // Không dùng ảnh chụp (ảnh phần cứng không cắt được bằng CPU): mờ trực tiếp bằng GPU.
+        val frost = rememberGraphicsLayer()
+        var at by remember { mutableStateOf(Offset.Zero) }
+        return@composed onGloballyPositioned { at = it.positionOnScreen() }
+            .drawWithContent {
+                if (size.width >= 1f && size.height >= 1f) {
+                    frost.renderEffect = BlurEffect(24.dp.toPx(), 24.dp.toPx(), TileMode.Clamp)
+                    frost.record(size = IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                        translate(backdrop.origin.x - at.x, backdrop.origin.y - at.y) { drawLayer(backdrop.layer) }
+                    }
+                    drawLayer(frost)
+                }
+                drawRect(overlay)
+                drawContent()
+            }
+    }
     var pos by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current.density
     DisposableEffect(backdrop) {
         backdrop.users++
         onDispose { backdrop.users-- }
     }
-    onGloballyPositioned { pos = it.positionInWindow() }
+    onGloballyPositioned { pos = it.positionOnScreen() }
         .drawWithContent {
             val snap = backdrop.snapshot
             val k = CPU_SCALE / density

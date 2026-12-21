@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithCache
 import com.wds.storage.R
 import com.wds.storage.Loc
@@ -260,6 +262,7 @@ fun Modifier.liquidGlass(
             .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
             .clip(shape)
         return@composed if (Build.VERSION.SDK_INT >= 33) base.glassLens(backdrop, shape, c.cardElevated, tint)
+        else if (Build.VERSION.SDK_INT >= 31) base.gpuLens(backdrop, shape, c.cardElevated, tint)
         else base.cpuLens(backdrop, shape, c.cardElevated, tint)
     }
     val tintColor = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.72f else 0.75f)
@@ -547,6 +550,8 @@ fun GlassNavBar(
     val state = rememberSlideState(items.size, selectedIndex) { i -> onSelect(items[i].route) }
     val pillScale by animateFloatAsState(if (state.pressed) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pillScale")
     val pillBoost by animateFloatAsState(if (state.pressed) 1.6f else 1f, label = "pillBoost")
+    val labels = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val press by animateFloatAsState(if (state.pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "navBubble")
     Row(
         modifier
             .fillMaxWidth()
@@ -555,9 +560,10 @@ fun GlassNavBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.weight(1f).glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated)) {
         Box(
             Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(NAV_HEIGHT)
                 .liquidGlass(CircleShape)
                 .onSizeChanged { state.segW = ((it.width - 2 * padPx) / items.size).coerceAtLeast(0f) }
@@ -576,7 +582,13 @@ fun GlassNavBar(
                 )
             }
             val visual = state.visualIndex
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxSize().drawWithContent {
+                    labels.record { this@drawWithContent.drawContent() }
+                    drawLayer(labels)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 items.forEachIndexed { i, it0 ->
                     val active = i == visual
                     val fg by animateColorAsState(if (active) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
@@ -602,6 +614,7 @@ fun GlassNavBar(
                     }
                 }
             }
+        }
         }
         if (action != null) {
             Box(
@@ -727,8 +740,11 @@ fun GlassSegmented(
     val scale by animateFloatAsState(if (state.pressed) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumbScale")
     val shadowAlpha by animateFloatAsState(if (state.pressed) 0.28f else 0.14f, label = "thumbShadow")
 
+    val labels = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val press by animateFloatAsState(if (state.pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "segBubble")
+    Box(modifier.fillMaxWidth().glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.segmentThumb.compositeOver(c.cardElevated))) {
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .height(40.dp)
             .clip(CircleShape)
@@ -750,7 +766,12 @@ fun GlassSegmented(
             )
         }
         val visual = state.visualIndex
-        Row(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxSize().drawWithContent {
+                labels.record { this@drawWithContent.drawContent() }
+                drawLayer(labels)
+            },
+        ) {
             options.forEachIndexed { i, label ->
                 val active = i == visual
                 val color by animateColorAsState(if (active) p.ink else p.inkSoft, spring(stiffness = 700f), label = "segLabel")
@@ -768,6 +789,8 @@ fun GlassSegmented(
             }
         }
     }
+}
+
 }
 
 /** Nhãn đầu nhóm kiểu iOS: chữ nhỏ, màu phụ, đứng trên thẻ. */
@@ -956,14 +979,16 @@ fun GlassDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Ios.colors
+    val shape = RoundedCornerShape(20.dp)
+    val glass = GlassConfig.LIVE_BLUR && LocalBackdrop.current != null
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = c.cardElevated.copy(alpha = 0.96f),
+        modifier = if (glass) Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = 0.6f), shadowElevation = 0.dp).then(modifier) else modifier,
+        shape = shape,
+        containerColor = if (glass) Color.Transparent else c.cardElevated.copy(alpha = 0.96f),
         tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
+        shadowElevation = if (glass) 0.dp else 12.dp,
         content = content,
     )
 }
