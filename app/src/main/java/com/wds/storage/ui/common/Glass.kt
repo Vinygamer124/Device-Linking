@@ -888,7 +888,7 @@ fun GlassTitleBar(
                 .matchParentSize()
                 .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                 .then(
-                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp }.background(p.bg.copy(alpha = 0.72f))
+                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp; backgroundColor = p.bg }.background(p.bg.copy(alpha = 0.72f))
                     else if (cpu) Modifier.cpuFrost(backdrop!!, p.bg.copy(alpha = 0.72f))
                     else Modifier.background(p.bg.copy(alpha = 0.92f)),
                 ),
