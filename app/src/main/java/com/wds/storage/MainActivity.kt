@@ -74,7 +74,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         openChat.value = intent?.getStringExtra(EXTRA_OPEN_CHAT)
+        // Đọc trước khi vẽ: nếu vừa crash liên tục thì làm mờ đã bị tắt, phải nạp lại cài đặt.
+        val showCrashLog = com.wds.storage.diagnostics.CrashLog.consumePending(this)
+        if (showCrashLog) GlassConfig.load(this)
         setContent { WdsTheme { WdsApp(openChat) } }
+        if (showCrashLog) com.wds.storage.diagnostics.CrashLog.open(this)
     }
 
     override fun onStart() {

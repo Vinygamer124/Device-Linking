@@ -711,4 +711,7 @@
     <string name="my_avatar">My avatar</string>
     <string name="done_avatar">Done</string>
     <string name="voice_message">Voice message</string>
+    <string name="crash_message">The app crashed repeatedly. Live blur has been turned off. Copy the log below to report the problem.</string>
+    <string name="crash_copy">Copy log</string>
+    <string name="crash_copied">Copied</string>
 </resources>

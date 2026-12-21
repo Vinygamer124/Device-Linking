@@ -711,4 +711,7 @@
     <string name="my_avatar">Avatar của tôi</string>
     <string name="done_avatar">Xong</string>
     <string name="voice_message">Tin nhắn thoại</string>
+    <string name="crash_message">Ứng dụng bị crash liên tục. Đã tự tắt Làm mờ trực tiếp. Hãy sao chép nhật ký bên dưới để báo lỗi.</string>
+    <string name="crash_copy">Sao chép nhật ký</string>
+    <string name="crash_copied">Đã sao chép</string>
 </resources>
