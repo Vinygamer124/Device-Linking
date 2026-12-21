@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateDraw
 import io.github.liquidglass.LiquidGlassState
 
 /** Records the source into a layer that glass surfaces can replay into a bitmap. */
@@ -18,7 +17,6 @@ internal data class CaptureSourceElement(
     override fun update(node: CaptureSourceNode) {
         node.state = state
         node.background = background
-        node.invalidateDraw()
     }
 }
 

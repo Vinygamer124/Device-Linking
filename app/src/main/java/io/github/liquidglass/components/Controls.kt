@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.onClick
@@ -238,6 +239,7 @@ public fun LiquidGlassNavigationBar(
     modifier: Modifier = Modifier,
     style: LiquidGlassStyle = LiquidGlassStyle.Regular,
     selectedColor: Color = Color(0xFF64D2FF),
+    labelStyle: TextStyle = TextStyle(fontSize = 11.sp),
 ) {
     require(items.isNotEmpty()) { "items must not be empty" }
     val last = items.lastIndex
@@ -261,7 +263,50 @@ public fun LiquidGlassNavigationBar(
         press.animateTo(0f, spring(0.4f, 300f))
     }
 
-    Box(modifier.fillMaxWidth().height(68.dp)) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(68.dp)
+.pointerInput(items.size, rtl) {
+                val edge = 5.dp.toPx()
+                fun positionAt(x: Float): Float {
+                    val width = size.width - edge * 2
+                    val directed = if (rtl) size.width - x - edge else x - edge
+                    return (directed / (width / items.size) - 0.5f).coerceIn(0f, last.toFloat())
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    held = true
+                    var target = positionAt(down.position.x)
+                    var cancelled = true
+                    scope.launch { press.animateTo(1f, spring(0.6f, 500f)) }
+                    scope.launch { position.animateTo(target, slide) }
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                cancelled = change.isConsumed
+                                change.consume()
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                target = positionAt(change.position.x)
+                                change.consume()
+                                scope.launch {
+                                    position.animateTo(target, spring(0.9f, 900f))
+                                }
+                            }
+                        }
+                    } finally {
+                        val index = if (cancelled) currentSelected else target.roundToInt()
+                        // The effect above moves the lens and releases the swell.
+                        held = false
+                        if (!cancelled && index != currentSelected) select(index)
+                    }
+                }
+            },
+    ) {
         LiquidGlass(
             state = state,
             modifier = Modifier.matchParentSize(),
@@ -269,7 +314,45 @@ public fun LiquidGlassNavigationBar(
             cornerRadius = LiquidGlassDefaults.Capsule,
         )
 
-        // The lens is a sibling of the bar, so it can grow past the bar's edges.
+        Row(
+            Modifier
+                .matchParentSize()
+                .padding(5.dp)
+                .selectableGroup()
+        ) {
+            items.forEachIndexed { index, item ->
+                val near = (1f - abs(position.value - index) / 0.65f).coerceIn(0f, 1f)
+                val tint = lerp(style.contentColor, selectedColor, near)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics(mergeDescendants = true) {
+                            this.selected = index == selectedIndex
+                            role = Role.Tab
+                            onClick {
+                                select(index)
+                                true
+                            }
+                        }
+                        .graphicsLayer {
+                            // Magnify whatever sits under the lens.
+                            val near = (1f - abs(position.value - index)).coerceIn(0f, 1f)
+                            val scale = 1f + 0.22f * near * press.value.coerceIn(0f, 1f)
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    item.icon(tint)
+                    BasicText(item.label, style = labelStyle.copy(color = tint))
+                }
+            }
+        }
+
+        // The lens is drawn above the labels, so the text sits behind the glass like on iOS. It is a sibling of the
+        // bar, so it can grow past the bar's edges.
         // It is resized through layout (not graphicsLayer) to keep the backdrop aligned.
         LiquidGlass(
             state = state,
@@ -303,78 +386,5 @@ public fun LiquidGlassNavigationBar(
             cornerRadius = LiquidGlassDefaults.Capsule,
         )
 
-        Row(
-            Modifier
-                .matchParentSize()
-                .padding(5.dp)
-                .selectableGroup()
-                .pointerInput(items.size, rtl) {
-                    fun positionAt(x: Float): Float {
-                        val directed = if (rtl) size.width - x else x
-                        return (directed / (size.width.toFloat() / items.size) - 0.5f)
-                            .coerceIn(0f, last.toFloat())
-                    }
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        held = true
-                        var target = positionAt(down.position.x)
-                        var cancelled = true
-                        scope.launch { press.animateTo(1f, spring(0.6f, 500f)) }
-                        scope.launch { position.animateTo(target, slide) }
-                        try {
-                            while (true) {
-                                val change = awaitPointerEvent().changes
-                                    .firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
-                                    cancelled = change.isConsumed
-                                    change.consume()
-                                    break
-                                }
-                                if (change.positionChanged()) {
-                                    target = positionAt(change.position.x)
-                                    change.consume()
-                                    scope.launch {
-                                        position.animateTo(target, spring(0.9f, 900f))
-                                    }
-                                }
-                            }
-                        } finally {
-                            val index = if (cancelled) currentSelected else target.roundToInt()
-                            // The effect above moves the lens and releases the swell.
-                            held = false
-                            if (!cancelled && index != currentSelected) select(index)
-                        }
-                    }
-                },
-        ) {
-            items.forEachIndexed { index, item ->
-                val tint = if (index == selected) selectedColor else style.contentColor
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .semantics(mergeDescendants = true) {
-                            this.selected = index == selectedIndex
-                            role = Role.Tab
-                            onClick {
-                                select(index)
-                                true
-                            }
-                        }
-                        .graphicsLayer {
-                            // Magnify whatever sits under the lens.
-                            val near = (1f - abs(position.value - index)).coerceIn(0f, 1f)
-                            val scale = 1f + 0.22f * near * press.value.coerceIn(0f, 1f)
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    item.icon(tint)
-                    BasicText(item.label, style = TextStyle(color = tint, fontSize = 11.sp))
-                }
-            }
-        }
     }
 }

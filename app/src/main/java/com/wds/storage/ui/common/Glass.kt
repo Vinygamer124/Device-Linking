@@ -726,6 +726,7 @@ private fun LiquidNavBar(
             modifier = Modifier.weight(1f),
             style = style,
             selectedColor = p.blue,
+            labelStyle = MaterialTheme.typography.labelSmall,
         )
         if (action != null) {
             LiquidBox(
