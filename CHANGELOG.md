@@ -9,6 +9,10 @@
 - Thanh tab và nút cao hơn, icon tab to hơn.
 - Cài đặt mới "Làm mờ trực tiếp" (Android 12+, mặc định tắt).
 
+- Sửa: chữ phía sau lộ qua thanh tiêu đề và thanh tab khi bật làm mờ trên Android 12; tiêu đề lớn và nhỏ hiện chồng nhau.
+
+- Kính khúc xạ (Android 13+, khi bật làm mờ trực tiếp), dựa trên dự án MIT liquid-glass của Archis Vaze.
+
 **Nhắn tin**
 - Thiết kế lại: avatar và tên ở giữa, bong bóng có đuôi, mốc thời gian, ô nhập dạng viên thuốc.
 - Tin nhắn thoại, tối đa 25 giây.

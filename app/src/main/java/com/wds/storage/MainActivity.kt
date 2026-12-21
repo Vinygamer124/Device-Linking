@@ -1,5 +1,7 @@
 package com.wds.storage
 
+import com.wds.storage.ui.common.LocalBackdrop
+import com.wds.storage.ui.common.backdropSource
 import kotlinx.coroutines.launch
 import androidx.annotation.StringRes
 import android.content.Intent
@@ -135,6 +137,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
         else -> navInset + NAV_BLOCK
     }
     val hazeState = remember { HazeState() }
+    val backdrop = com.wds.storage.ui.common.rememberBackdrop()
 
     fun go(route: String) {
         nav.navigate(route) {
@@ -147,7 +150,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
     GlassBackground {
         Box(Modifier.fillMaxSize()) {
             // Nội dung chạy xuyên dưới tab bar nổi: không đệm Scaffold, mỗi danh sách tự đệm cuối bằng LocalBottomBarPadding.
-            Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(hazeState) else Modifier)) {
+            Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(hazeState).backdropSource(backdrop) else Modifier)) {
                 CompositionLocalProvider(LocalBottomBarPadding provides bottomPad) {
                     NavHost(nav, startDestination = Dest.DEVICES.route) {
                         composable(Dest.DEVICES.route) {
@@ -180,7 +183,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
                 }
             }
             if (isTab) {
-                CompositionLocalProvider(LocalHazeState provides hazeState) {
+                CompositionLocalProvider(LocalHazeState provides hazeState, LocalBackdrop provides backdrop) {
                     Column(Modifier.align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (showMini && active != null) {
                             val total = active.totalBytes

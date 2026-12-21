@@ -255,7 +255,16 @@ fun Modifier.liquidGlass(
     val c = Ios.colors
     val haze = LocalHazeState.current
     val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val tintColor = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.55f else 0.60f)
+    val backdrop = LocalBackdrop.current
+    // Android 13+: kính khúc xạ thật (GlassLens). Thấp hơn: giữ đường Haze bên dưới.
+    if (GlassConfig.LIVE_BLUR && backdrop != null && Build.VERSION.SDK_INT >= 33) {
+        val glass = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.45f else 0.55f)
+        return@composed this
+            .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
+            .clip(shape)
+            .glassLens(backdrop, shape, c.cardElevated, glass)
+    }
+    val tintColor = if (tint != Color.Unspecified) tint else c.glassTint.copy(alpha = if (c.dark) 0.72f else 0.75f)
     val edge = Brush.linearGradient(
         colors = listOf(c.glassEdgeHi, c.glassEdgeLo, c.glassEdgeLo, c.glassEdgeHi),
         start = Offset.Zero,
@@ -273,6 +282,7 @@ fun Modifier.liquidGlass(
         .then(
             if (blur) {
                 Modifier.hazeChild(haze!!) {
+                    blurEnabled = true
                     blurRadius = 24.dp
                     noiseFactor = 0.03f
                 }.background(tintColor)
@@ -863,7 +873,7 @@ fun GlassTitleBar(
                 .matchParentSize()
                 .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                 .then(
-                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 24.dp }.background(p.bg.copy(alpha = 0.55f))
+                    if (blur) Modifier.hazeChild(haze!!) { blurEnabled = true; blurRadius = 32.dp }.background(p.bg.copy(alpha = 0.72f))
                     else Modifier.background(p.bg.copy(alpha = 0.92f)),
                 ),
         )
@@ -885,7 +895,7 @@ fun GlassTitleBar(
             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, content = leading)
             Text(
                 title,
-                modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = progress().coerceIn(0f, 1f) },
+                modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = ((progress() - 0.85f) / 0.15f).coerceIn(0f, 1f) },
                 style = MaterialTheme.typography.titleMedium,
                 color = p.ink,
                 maxLines = 1,
@@ -912,9 +922,10 @@ fun GlassScreen(
     body: @Composable () -> Unit,
 ) {
     val state = remember { HazeState() }
+    val backdrop = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)) { body() }
-        CompositionLocalProvider(LocalHazeState provides state) { overlay() }
+        Box(Modifier.fillMaxSize().then(if (GlassConfig.LIVE_BLUR) Modifier.haze(state).backdropSource(backdrop) else Modifier)) { body() }
+        CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop) { overlay() }
     }
 }
 
