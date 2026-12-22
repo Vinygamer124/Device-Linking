@@ -93,3 +93,6 @@
 - Since 1.3: new device cards, touch lock, host speaker mute, lower video/audio latency, GitHub update check.
 
 - Beta: thanh tab — giọt nước giờ khúc xạ chính thanh tab (nền + icon + chữ) thay vì nhìn xuyên xuống trang; menu 3 gạch giữ kính trong khung nên không còn bị cắt góc; nút tải lên luôn đặc.
+- Beta: gỡ nguồn kính riêng của thanh tab (làm mất nội dung trang); giọt nước làm mờ + phủ trắng để không còn nhìn xuyên rõ chữ phía sau.
+- Tự xuất log giao diện (UiLog): sau mỗi lần đổi tab/chế độ kính ghi cấu hình, trạng thái từng LiquidGlassState, cây View và cây semantics vào files/ui.log và Download/wds-ui-latest.txt (Android 10+).
+- Beta: nền riêng của giọt nước thanh tab không còn vẽ lên màn hình (trước đây thành hình chữ nhật trắng); nguồn kính cấp ứng dụng có nền đặc.

@@ -45,6 +45,15 @@ public class LiquidGlassState internal constructor(
 ) {
     internal var sourceCoordinates: LayoutCoordinates? = null
     internal var sourceRecorded: Boolean by mutableStateOf(false)
+    internal var drawCount: Int = 0
+    internal var lastDrawWidth: Int = 0
+    internal var lastDrawHeight: Int = 0
+    internal var lastOnScreen: Boolean = true
+    internal var lastHadBackground: Boolean = false
+
+    init {
+        LiquidGlassDiagnostics.register(this)
+    }
 }
 
 /** Creates and remembers a [LiquidGlassState]. */
@@ -63,14 +72,16 @@ public fun rememberLiquidGlassState(
  * Marks the content that glass surfaces refract. Apply it to a sibling drawn *behind* the glass,
  * never to an ancestor of a glass surface, and give the content an opaque background.
  * Anything the source does not paint is captured as transparent black, so pass [background] to paint the
- * opaque backdrop (colour, gradients) inside the recording. It is drawn behind the content, on screen too.
+ * opaque backdrop (colour, gradients) inside the recording. It is drawn behind the content, on screen too, unless
+ * [drawOnScreen] is false: then the background only feeds the glass and the content is drawn normally.
  */
 public fun Modifier.liquidGlassSource(
     state: LiquidGlassState,
     background: (androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)? = null,
+    drawOnScreen: Boolean = true,
 ): Modifier =
     when (state.engine) {
         LiquidGlassEngine.OpenGl ->
-            onGloballyPositioned { state.sourceCoordinates = it }.then(CaptureSourceElement(state, background))
+            onGloballyPositioned { state.sourceCoordinates = it }.then(CaptureSourceElement(state, background, drawOnScreen))
         else -> this
     }

@@ -727,7 +727,6 @@ private fun LiquidNavBar(
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
-            lensBackdrop = if (c.dark) Color(0xFF1C1E26).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.90f),
         )
         if (action != null) {
             LiquidBox(

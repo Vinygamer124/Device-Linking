@@ -65,7 +65,7 @@ internal fun OpenGlGlassLayer(
     val layoutDirection = LocalLayoutDirection.current
     val view = LocalView.current
     val captureLayer = rememberGraphicsLayer()
-    val surface = remember { GlassSurface(onFirstFrame = { ready = true }, onFailure = { failed = true }) }
+    val surface = remember { GlassSurface(onFirstFrame = { ready = true }, onFailure = { failed = true; io.github.liquidglass.LiquidGlassDiagnostics.note("OpenGL failure -> tint fallback") }) }
     val coordinates = remember { Coordinates() }
     val frames = remember { Channel<Unit>(Channel.CONFLATED) }
     var size by remember { mutableStateOf(IntSize.Zero) }

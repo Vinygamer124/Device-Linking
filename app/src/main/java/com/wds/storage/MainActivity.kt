@@ -49,6 +49,7 @@ import com.wds.storage.database.TransferState
 import com.wds.storage.ui.chat.ChatScreen
 import com.wds.storage.ui.common.GlassBackground
 import com.wds.storage.ui.common.GlassConfig
+import com.wds.storage.ui.common.paintGlassBackground
 import com.wds.storage.ui.common.GlassMiniPlayer
 import com.wds.storage.ui.common.GlassNavAction
 import com.wds.storage.ui.common.GlassNavBar
@@ -142,6 +143,19 @@ private fun WdsApp(openChat: MutableState<String?>) {
     val hazeState = remember { HazeState() }
     val backdrop = com.wds.storage.ui.common.rememberBackdrop()
     val glass = rememberLiquidGlassState()
+    val glassPalette = com.wds.storage.ui.common.rememberGlassPalette()
+    val paintBg: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+        paintGlassBackground(glassPalette)
+    }
+
+    // Tự xuất log giao diện sau mỗi lần đổi màn hình / chế độ kính (xem Download/wds-ui-latest.txt).
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(current, GlassConfig.LIQUID_BETA, GlassConfig.LIVE_BLUR) {
+        kotlinx.coroutines.delay(1500)
+        com.wds.storage.diagnostics.UiLog.dump(hostView, "route=$current beta=${GlassConfig.LIQUID_BETA} live=${GlassConfig.LIVE_BLUR}")
+        kotlinx.coroutines.delay(4000)
+        com.wds.storage.diagnostics.UiLog.dump(hostView, "route=$current (+5s)")
+    }
 
     fun go(route: String) {
         nav.navigate(route) {
@@ -157,7 +171,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
             Box(
                 Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(hazeState) else Modifier)
                     .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
-                    .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass) else Modifier),
+                    .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass, paintBg) else Modifier),
             ) {
                 CompositionLocalProvider(LocalBottomBarPadding provides bottomPad) {
                     NavHost(nav, startDestination = Dest.DEVICES.route) {

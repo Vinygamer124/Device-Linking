@@ -65,9 +65,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.liquidglass.LiquidGlass
-import io.github.liquidglass.rememberLiquidGlassState
-import io.github.liquidglass.liquidGlassSource
-import io.github.liquidglass.LiquidGlassEngine
 import io.github.liquidglass.LiquidGlassDefaults
 import io.github.liquidglass.LiquidGlassState
 import io.github.liquidglass.LiquidGlassStyle
@@ -243,7 +240,6 @@ public fun LiquidGlassNavigationBar(
     style: LiquidGlassStyle = LiquidGlassStyle.Regular,
     selectedColor: Color = Color(0xFF64D2FF),
     labelStyle: TextStyle = TextStyle(fontSize = 11.sp),
-    lensBackdrop: Color = Color.White.copy(alpha = 0.88f),
 ) {
     require(items.isNotEmpty()) { "items must not be empty" }
     val last = items.lastIndex
@@ -256,8 +252,6 @@ public fun LiquidGlassNavigationBar(
     var held by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val slide = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
-    // The lens refracts the bar itself (fill + tabs), not the page behind it, so it never shows through the bar.
-    val lensState = rememberLiquidGlassState(LiquidGlassEngine.OpenGl)
 
     LaunchedEffect(selected, held, last) {
         if (held) return@LaunchedEffect
@@ -320,7 +314,6 @@ public fun LiquidGlassNavigationBar(
             cornerRadius = LiquidGlassDefaults.Capsule,
         )
 
-        Box(Modifier.matchParentSize().liquidGlassSource(lensState) { drawRect(lensBackdrop) }) {
         Row(
             Modifier
                 .matchParentSize()
@@ -357,13 +350,12 @@ public fun LiquidGlassNavigationBar(
                 }
             }
         }
-        }
 
         // The lens is drawn above the labels, so the text sits behind the glass like on iOS. It is a sibling of the
         // bar, so it can grow past the bar's edges.
         // It is resized through layout (not graphicsLayer) to keep the backdrop aligned.
         LiquidGlass(
-            state = lensState,
+            state = state,
             modifier = Modifier.matchParentSize().layout { measurable, constraints ->
                 val inset = 5.dp.toPx()
                 val itemWidth = (constraints.maxWidth - inset * 2) / items.size
@@ -383,11 +375,11 @@ public fun LiquidGlassNavigationBar(
                 }
             },
             style = LiquidGlassStyle.Clear.copy(
-                blurRadius = 0.dp,
+                blurRadius = 10.dp,
                 refractionWidth = 18.dp,
                 refractionStrength = 48.dp,
                 dispersion = 0.18f,
-                tint = Color.White.copy(alpha = 0.14f),
+                tint = Color.White.copy(alpha = 0.42f),
                 rimIntensity = 0.9f,
                 shadowRadius = 8.dp,
             ),

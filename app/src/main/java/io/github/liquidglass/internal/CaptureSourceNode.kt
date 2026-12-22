@@ -14,17 +14,20 @@ import kotlin.math.roundToInt
 internal data class CaptureSourceElement(
     private val state: LiquidGlassState,
     private val background: (DrawScope.() -> Unit)?,
+    private val drawOnScreen: Boolean = true,
 ) : ModifierNodeElement<CaptureSourceNode>() {
-    override fun create(): CaptureSourceNode = CaptureSourceNode(state, background)
+    override fun create(): CaptureSourceNode = CaptureSourceNode(state, background, drawOnScreen)
     override fun update(node: CaptureSourceNode) {
         node.state = state
         node.background = background
+        node.drawOnScreen = drawOnScreen
     }
 }
 
 internal class CaptureSourceNode(
     var state: LiquidGlassState,
     var background: (DrawScope.() -> Unit)?,
+    var drawOnScreen: Boolean = true,
 ) : Modifier.Node(), DrawModifierNode {
     override fun ContentDrawScope.draw() {
         // The background is part of the recording: a transparent source would be blurred as black.
@@ -35,7 +38,13 @@ internal class CaptureSourceNode(
             background?.invoke(this)
             this@draw.drawContent()
         }
-        drawLayer(state.sourceLayer)
+        // Without drawOnScreen the background only feeds the glass; the content is drawn directly.
+        if (drawOnScreen) drawLayer(state.sourceLayer) else drawContent()
+        state.drawCount++
+        state.lastDrawWidth = pixels.width
+        state.lastDrawHeight = pixels.height
+        state.lastOnScreen = drawOnScreen
+        state.lastHadBackground = background != null
         if (!state.sourceRecorded) state.sourceRecorded = true
     }
 
