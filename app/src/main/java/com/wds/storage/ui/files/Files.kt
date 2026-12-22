@@ -40,8 +40,6 @@ import com.wds.storage.ui.common.GlassTitleBar
 import com.wds.storage.ui.common.LocalBottomBarPadding
 import com.wds.storage.ui.common.glassTopInset
 import com.wds.storage.ui.common.iosClickable
-import com.wds.storage.ui.common.dockGlass
-import com.wds.storage.ui.common.blobGesture
 import com.wds.storage.ui.common.liquidGlass
 import com.wds.storage.ui.common.rememberGlassPalette
 import com.wds.storage.ui.theme.Ios
@@ -674,44 +672,21 @@ private fun SearchDock(
     val pal = rememberGlassPalette()
     val progress = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) {
-        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.62f else 0.72f, stiffness = if (open) 320f else 380f))
+        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = if (open) 320f else 380f))
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(open) { if (!open) focusManager.clearFocus() }
-    val left = remember { com.wds.storage.ui.common.Blob() }
-    val right = remember { com.wds.storage.ui.common.Blob() }
     BoxWithConstraints(modifier.fillMaxWidth().height(56.dp)) {
-        val total = maxWidth
         val closedW = 56.dp
         val openW = maxWidth - 56.dp - 10.dp
         val p = progress.value
         // Cho phép nảy quá đích một chút nhưng không đè lên nút phải.
-        val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 8.dp)
-        fun nudge() = kotlin.math.sin(progress.value.coerceIn(0f, 1f) * Math.PI.toFloat()) * 5f
-        // Đọc progress ngay lúc vẽ để kính không bao giờ dùng bề rộng của khung hình cũ.
-        fun leftRect(d: Float) = left.shape(
-            androidx.compose.ui.geometry.Rect(0f, 0f, (closedW + (openW - closedW) * progress.value).coerceIn(closedW, openW + 8.dp).value * d, 56f * d), d,
-        )
-        fun rightRect(d: Float) = right.shape(
-            androidx.compose.ui.geometry.Rect((total.value - 56f - nudge()) * d, 0f, (total.value - nudge()) * d, 56f * d), d,
-        )
-        val density = androidx.compose.ui.platform.LocalDensity.current.density
-        // Đang chuyển càng nhanh thì tầm hút càng lớn, cầu chất lỏng càng dày.
-        Box(
-            Modifier.fillMaxSize().dockGlass(::leftRect, ::rightRect) {
-                (18f + (kotlin.math.abs(progress.velocity) * 5f).coerceAtMost(16f)) * density
-            },
-        )
-        Box(
+        val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 4.dp)
+        com.wds.storage.ui.common.LiquidBox(
             Modifier.width(width).height(56.dp)
-                .graphicsLayer { translationX = left.pull.value.x; translationY = left.pull.value.y }
-                .then(if (open) Modifier else Modifier.clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null, onClick = onOpen,
-                ))
-                .blobGesture(left),
+                .then(if (open) Modifier else Modifier.clickable(onClick = onOpen)),
         ) {
-            val ink = pal.ink
+            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
             Row(
                 Modifier.fillMaxSize().padding(start = 15.dp, end = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -751,20 +726,12 @@ private fun SearchDock(
                 }
             }
         }
-        Box(
+        com.wds.storage.ui.common.LiquidBox(
             Modifier.align(Alignment.CenterEnd).size(56.dp)
-                .graphicsLayer {
-                    translationX = right.pull.value.x - nudge() * this.density
-                    translationY = right.pull.value.y
-                }
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null, onClick = if (open) onClose else onUpload,
-                )
-                .blobGesture(right),
+                .iosClickable(pressScale = 1.08f, onClick = if (open) onClose else onUpload),
             contentAlignment = Alignment.Center,
         ) {
-            val ink = pal.ink
+            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
             Icon(
                 Icons.Filled.Upload,
                 contentDescription = if (open) null else Loc.t(R.string.upload),

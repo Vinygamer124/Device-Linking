@@ -142,8 +142,9 @@ internal class GlassSurface(
         if ((values.width + values.merge.pad * 2).toInt() != bufferWidth ||
             (values.height + values.merge.pad * 2).toInt() != bufferHeight
         ) return
-        // Ảnh nền phải được chụp đúng cho kích thước hiện tại, nếu không sẽ lệch trong tích tắc.
-        if (backdropWidth != bufferWidth || backdropHeight != bufferHeight) return
+        // Không chờ ảnh nền đúng cỡ: khi kính đang dãn/thu, việc chụp chậm hơn nhịp vẽ, chờ sẽ làm
+        // khung hình cũ bị kéo méo. Vẽ ngay với ảnh nền gần nhất, ảnh mới tới thì thay.
+        if (backdropWidth == 0 || backdropHeight == 0) return
         runGuarded {
             GlRenderThread.makeCurrent(surface)
             pending?.let(pipe::upload)

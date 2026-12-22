@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
@@ -61,11 +62,22 @@ fun Modifier.elastic(
             scope.launch { glow.animateTo(shine * GlassConfig.SHINE * 2f, tween(90)) }
             val max = (if (stretch) 34.dp else 14.dp).toPx()
             var holding = false
+            val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+            var fling = Offset.Zero
             val slop = viewConfiguration.touchSlop
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == down.id } ?: break
                 // Danh sách đã giành cử chỉ để cuộn -> nhả.
-                if (!change.pressed) break
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!change.pressed) {
+                    // Nhả tay khi đang vuốt nhanh: truyền đà vào lò xo.
+                    if (stretch && !change.isConsumed) {
+                        val v = tracker.calculateVelocity()
+                        val limit = max * 30f
+                        fling = Offset((v.x * 0.2f).coerceIn(-limit, limit), (v.y * 0.2f).coerceIn(-limit, limit))
+                    }
+                    break
+                }
                 // Giữ yên 180 ms rồi kéo: nút giữ lấy thao tác, danh sách không cuộn. Vuốt ngay: để danh sách cuộn.
                 if (stretch && !change.isConsumed && change.uptimeMillis - down.uptimeMillis > 180 &&
                     (change.previousPosition - down.position).getDistance() <= slop) holding = true
@@ -73,11 +85,17 @@ fun Modifier.elastic(
                 finger = change.position
                 val d = change.position - down.position
                 val len = d.getDistance()
-                if (stretch && len > 0f) scope.launch { pull.snapTo(d / len * (max * (1f - exp(-len / (max * 4f))))) }
+                if (stretch && len > 0f) {
+                    // Kéo càng nhanh giãn càng mạnh (tối đa gấp đôi).
+                    val v = tracker.calculateVelocity()
+                    val boost = 1f + (Offset(v.x, v.y).getDistance() / (1500.dp.toPx())).coerceAtMost(1f)
+                    val target = d / len * (max * (1f - exp(-len / (max * 4f))) * boost)
+                    scope.launch { pull.animateTo(target, spring(dampingRatio = 0.55f, stiffness = 1400f)) }
+                }
                 if (holding && len > slop) change.consume()
             }
             scope.launch { glow.animateTo(0f, tween(260)) }
-            scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.4f, stiffness = 420f)) }
+            scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.35f, stiffness = 500f), initialVelocity = fling) }
         }
     }
 }
