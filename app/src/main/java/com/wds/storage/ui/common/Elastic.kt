@@ -24,7 +24,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.*
 
 /** Nhấn: sáng tối đa 25% quanh ngón tay. Kéo: giãn theo hướng kéo rồi nảy về. Không consume nên không chặn cuộn/click. */
-fun Modifier.elastic(enabled: Boolean = true, stretch: Boolean = true, lit: Boolean = true): Modifier = composed {
+fun Modifier.elastic(
+    enabled: Boolean = true,
+    stretch: Boolean = true,
+    lit: Boolean = true,
+    shine: Float = 0.25f,
+    corner: Dp = 28.dp,
+): Modifier = composed {
     val scope = rememberCoroutineScope()
     val darkGlass = Ios.colors.dark
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -72,7 +78,7 @@ fun Modifier.elastic(enabled: Boolean = true, stretch: Boolean = true, lit: Bool
     .graphicsLayer {
         val o = pull.value
         val max = (if (stretch) 34.dp else 14.dp).toPx()
-        val k = link(density)
+        val k = if (GlassConfig.LIQUID_BETA) 0f else link(density)
         val lean = if (k > 0f) (LiquidDrag.center - core(density)).let { it / it.getDistance().coerceAtLeast(1f) * (6.dp.toPx() * k) } else Offset.Zero
         // Phần tử càng lớn thì phồng càng ít.
         val swell = 0.08f * k * min(1f, 60.dp.toPx() / maxOf(size.width, size.height, 1f))
@@ -82,20 +88,20 @@ fun Modifier.elastic(enabled: Boolean = true, stretch: Boolean = true, lit: Bool
         scaleY = 1f + swell + (abs(o.y) - abs(o.x) * 0.5f) / max * 0.10f
     }.drawWithContent {
         val k = link(density)
-        if (k > 0f) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
+        if (k > 0f && !GlassConfig.LIQUID_BETA) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
         drawContent()
         if (lit && glow.value > 0f) drawRoundRect(
             Brush.radialGradient(
                 listOf(Color.White.copy(alpha = glow.value), Color.White.copy(alpha = glow.value * 0.3f)),
                 center = finger, radius = size.maxDimension * 0.8f,
             ),
-            cornerRadius = CornerRadius(min(size.minDimension / 2f, 28.dp.toPx())),
+            cornerRadius = CornerRadius(min(size.minDimension / 2f, corner.toPx())),
         )
     }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             finger = down.position
-            scope.launch { glow.animateTo(0.25f, tween(90)) }
+            scope.launch { glow.animateTo(shine, tween(90)) }
             val max = (if (stretch) 34.dp else 14.dp).toPx()
             var holding = false
             val slop = viewConfiguration.touchSlop
@@ -230,25 +236,36 @@ fun MorphMenu(
     var menuBounds by remember { mutableStateOf<Rect?>(null) }
     val inverted = rememberBackdropInverted(if (shown) state else null, dark) { menuBounds }
     if (!shown) return
-    val provider = remember {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val provider = remember(density) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val pad = (MENU_PULL_ROOM.value * density).roundToInt()
+                val w = popupContentSize.width - pad * 2
+                val h = popupContentSize.height - pad * 2
                 right = anchorBounds.center.x > windowSize.width / 2
                 bottom = anchorBounds.center.y > windowSize.height / 2
                 val at = IntOffset(
-                    (if (right) anchorBounds.right - popupContentSize.width else anchorBounds.left)
-                        .coerceIn(0, max(0, windowSize.width - popupContentSize.width)),
-                    (if (bottom) anchorBounds.bottom - popupContentSize.height else anchorBounds.top)
-                        .coerceIn(0, max(0, windowSize.height - popupContentSize.height)),
+                    (if (right) anchorBounds.right - w else anchorBounds.left).coerceIn(0, max(0, windowSize.width - w)),
+                    (if (bottom) anchorBounds.bottom - h else anchorBounds.top).coerceIn(0, max(0, windowSize.height - h)),
                 )
-                menuBounds = Rect(at.x.toFloat(), at.y.toFloat(), (at.x + popupContentSize.width).toFloat(), (at.y + popupContentSize.height).toFloat())
-                return at
+                menuBounds = Rect(at.x.toFloat(), at.y.toFloat(), (at.x + w).toFloat(), (at.y + h).toFloat())
+                return IntOffset(at.x - pad, at.y - pad)
             }
         }
     }
-    Popup(provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    Popup(provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true, clippingEnabled = false)) {
         val p = x.value.coerceIn(0f, 1f)
         val radius = lerp(100.dp, 24.dp, p)
+        // Room around the menu so the elastic pull is not cut off by the popup window.
+        Box(
+            Modifier.pointerInput(Unit) {
+                detectTapGestures { at ->
+                    val pad = MENU_PULL_ROOM.toPx()
+                    if (at.x < pad || at.y < pad || at.x > size.width - pad || at.y > size.height - pad) onDismiss()
+                }
+            }.padding(MENU_PULL_ROOM),
+        ) {
         Layout(content = {
             glass(Modifier, radius, inverted)
             Column(
@@ -262,7 +279,7 @@ fun MorphMenu(
                     ) { content() }
                 },
             )
-        }, modifier = modifier.graphicsLayer { alpha = (y.value * 5f).coerceIn(0f, 1f) }
+        }, modifier = modifier.elastic(shine = 0.5f, corner = 24.dp).graphicsLayer { alpha = (y.value * 5f).coerceIn(0f, 1f) }
             .clip(object : Shape {
                 override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density): Outline {
                     val w = lerpF(44f * density.density, size.width, x.value)
@@ -293,8 +310,11 @@ fun MorphMenu(
                 }
             }
         }
+        }
     }
 }
+
+private val MENU_PULL_ROOM = 36.dp
 
 private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 

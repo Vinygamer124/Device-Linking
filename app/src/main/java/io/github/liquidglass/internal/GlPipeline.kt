@@ -151,7 +151,9 @@ internal class GlPipeline(private val programs: GlPrograms) {
         if (source == 0) return false
         val backdrop = prepare(uniforms.blurSigma)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
-        GLES20.glViewport(0, 0, uniforms.width.toInt(), uniforms.height.toInt())
+        val pad = uniforms.merge.pad
+        val viewHeight = uniforms.height + pad * 2
+        GLES20.glViewport(0, 0, (uniforms.width + pad * 2).toInt(), viewHeight.toInt())
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         val lens = programs.lens
@@ -159,8 +161,8 @@ internal class GlPipeline(private val programs: GlPrograms) {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, backdrop)
         uniforms.forEach { name, values -> lens.set(name, *values) }
-        lens.set("uViewHeight", uniforms.height)
-        lens.set("uOrigin", originX, originY)
+        lens.set("uViewHeight", viewHeight)
+        lens.set("uOrigin", originX + pad, originY + pad)
         lens.set("uTexSize", sourceWidth.toFloat(), sourceHeight.toFloat())
         programs.drawQuad()
         return true

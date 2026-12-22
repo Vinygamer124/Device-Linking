@@ -5,6 +5,7 @@ import android.util.Log
 import android.view.TextureView
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,7 @@ internal fun OpenGlGlassLayer(
     cornerRadius: Dp,
     touch: () -> Triple<Float, Float, Float>,
     modifier: Modifier,
+    merge: () -> MergeShape = { MergeShape() },
 ) {
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -71,6 +73,7 @@ internal fun OpenGlGlassLayer(
     var size by remember { mutableStateOf(IntSize.Zero) }
     val currentStyle by rememberUpdatedState(style)
     val currentTouch by rememberUpdatedState(touch)
+    val currentMerge by rememberUpdatedState(merge)
 
     DisposableEffect(view) {
         val listener = ViewTreeObserver.OnPreDrawListener {
@@ -91,9 +94,11 @@ internal fun OpenGlGlassLayer(
     LaunchedEffect(density, cornerRadius) {
         snapshotFlow {
             val (x, y, strength) = currentTouch()
+            val shape = currentMerge()
+            // [size] is the pane including its margin; the optics describe the element inside it.
             OpticsUniforms.from(
-                currentStyle, size.width.toFloat(), size.height.toFloat(), density.density,
-                with(density) { cornerRadius.toPx() }, x, y, strength,
+                currentStyle, size.width - shape.pad * 2, size.height - shape.pad * 2, density.density,
+                with(density) { cornerRadius.toPx() }, x, y, strength, shape,
             )
         }.collectLatest { if (it.width > 0f && it.height > 0f) surface.setUniforms(it) }
     }
@@ -153,7 +158,7 @@ internal fun OpenGlGlassLayer(
                 frames.trySend(Unit)
             },
     ) {
-        if (!ready) TintGlassLayer(style, cornerRadius, Modifier.matchParentSize())
+        if (!ready) TintGlassLayer(style, cornerRadius, Modifier.matchParentSize().padding(with(density) { currentMerge().pad.toDp() }))
         AndroidView(
             factory = { context ->
                 TextureView(context).apply {

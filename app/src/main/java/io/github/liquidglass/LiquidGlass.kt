@@ -20,6 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import io.github.liquidglass.internal.rememberMergeMember
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import io.github.liquidglass.internal.OpenGlGlassLayer
@@ -47,6 +51,7 @@ public fun LiquidGlass(
     interactive: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentAlignment: Alignment = Alignment.Center,
+    mergeable: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val press = remember { Animatable(0f) }
@@ -76,12 +81,23 @@ public fun LiquidGlass(
         outer = outer.clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick)
     }
 
-    Box(outer.liquidShadow(style, cornerRadius), propagateMinConstraints = true) {
-        val backdrop = Modifier.matchParentSize()
+    val merging = mergeable && state.engine == LiquidGlassEngine.OpenGl
+    val member = rememberMergeMember(merging, style, cornerRadius)
+    val shadow = if (member.padded) Modifier else Modifier.liquidShadow(style, cornerRadius)
+
+    Box(outer.then(member.anchor).then(shadow), propagateMinConstraints = true) {
+        // While merging, the pane grows by a margin so the neck and the shadow have room.
+        val backdrop = Modifier.matchParentSize().layout { measurable, constraints ->
+            val pad = member.shape.pad.roundToInt()
+            val pane = measurable.measure(
+                Constraints.fixed(constraints.maxWidth + pad * 2, constraints.maxHeight + pad * 2),
+            )
+            layout(constraints.maxWidth, constraints.maxHeight) { pane.place(-pad, -pad) }
+        }
         val light = { Triple(touch.x, touch.y, press.value.coerceIn(0f, 1f)) }
         when {
             state.engine == LiquidGlassEngine.OpenGl ->
-                OpenGlGlassLayer(state, style, cornerRadius, light, backdrop)
+                OpenGlGlassLayer(state, style, cornerRadius, light, backdrop) { member.shape }
             else -> TintGlassLayer(style, cornerRadius, backdrop)
         }
         Box(contentAlignment = contentAlignment, content = content)

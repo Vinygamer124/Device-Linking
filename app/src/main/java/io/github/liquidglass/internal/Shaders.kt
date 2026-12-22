@@ -27,6 +27,11 @@ uniform float2 uLight;
 uniform float uRim;
 uniform float uRimWidth;
 uniform float3 uTouch;
+uniform float uMerge;
+uniform float4 uPeer;
+uniform float uPeerRadius;
+uniform float uShadow;
+uniform float uShadowSpread;
 
 float cornerNorm(float2 v) {
     if (v.x <= 0.0) return v.y;
@@ -37,6 +42,20 @@ float cornerNorm(float2 v) {
 float shapeDistance(float2 p) {
     float2 q = abs(p - uSize * 0.5) - uSize * 0.5 + float2(uRadius);
     return min(max(q.x, q.y), 0.0) + cornerNorm(max(q, float2(0.0))) - uRadius;
+}
+
+float peerDistance(float2 p) {
+    float2 q = abs(p - uPeer.xy) - uPeer.zw + float2(uPeerRadius);
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - uPeerRadius;
+}
+
+// Smooth union: both panes evaluate the same field, so their outlines join into one surface.
+float fieldDistance(float2 p) {
+    float a = shapeDistance(p);
+    if (uMerge <= 0.0) return a;
+    float b = peerDistance(p);
+    float h = max(uMerge - abs(a - b), 0.0) / uMerge;
+    return min(a, b) - h * h * uMerge * 0.25;
 }
 
 float2 shapeNormal(float2 p) {
@@ -62,12 +81,25 @@ float displacement(float depth) {
 }
 
 float4 glass(float2 p) {
-    float d = shapeDistance(p);
+    float d = fieldDistance(p);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
-    if (coverage <= 0.0) return float4(0.0);
+    // Each pane paints only the side of the merged surface that is closer to its own shape.
+    if (uMerge > 0.0 && shapeDistance(p) > peerDistance(p) + 0.5) return float4(0.0);
+    float shade = 0.0;
+    if (uShadowSpread > 0.0) {
+        float fall = 1.0 - clamp(d / uShadowSpread, 0.0, 1.0);
+        shade = uShadow * fall * fall;
+    }
+    if (coverage <= 0.0) return float4(0.0, 0.0, 0.0, shade);
 
     float depth = max(-d, 0.0);
     float2 n = shapeNormal(p);
+    if (uMerge > 0.0) {
+        float2 g = float2(
+            fieldDistance(p + float2(1.0, 0.0)) - fieldDistance(p - float2(1.0, 0.0)),
+            fieldDistance(p + float2(0.0, 1.0)) - fieldDistance(p - float2(0.0, 1.0)));
+        n = g / max(length(g), 0.0001);
+    }
     float bend = displacement(depth);
     float2 source = p - n * bend;
 
@@ -95,7 +127,7 @@ float4 glass(float2 p) {
         color += float3(glow * glow * uTouch.z * 0.28);
     }
 
-    return float4(clamp(color, 0.0, 1.0) * coverage, coverage);
+    return float4(clamp(color, 0.0, 1.0) * coverage, coverage + shade * (1.0 - coverage));
 }
 """
 
@@ -136,9 +168,10 @@ vec4 sampleBackdrop(vec2 p) {
 
     const val GLSL_MAIN = """
 uniform float uViewHeight;
+uniform float uPad;
 
 void main() {
-    gl_FragColor = glass(vec2(gl_FragCoord.x, uViewHeight - gl_FragCoord.y));
+    gl_FragColor = glass(vec2(gl_FragCoord.x, uViewHeight - gl_FragCoord.y) - vec2(uPad));
 }
 """
 

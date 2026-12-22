@@ -30,6 +30,7 @@ internal data class OpticsUniforms(
     val touchY: Float,
     val touchStrength: Float,
     val blurSigma: Float,
+    val merge: MergeShape = MergeShape(),
 ) {
     /** Passes every uniform to [set] by shader name. */
     inline fun forEach(set: (name: String, values: FloatArray) -> Unit) {
@@ -47,6 +48,12 @@ internal data class OpticsUniforms(
         set("uRim", floatArrayOf(rim))
         set("uRimWidth", floatArrayOf(rimWidth))
         set("uTouch", floatArrayOf(touchX, touchY, touchStrength))
+        set("uMerge", floatArrayOf(merge.k))
+        set("uPeer", floatArrayOf(merge.x, merge.y, merge.halfWidth, merge.halfHeight))
+        set("uPeerRadius", floatArrayOf(merge.radius))
+        set("uShadow", floatArrayOf(merge.shadow))
+        set("uShadowSpread", floatArrayOf(merge.shadowSpread))
+        set("uPad", floatArrayOf(merge.pad))
     }
 
     companion object {
@@ -62,6 +69,7 @@ internal data class OpticsUniforms(
             touchX: Float = 0f,
             touchY: Float = 0f,
             touchStrength: Float = 0f,
+            merge: MergeShape = MergeShape(),
         ): OpticsUniforms {
             val half = min(width, height) / 2f
             val angle = style.lightAngle * PI.toFloat() / 180f
@@ -89,6 +97,7 @@ internal data class OpticsUniforms(
                 touchY = touchY,
                 touchStrength = touchStrength,
                 blurSigma = sigmaFor(style.blurRadius.value * density),
+                merge = merge,
             )
         }
     }

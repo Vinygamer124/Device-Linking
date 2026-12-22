@@ -135,7 +135,9 @@ internal class GlassSurface(
         val pipe = pipeline ?: return
         val values = uniforms ?: return
         // Wait until the buffer and the uniforms agree on the size.
-        if (values.width.toInt() != bufferWidth || values.height.toInt() != bufferHeight) return
+        if ((values.width + values.merge.pad * 2).toInt() != bufferWidth ||
+            (values.height + values.merge.pad * 2).toInt() != bufferHeight
+        ) return
         runGuarded {
             GlRenderThread.makeCurrent(surface)
             pending?.let(pipe::upload)

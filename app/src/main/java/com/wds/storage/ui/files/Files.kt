@@ -890,7 +890,11 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                 val err = error
                 when {
                     p != null && vm.previews.kindOf(file) == FileCategory.IMAGE -> ZoomableImage(p, vm)
-                    p != null -> VideoPlayer(p)
+                    p != null -> VideoPlayer(
+                        p, file.originalName, if (files.size > 1) "${index + 1}/${files.size}" else null, onClose,
+                        onPrevious = if (index > 0) ({ index-- }) else null,
+                        onNext = if (index < files.lastIndex) ({ index++ }) else null,
+                    )
                     err != null -> Column(
                         Modifier.align(Alignment.Center).padding(32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -909,7 +913,9 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                     }
                 }
 
-                Row(
+                // A playing video brings its own glass title and transport buttons.
+                val video = p != null && vm.previews.kindOf(file) != FileCategory.IMAGE
+                if (!video) Row(
                     Modifier.fillMaxWidth().align(Alignment.TopStart).background(Ios.colors.mediaScrim).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -923,7 +929,7 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                             modifier = Modifier.padding(end = 12.dp))
                     }
                 }
-                if (files.size > 1) {
+                if (!video && files.size > 1) {
                     if (index > 0) IconButton(onClick = { index-- }, modifier = Modifier.align(Alignment.CenterStart)) {
                         Icon(Icons.Filled.ChevronLeft, contentDescription = Loc.t(R.string.previous), tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
                     }

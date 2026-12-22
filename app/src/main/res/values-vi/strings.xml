@@ -717,4 +717,5 @@
     <string name="glass_opacity">Độ đục của kính (trong ↔ đậm)</string>
     <string name="liquid_beta">Liquid Glass (beta)</string>
     <string name="liquid_beta_hint">Thanh tab và nút nổi dùng thư viện liquidglass mới</string>
+    <string name="play">Phát</string>
 </resources>

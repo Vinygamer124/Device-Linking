@@ -49,7 +49,7 @@ fun LiquidBox(
                 else Color.White.copy(alpha = 0.30f + 0.45f * o),
             shadowRadius = elevation,
         )
-        LiquidGlass(state, modifier.onGloballyPositioned { bounds = it.boundsInWindow() }, style, cornerRadius = LiquidGlassDefaults.Capsule) {
+        LiquidGlass(state, modifier.onGloballyPositioned { bounds = it.boundsInWindow() }, style, cornerRadius = LiquidGlassDefaults.Capsule, mergeable = true) {
             CompositionLocalProvider(LocalGlassInk provides if (inverted) (if (dark) Color.White else Color.Black) else null) {
                 Box(inner, contentAlignment = contentAlignment, content = content)
             }

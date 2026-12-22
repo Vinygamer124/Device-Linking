@@ -717,4 +717,5 @@
     <string name="glass_opacity">Glass opacity (clear ↔ tinted)</string>
     <string name="liquid_beta">Liquid Glass (beta)</string>
     <string name="liquid_beta_hint">Tab bar and floating buttons use the new liquidglass library</string>
+    <string name="play">Play</string>
 </resources>

@@ -312,6 +312,7 @@ public fun LiquidGlassNavigationBar(
             modifier = Modifier.matchParentSize(),
             style = style,
             cornerRadius = LiquidGlassDefaults.Capsule,
+            mergeable = true,
         )
 
         // The lens sits under the labels: it only samples the screen behind the bar, so on top it would hide them.
