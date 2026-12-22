@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.foundation.background
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -131,7 +132,7 @@ internal fun GlassThumb(g: LocalGlass, glassOn: Boolean, base: Color, modifier: 
  * Chất liệu kính vẽ bằng Compose cho nút nằm trong nội dung: nền màu hơi trong, vệt sáng ở nửa trên, viền phản quang
  * mảnh sáng ở mép trên-trái. Dùng chung cho cả bản beta và làm mờ trực tiếp.
  */
-fun Modifier.glassFill(shape: Shape, fill: Color): Modifier = composed { liquidGlassFill(shape, fill, Ios.colors.dark) }
+fun Modifier.glassFill(shape: Shape, fill: Color): Modifier = background(fill, shape)
 
 /**
  * Thanh kéo kiểu iOS 26: rãnh mảnh, phần đầy màu nhấn, viên trượt dạng viên thuốc; giữ để phình ra và hoá kính.

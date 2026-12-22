@@ -238,7 +238,6 @@ fun Modifier.iosClickable(
         label = "press",
     )
     this
-        .elastic(enabled)
         .graphicsLayer {
             scaleX = s
             scaleY = s
@@ -322,9 +321,8 @@ fun GlassCard(
     // Không đi qua Modifier.glass() (dùng composed): thẻ nằm trong danh sách cuộn nên phải rẻ nhất có thể.
     val c = Ios.colors
     Column(
-        modifier.elastic(stretch = false, lit = false).clip(shape)
-            .background(c.card.copy(alpha = 0.82f))
-            .border(1.dp, if (c.dark) Color.White.copy(alpha = 0.12f) else c.glassEdgeHi, shape),
+        modifier.clip(shape)
+            .background(c.card)
         content = content,
     )
 }
@@ -734,7 +732,8 @@ private fun LiquidNavBar(
             onSelect = { i -> onSelect(items[i].route) },
             modifier = Modifier.weight(1f)
                 .onGloballyPositioned { bounds = it.boundsInWindow() }
-                .elastic(stretch = false),
+                .elastic(stretch = false)
+                .navThumbLink(items.size),
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
@@ -856,7 +855,6 @@ fun GlassSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val modifier = modifier.elastic(stretch = false)
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
