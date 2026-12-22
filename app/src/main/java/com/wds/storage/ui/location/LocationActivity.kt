@@ -1,5 +1,6 @@
 package com.wds.storage.ui.location
 
+import com.wds.storage.ui.common.elastic
 import androidx.annotation.StringRes
 import com.wds.storage.R
 import com.wds.storage.Loc
@@ -423,7 +424,7 @@ private class PuckOverlay(private val density: Float) : Overlay() {
 @Composable
 private fun MapRoundButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(46.dp).mapPanel(CircleShape).clickable(onClick = onClick),
+        Modifier.size(46.dp).elastic().mapPanel(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))

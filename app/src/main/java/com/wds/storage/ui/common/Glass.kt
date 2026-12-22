@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -320,7 +322,7 @@ fun GlassCard(
     // Không đi qua Modifier.glass() (dùng composed): thẻ nằm trong danh sách cuộn nên phải rẻ nhất có thể.
     val c = Ios.colors
     Column(
-        modifier.clip(shape)
+        modifier.elastic(stretch = false, lit = false).clip(shape)
             .background(c.card.copy(alpha = 0.82f))
             .border(1.dp, if (c.dark) Color.White.copy(alpha = 0.12f) else c.glassEdgeHi, shape),
         content = content,
@@ -460,6 +462,7 @@ fun WdsSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val modifier = modifier.elastic(enabled, stretch = false)
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -591,6 +594,7 @@ private fun GlassNavBarContent(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .elastic(stretch = false)
             .drawBehind {
                 if (action == null || state.segW <= 0f) return@drawBehind
                 // càng kéo giọt về gần nút, cầu nối càng dày
@@ -697,11 +701,15 @@ private fun LiquidNavBar(
     val p = rememberGlassPalette()
     val c = Ios.colors
     val o = GlassConfig.OPACITY
+    var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val inverted = rememberBackdropInverted(state, c.dark) { bounds }
+    val dark = c.dark != inverted
+    val ink = if (inverted) (if (dark) Color.White else Color.Black) else p.ink
     val style = LiquidGlassStyle.Regular.copy(
         blurRadius = (2f + 10f * o).dp,
-        tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o) else Color.White.copy(alpha = 0.30f + 0.45f * o),
+        tint = if (dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o) else Color.White.copy(alpha = 0.30f + 0.45f * o),
         shadowRadius = 8.dp,
-        contentColor = p.ink,
+        contentColor = ink,
     )
     val navItems = remember(items) {
         items.map { item ->
@@ -724,7 +732,9 @@ private fun LiquidNavBar(
             items = navItems,
             selectedIndex = selected,
             onSelect = { i -> onSelect(items[i].route) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f)
+                .onGloballyPositioned { bounds = it.boundsInWindow() }
+                .elastic(stretch = false),
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
@@ -734,7 +744,7 @@ private fun LiquidNavBar(
                 Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(action.icon, contentDescription = action.label, tint = p.ink, modifier = Modifier.size(26.dp))
+                Icon(action.icon, contentDescription = action.label, tint = LocalGlassInk.current ?: p.ink, modifier = Modifier.size(26.dp))
             }
         }
     }
@@ -779,7 +789,7 @@ fun GlassMiniPlayer(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
-            Modifier.size(40.dp).clip(CircleShape).iosClickable(onClick = onPause),
+            Modifier.size(40.dp).iosClickable(onClick = onPause).clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Pause, contentDescription = Loc.t(R.string.pause), tint = p.ink, modifier = Modifier.size(24.dp))
@@ -846,6 +856,7 @@ fun GlassSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val modifier = modifier.elastic(stretch = false)
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -994,15 +1005,21 @@ fun GlassTitleBar(
     val blur = GlassConfig.LIVE_BLUR && haze != null && Build.VERSION.SDK_INT >= 33
     val backdrop = LocalBackdrop.current
     val cpu = GlassConfig.LIVE_BLUR && backdrop != null && Build.VERSION.SDK_INT < 33
-    Box(modifier.fillMaxWidth()) {
+    var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val dark = Ios.colors.dark
+    val inverted = rememberBackdropInverted(if (GlassConfig.LIQUID_BETA) LocalGlassState.current else null, dark) { bounds }
+    val flipped = if (dark) Color.White else Color.Black
+    val barColor = if (inverted) flipped else p.bg
+    val titleInk = if (inverted) (if (dark) Color.Black else Color.White) else p.ink
+    Box(modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInWindow() }) {
         Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                 .then(
-                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp; backgroundColor = p.bg }.background(p.bg.copy(alpha = 0.72f))
-                    else if (cpu) Modifier.cpuFrost(backdrop!!, p.bg.copy(alpha = 0.72f))
-                    else Modifier.background(p.bg.copy(alpha = 0.92f)),
+                    if (blur) Modifier.hazeChild(haze!!) { blurRadius = 32.dp; backgroundColor = barColor }.background(barColor.copy(alpha = 0.72f))
+                    else if (cpu) Modifier.cpuFrost(backdrop!!, barColor.copy(alpha = 0.72f))
+                    else Modifier.background(barColor.copy(alpha = 0.92f)),
                 ),
         )
         Box(
@@ -1025,7 +1042,7 @@ fun GlassTitleBar(
                 title,
                 modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = ((progress() - 0.85f) / 0.15f).coerceIn(0f, 1f) },
                 style = MaterialTheme.typography.titleMedium,
-                color = p.ink,
+                color = titleInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1121,9 +1138,11 @@ fun GlassDropdownMenu(
     )
 MorphMenu(
         expanded, onDismissRequest, modifier,
-        glass = { m, radius ->
+        state = if (beta) menuGlass else null,
+        dark = c.dark,
+        glass = { m, radius, inverted ->
             when {
-                beta -> io.github.liquidglass.LiquidGlass(menuGlass!!, m, style, cornerRadius = radius)
+                beta -> io.github.liquidglass.LiquidGlass(menuGlass!!, m, if (inverted) style.copy(tint = (if (c.dark) Color.White else Color(0xFF0B0D14)).copy(alpha = style.tint.alpha)) else style, cornerRadius = radius)
                 live -> CompositionLocalProvider(LocalBackdrop provides menuBackdrop) {
                     Box(m.liquidGlass(RoundedCornerShape(radius), tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * o)), shadowElevation = 0.dp))
                 }

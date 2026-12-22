@@ -426,7 +426,7 @@ private fun ActionItem(
 ) {
     val p = rememberGlassPalette()
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).iosClickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier.iosClickable(onClick = onClick).clip(RoundedCornerShape(16.dp)).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -1,5 +1,6 @@
 package com.wds.storage.ui.chat
 
+import com.wds.storage.ui.common.elastic
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -271,7 +272,7 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
                 )
                 val canSend = recording || text.isNotBlank()
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(if (canSend) c.blue else Color.Transparent).clickable {
+                    Modifier.size(36.dp).elastic(canSend).clip(CircleShape).background(if (canSend) c.blue else Color.Transparent).clickable {
                         if (recording) finish(true)
                         else if (text.isNotBlank()) { vm.send(text); text = "" }
                         else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record()
@@ -315,7 +316,7 @@ fun ChatScreen(deviceId: String, onBack: () -> Unit) {
 
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).liquidGlass(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).elastic().liquidGlass(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label)
     }
 }

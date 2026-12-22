@@ -1,5 +1,6 @@
 package com.wds.storage.ui.remote
 
+import com.wds.storage.ui.common.elastic
 import androidx.compose.ui.graphics.graphicsLayer
 import com.wds.storage.R
 import com.wds.storage.Loc
@@ -651,10 +652,17 @@ private fun Toolbar(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
         val landscape = maxWidth > maxHeight
-        if (!expanded) {
+        val morph = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(expanded) {
+            if (expanded) morph.animateTo(1f, androidx.compose.animation.core.spring(0.66f, 380f))
+            else morph.animateTo(0f, androidx.compose.animation.core.tween(180))
+        }
+        // Giữ panel trong lúc đang thu lại.
+        val closing by remember { androidx.compose.runtime.derivedStateOf { morph.value > 0f } }
+        if (!expanded && !closing) {
             Surface(
                 onClick = onToggle,
-                modifier = Modifier.align(Alignment.CenterEnd).size(44.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).size(44.dp).elastic(),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
                 tonalElevation = 4.dp,
@@ -729,8 +737,6 @@ private fun Toolbar(
         val cols = if (landscape) 3 else 4
         val tileHeight = if (landscape) 54.dp else 62.dp
 
-        val morph = remember { androidx.compose.animation.core.Animatable(0f) }
-        LaunchedEffect(Unit) { morph.animateTo(1f, androidx.compose.animation.core.spring(0.66f, 380f)) }
         Surface(
             modifier = (if (landscape) {
                 Modifier.align(Alignment.CenterEnd).width(216.dp).heightIn(max = maxHeight)

@@ -146,6 +146,7 @@ fun GlassSlider(
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
+    val modifier = modifier.elastic(enabled, stretch = false)
     val p = rememberGlassPalette()
     val c = Ios.colors
     val g = rememberLocalGlass()
@@ -173,7 +174,7 @@ fun GlassSlider(
         val top = (size.height - h) / 2f
         drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
         val half = thumbW.value * dpToPx / 2f
-        val x = half + (size.width - half * 2f).coerceAtLeast(0f) * fraction
+        val x = size.width * fraction
         drawRoundRect(active, Offset(0f, top), Size(x, h), CornerRadius(h / 2f))
     }
 
