@@ -149,7 +149,7 @@ internal fun OpenGlGlassLayer(
             }
             // Each capture is a GPU readback per surface: cap it at about 30 per second.
             // The conflated channel keeps the latest request, so the final frame is never lost.
-            delay(32)
+            delay(io.github.liquidglass.LiquidGlassPerf.captureDelayMs)
         }
     }
 

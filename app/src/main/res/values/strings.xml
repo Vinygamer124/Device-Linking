@@ -715,7 +715,10 @@
     <string name="crash_log_hint">Send this file when reporting a crash.</string>
     <string name="crash_log_share">Share</string>
     <string name="glass_opacity">Glass opacity (clear ↔ tinted)</string>
-    <string name="liquid_beta">Liquid Glass (beta)</string>
-    <string name="liquid_beta_hint">Tab bar and floating buttons use the new liquidglass library</string>
+    <string name="liquid_beta">Liquid Glass</string>
+    <string name="liquid_beta_hint">Opacity and performance</string>
     <string name="play">Play</string>
+    <string name="glass_saver">Power saver (less frequent backdrop updates)</string>
+    <string name="glass_adapt">Adapt text color to background</string>
+    <string name="glass_link">Liquid droplet links</string>
 </resources>

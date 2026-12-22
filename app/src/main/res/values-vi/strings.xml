@@ -715,7 +715,10 @@
     <string name="crash_log_hint">Gửi log này khi báo lỗi crash.</string>
     <string name="crash_log_share">Chia sẻ</string>
     <string name="glass_opacity">Độ đục của kính (trong ↔ đậm)</string>
-    <string name="liquid_beta">Liquid Glass (beta)</string>
-    <string name="liquid_beta_hint">Thanh tab và nút nổi dùng thư viện liquidglass mới</string>
+    <string name="liquid_beta">Liquid Glass</string>
+    <string name="liquid_beta_hint">Độ đục và hiệu năng</string>
     <string name="play">Phát</string>
+    <string name="glass_saver">Tiết kiệm hiệu năng (cập nhật nền thưa hơn)</string>
+    <string name="glass_adapt">Tự đổi màu chữ theo nền</string>
+    <string name="glass_link">Liên kết giọt nước</string>
 </resources>

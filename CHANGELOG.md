@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+**Bản phát hành chính thức**
+- Liquid Glass là giao diện mặc định; bỏ "Làm mờ trực tiếp" và chế độ tắt kính.
+- Trang Liquid Glass mới trong Cài đặt: xem trước, chỉnh độ đục, tiết kiệm hiệu năng, đổi màu chữ theo nền, liên kết giọt nước.
+- Giọt nước thanh tab nằm trong thanh, phóng to và đổi màu icon bên trong.
+- Sửa hình lỗi khi giữ/kéo giọt nước và khi mở menu.
+- Kéo giọt nước tạo liên kết lỏng với nút bên cạnh.
+
 ## 1.5.0-beta
 **Bản thử nghiệm**
 - Thanh tab, thanh mini, ô tìm kiếm và nút tròn nổi dùng thư viện liquidglass (bộ dựng OpenGL).

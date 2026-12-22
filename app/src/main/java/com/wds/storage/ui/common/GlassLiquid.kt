@@ -14,20 +14,24 @@ import androidx.compose.ui.graphics.Color
 import com.wds.storage.ui.theme.Ios
 
 object GlassConfig {
-    /**
-     * Blur sống của Haze: đẹp nhưng ghi lại toàn bộ nội dung mỗi khung hình nên vuốt bị giật, và không chạy dưới Android 12.
-     * Mặc định tắt; bật trong Cài đặt > Giao diện (Android 12+).
-     */
-    var LIVE_BLUR by mutableStateOf(false)
+    val LIQUID_BETA = true
+    val LIVE_BLUR = false
+
+    /** Tiết kiệm hiệu năng: kính chụp nền thưa hơn. */
+    var SAVER by mutableStateOf(android.os.Build.VERSION.SDK_INT <= 32)
+        private set
+    /** Tự đổi màu chữ theo nền (đọc pixel định kỳ). */
+    var ADAPT by mutableStateOf(true)
+        private set
+    /** Cầu giọt nước giữa các phần tử. */
+    var LINK by mutableStateOf(true)
         private set
 
-    /** Bản beta: kính nổi dựng bằng thư viện liquidglass. */
-    var LIQUID_BETA by mutableStateOf(true)
-        private set
-
-    fun setLiquidBeta(ctx: Context, on: Boolean) {
-        LIQUID_BETA = on
-        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("liquid_beta", on).apply()
+    fun setPerf(ctx: Context, saver: Boolean = SAVER, adapt: Boolean = ADAPT, link: Boolean = LINK) {
+        SAVER = saver; ADAPT = adapt; LINK = link
+        io.github.liquidglass.LiquidGlassPerf.captureDelayMs = if (saver) 66L else 32L
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit()
+            .putBoolean("glass_saver", saver).putBoolean("glass_adapt", adapt).putBoolean("glass_link", link).apply()
     }
 
     /** 0 = trong (Clear), 1 = đục (Tinted). */
@@ -41,13 +45,8 @@ object GlassConfig {
 
     fun load(ctx: Context) {
         OPACITY = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getFloat("glass_opacity", 0.25f)
-        LIQUID_BETA = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("liquid_beta", true)
-        LIVE_BLUR = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("live_blur_v2", false)
-    }
-
-    fun setLiveBlur(ctx: Context, on: Boolean) {
-        LIVE_BLUR = on
-        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("live_blur_v2", on).apply()
+        val p = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE)
+        setPerf(ctx, p.getBoolean("glass_saver", SAVER), p.getBoolean("glass_adapt", true), p.getBoolean("glass_link", true))
     }
 
     private val t0 = SystemClock.uptimeMillis()

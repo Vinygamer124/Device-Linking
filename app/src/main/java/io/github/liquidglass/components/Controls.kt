@@ -1,6 +1,22 @@
 package io.github.liquidglass.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
@@ -315,51 +331,58 @@ public fun LiquidGlassNavigationBar(
             mergeable = true,
         )
 
-        // The lens sits under the labels: it only samples the screen behind the bar, so on top it would hide them.
-        // It is resized through layout (not graphicsLayer) to keep the backdrop aligned.
-        LiquidGlass(
-            state = state,
-            modifier = Modifier.matchParentSize().layout { measurable, constraints ->
-                val inset = 5.dp.toPx()
-                val itemWidth = (constraints.maxWidth - inset * 2) / items.size
-                val p = press.value.coerceIn(0f, 1f)
-                val stretch = (abs(position.velocity) / 8f).coerceAtMost(1f)
-                val width = itemWidth * (1f + 0.14f * p + 0.4f * stretch)
-                val height = constraints.maxHeight - inset * 2 + (24.dp.toPx() * p) - (8.dp.toPx() * stretch)
-                val placeable = measurable.measure(
-                    Constraints.fixed(width.roundToInt(), height.roundToInt()),
-                )
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    val center = inset + itemWidth * (position.value + 0.5f)
-                    placeable.placeRelative(
-                        (center - width / 2).roundToInt(),
-                        ((constraints.maxHeight - height) / 2).roundToInt(),
-                    )
-                }
-            },
-            style = LiquidGlassStyle.Clear.copy(
-                blurRadius = 0.5.dp,
-                refractionWidth = 22.dp,
-                refractionStrength = 48.dp,
-                dispersion = 0.12f,
-                // Trong như giọt nước; lúc đứng yên đậm hơn một chút để thấy tab đang chọn.
-                tint = Color.White.copy(alpha = if (held) 0.03f else 0.12f),
-                rimIntensity = 0.6f,
-                shadowRadius = 8.dp,
-            ),
-            cornerRadius = LiquidGlassDefaults.Capsule,
-        )
+        // Giọt nước luôn nằm trong thanh; vẽ bằng Compose nên không có khung hình cũ bị kéo giãn.
+        fun DrawScope.lens(): RoundRect {
+            val inset = 5.dp.toPx()
+            val item = (size.width - inset * 2) / items.size
+            val p = press.value.coerceIn(0f, 1f)
+            val stretch = (abs(position.velocity) / 8f).coerceAtMost(1f)
+            val margin = inset - 3.dp.toPx() * p
+            val w = (item * (1f + 0.08f * p + 0.3f * stretch)).coerceAtMost(size.width - margin * 2)
+            val h = size.height - margin * 2 - 6.dp.toPx() * stretch
+            val center = inset + item * (position.value + 0.5f)
+            val cx = if (rtl) size.width - center else center
+            val left = (cx - w / 2).coerceIn(margin, size.width - margin - w)
+            val top = (size.height - h) / 2
+            return RoundRect(left, top, left + w, top + h, CornerRadius(h / 2))
+        }
+        Canvas(Modifier.matchParentSize()) {
+            val r = lens()
+            val path = Path().apply { addRoundRect(r) }
+            drawPath(path, Color.White.copy(alpha = if (held) 0.08f else 0.13f))
+            drawPath(
+                path,
+                Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.White.copy(alpha = 0.3f)),
+                    start = Offset(r.left, r.top), end = Offset(r.right, r.bottom),
+                ),
+                style = Stroke(1.2.dp.toPx()),
+            )
+        }
 
         Row(
             Modifier
                 .matchParentSize()
+                .drawWithContent {
+                    // Toạ độ thanh = toạ độ Row vì Row phủ kín thanh (padding đặt sau).
+                    val r = lens()
+                    val path = Path().apply { addRoundRect(r) }
+                    clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                    clipPath(path) {
+                        val k = 1.06f + 0.14f * press.value.coerceIn(0f, 1f)
+                        drawIntoCanvas { canvas ->
+                            val paint = Paint().apply { colorFilter = ColorFilter.tint(selectedColor) }
+                            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+                            scale(k, k, Offset((r.left + r.right) / 2, size.height / 2)) { this@drawWithContent.drawContent() }
+                            canvas.restore()
+                        }
+                    }
+                }
                 .padding(5.dp)
                 .selectableGroup()
         ) {
             items.forEachIndexed { index, item ->
-                // Xanh hẳn khi giọt phủ quá nửa mục, chuyển mượt ở mép.
-                val near = ((0.8f - abs(position.value - index)) / 0.3f).coerceIn(0f, 1f)
-                val tint = lerp(style.contentColor, selectedColor, near)
+                val tint = style.contentColor
                 Column(
                     Modifier
                         .weight(1f)
@@ -371,13 +394,6 @@ public fun LiquidGlassNavigationBar(
                                 select(index)
                                 true
                             }
-                        }
-                        .graphicsLayer {
-                            // Magnify whatever sits under the lens.
-                            val near = (1f - abs(position.value - index)).coerceIn(0f, 1f)
-                            val scale = 1f + 0.22f * near * press.value.coerceIn(0f, 1f)
-                            scaleX = scale
-                            scaleY = scale
                         },
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,

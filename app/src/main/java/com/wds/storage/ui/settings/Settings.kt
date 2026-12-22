@@ -263,34 +263,13 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     )
                 }
                 GlassDivider(inset = 16.dp)
+                var glassPage by remember { mutableStateOf(false) }
                 GlassRow(
                     title = Loc.t(R.string.liquid_beta),
                     subtitle = Loc.t(R.string.liquid_beta_hint),
-                    trailing = {
-                        WdsSwitch(
-                            checked = GlassConfig.LIQUID_BETA,
-                            onCheckedChange = { GlassConfig.setLiquidBeta(ctx, it) },
-                        )
-                    },
+                    trailing = { com.wds.storage.ui.common.GlassButton(onClick = { glassPage = true }) { Text("›") } },
                 )
-                GlassDivider(inset = 16.dp)
-                GlassRow(
-                    title = Loc.t(R.string.live_blur),
-                    subtitle = Loc.t(R.string.live_blur_hint),
-                    trailing = {
-                        WdsSwitch(
-                            checked = GlassConfig.LIVE_BLUR,
-                            onCheckedChange = { GlassConfig.setLiveBlur(ctx, it) },
-                        )
-                    },
-                )
-                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp)) {
-                    Text(Loc.t(R.string.glass_opacity))
-                    com.wds.storage.ui.common.GlassSlider(
-                        value = GlassConfig.OPACITY,
-                        onValueChange = { GlassConfig.setOpacity(ctx, it) },
-                    )
-                }
+                if (glassPage) LiquidGlassPage { glassPage = false }
                 if (com.wds.storage.diagnostics.CrashLog.exists(ctx)) {
                     GlassDivider(inset = 16.dp)
                     GlassRow(

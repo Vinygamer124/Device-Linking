@@ -78,7 +78,7 @@ fun Modifier.elastic(
     .graphicsLayer {
         val o = pull.value
         val max = (if (stretch) 34.dp else 14.dp).toPx()
-        val k = if (GlassConfig.LIQUID_BETA) 0f else link(density)
+        val k = if (GlassConfig.LINK) link(density) else 0f
         val lean = if (k > 0f) (LiquidDrag.center - core(density)).let { it / it.getDistance().coerceAtLeast(1f) * (6.dp.toPx() * k) } else Offset.Zero
         // Phần tử càng lớn thì phồng càng ít.
         val swell = 0.08f * k * min(1f, 60.dp.toPx() / maxOf(size.width, size.height, 1f))
@@ -88,7 +88,7 @@ fun Modifier.elastic(
         scaleY = 1f + swell + (abs(o.y) - abs(o.x) * 0.5f) / max * 0.10f
     }.drawWithContent {
         val k = link(density)
-        if (k > 0f && !GlassConfig.LIQUID_BETA) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
+        if (k > 0f && GlassConfig.LINK) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
         drawContent()
         if (lit && glow.value > 0f) drawRoundRect(
             Brush.radialGradient(
@@ -181,7 +181,7 @@ val LocalGlassInk = compositionLocalOf<Color?> { null }
 @Composable
 fun rememberBackdropInverted(state: LiquidGlassState?, dark: Boolean, bounds: () -> Rect?): Boolean {
     var inverted by remember(dark) { mutableStateOf(false) }
-    if (state == null) return false
+    if (state == null || !GlassConfig.ADAPT) return false
     val layer = rememberGraphicsLayer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     LaunchedEffect(state, dark) {
@@ -267,7 +267,7 @@ fun MorphMenu(
             }.padding(MENU_PULL_ROOM),
         ) {
         Layout(content = {
-            glass(Modifier, radius, inverted)
+            glass(Modifier, 24.dp, inverted)
             Column(
                 Modifier.width(IntrinsicSize.Max).widthIn(min = 200.dp).verticalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
@@ -295,11 +295,11 @@ fun MorphMenu(
             val start = 44.dp.roundToPx()
             val w = lerpF(start.toFloat(), body.width.toFloat(), x.value).roundToInt().coerceAtLeast(1)
             val h = lerpF(start.toFloat(), body.height.toFloat(), y.value).roundToInt().coerceAtLeast(1)
-            val back = m[0].measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+            val back = m[0].measure(androidx.compose.ui.unit.Constraints.fixed(body.width, body.height))
             layout(body.width, body.height) {
                 val left = if (right) body.width - w else 0
                 val top = if (bottom) body.height - h else 0
-                back.place(left, top)
+                back.place(0, 0)
                 body.placeWithLayer(left + (w - body.width) / 2, top + (h - body.height) / 2) {
                     val q = x.value.coerceIn(0f, 1f)
                     scaleX = 1.4f - 0.4f * q
@@ -331,13 +331,13 @@ fun Modifier.navThumbLink(count: Int): Modifier = composed {
                 try {
                     while (true) {
                         val half = size.width / (2f * count)
-                        if (x > size.width - half * 3f) {
+                        if (size.width > 0) {
                             val c = origin + Offset(x.coerceIn(half, size.width - half), size.height / 2f)
                             LiquidDrag.radius = size.height * 0.45f
                             LiquidDrag.home = c
                             LiquidDrag.center = c
                             LiquidDrag.owner = token
-                        } else if (LiquidDrag.owner === token) LiquidDrag.owner = null
+                        }
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
                         x = change.position.x
