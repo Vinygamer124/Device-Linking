@@ -101,6 +101,8 @@ internal class GlassSurface(
     private var latest: Bitmap? = null // Re-uploaded if the TextureView surface is recreated.
     private var originX = 0f
     private var originY = 0f
+    private var backdropWidth = 0
+    private var backdropHeight = 0
     private var bufferWidth = 0
     private var bufferHeight = 0
     private var presented = false
@@ -115,12 +117,14 @@ internal class GlassSurface(
     }
 
     /** [bitmap] must be a software ARGB_8888 bitmap that is not modified afterwards. */
-    fun setBackdrop(bitmap: Bitmap, x: Float, y: Float) {
+    fun setBackdrop(bitmap: Bitmap, x: Float, y: Float, paneWidth: Int, paneHeight: Int) {
         gl.post {
             pending = bitmap
             latest = bitmap
             originX = x
             originY = y
+            backdropWidth = paneWidth
+            backdropHeight = paneHeight
             schedule()
         }
     }
@@ -138,6 +142,8 @@ internal class GlassSurface(
         if ((values.width + values.merge.pad * 2).toInt() != bufferWidth ||
             (values.height + values.merge.pad * 2).toInt() != bufferHeight
         ) return
+        // Ảnh nền phải được chụp đúng cho kích thước hiện tại, nếu không sẽ lệch trong tích tắc.
+        if (backdropWidth != bufferWidth || backdropHeight != bufferHeight) return
         runGuarded {
             GlRenderThread.makeCurrent(surface)
             pending?.let(pipe::upload)

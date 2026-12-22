@@ -119,8 +119,12 @@ private fun update(member: MergeMember, style: LiquidGlassStyle, cornerPx: Float
     val k = Spacing.value * density
     // Both panes must pick each other, or only half of a neck would be painted.
     val peer = nearest(member, k)?.takeIf { nearest(it, k) === member }
+    // Lề luôn cố định: liên kết/tách không đổi kích thước TextureView, tránh giật một khung hình.
+    val pad = kotlin.math.round(Margin.value * density)
+    val shadow = style.shadowColor.alpha * 0.5f
+    val spread = min(style.shadowRadius.value, Margin.value) * density
     member.shape = if (peer == null) {
-        MergeShape()
+        MergeShape(shadow = shadow, shadowSpread = spread, pad = pad)
     } else {
         // Window pixels -> the pane's unscaled pixels.
         val sx = own.width / c.size.width
@@ -133,9 +137,9 @@ private fun update(member: MergeMember, style: LiquidGlassStyle, cornerPx: Float
             halfWidth = other.width / 2f / sx,
             halfHeight = other.height / 2f / sy,
             radius = peer.radius / sx,
-            shadow = style.shadowColor.alpha * 0.5f,
-            shadowSpread = min(style.shadowRadius.value, Margin.value) * density,
-            pad = kotlin.math.round(Margin.value * density),
+            shadow = shadow,
+            shadowSpread = spread,
+            pad = pad,
         )
     }
 }

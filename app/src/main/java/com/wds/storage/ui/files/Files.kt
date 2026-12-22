@@ -382,7 +382,7 @@ fun FilesScreen() {
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = LocalBottomBarPadding.current + 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = LocalBottomBarPadding.current + 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -423,7 +423,7 @@ fun FilesScreen() {
             columns = StaggeredGridCells.Fixed(if (grid) 2 else 1),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 88.dp),
+            contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 100.dp),
             verticalItemSpacing = 12.dp,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

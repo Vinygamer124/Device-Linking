@@ -106,15 +106,17 @@ internal fun OpenGlGlassLayer(
     LaunchedEffect(state, density, layoutDirection) {
         var previous: Bitmap? = null
         var previousRegion: CaptureRegion? = null
+        var previousSize = IntSize.Zero
         for (frame in frames) {
             if (!state.sourceRecorded) continue
             val source = state.sourceCoordinates?.takeIf { it.isAttached } ?: continue
             val glass = coordinates.glass?.takeIf { it.isAttached } ?: continue
             if (size.width <= 0 || size.height <= 0) continue
+            val paneSize = size
             val offset = glass.positionOnScreen() - source.positionOnScreen()
             val sigma = OpticsUniforms.sigmaFor(currentStyle.blurRadius.value * density.density)
             val region = CaptureRegion.of(
-                offset.x, offset.y, size.width, size.height, source.size.width, source.size.height, sigma,
+                offset.x, offset.y, paneSize.width, paneSize.height, source.size.width, source.size.height, sigma,
             ) ?: continue
 
             val (bitmap, changed) = try {
@@ -139,8 +141,9 @@ internal fun OpenGlGlassLayer(
                 failed = true
                 break
             }
-            if (changed || region != previousRegion) {
-                surface.setBackdrop(bitmap, region.originX, region.originY)
+            if (changed || region != previousRegion || paneSize != previousSize) {
+                surface.setBackdrop(bitmap, region.originX, region.originY, paneSize.width, paneSize.height)
+                previousSize = paneSize
                 previous = bitmap
                 previousRegion = region
             }
