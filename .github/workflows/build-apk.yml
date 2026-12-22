@@ -15,16 +15,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The .so files only depend on iroh-bridge: reuse them and skip Rust entirely while it is unchanged.
+      # Bump "v1" to force a rebuild (new ABI list, NDK or cargo-ndk options).
+      - name: Restore the built Iroh libraries
+        id: iroh
+        uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/jniLibs
+          key: iroh-so-v1-${{ hashFiles('iroh-bridge/Cargo.toml', 'iroh-bridge/Cargo.lock', 'iroh-bridge/src/**') }}
+
       # --- Iroh 1.5.0 (Rust) -> libwds_iroh.so for each ABI ---
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.iroh.outputs.cache-hit != 'true'
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
+        if: steps.iroh.outputs.cache-hit != 'true'
         with:
           workspaces: iroh-bridge
       - name: Install cargo-ndk
+        if: steps.iroh.outputs.cache-hit != 'true'
         run: cargo install cargo-ndk --locked
       - name: Build the Iroh library
+        if: steps.iroh.outputs.cache-hit != 'true'
         working-directory: iroh-bridge
         run: |
           # ANDROID_NDK_LATEST_HOME is a variable of the CI runner and must be read by the shell (it is not available through the workflow env context).
@@ -34,6 +47,14 @@ jobs:
             -t arm64-v8a -t armeabi-v7a -t x86_64 \
             -o ../app/src/main/jniLibs build --release
           ls -la ../app/src/main/jniLibs/*/
+
+      # Saved right away, so a later Kotlin error does not cost another Rust build.
+      - name: Save the built Iroh libraries
+        if: steps.iroh.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/src/main/jniLibs
+          key: ${{ steps.iroh.outputs.cache-primary-key }}
 
       - uses: gradle/actions/setup-gradle@v4
         with:

@@ -314,6 +314,40 @@ public fun LiquidGlassNavigationBar(
             cornerRadius = LiquidGlassDefaults.Capsule,
         )
 
+        // The lens sits under the labels: it only samples the screen behind the bar, so on top it would hide them.
+        // It is resized through layout (not graphicsLayer) to keep the backdrop aligned.
+        LiquidGlass(
+            state = state,
+            modifier = Modifier.matchParentSize().layout { measurable, constraints ->
+                val inset = 5.dp.toPx()
+                val itemWidth = (constraints.maxWidth - inset * 2) / items.size
+                val p = press.value.coerceIn(0f, 1f)
+                val stretch = (abs(position.velocity) / 8f).coerceAtMost(1f)
+                val width = itemWidth * (1f + 0.14f * p + 0.4f * stretch)
+                val height = constraints.maxHeight - inset * 2 + (24.dp.toPx() * p) - (8.dp.toPx() * stretch)
+                val placeable = measurable.measure(
+                    Constraints.fixed(width.roundToInt(), height.roundToInt()),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val center = inset + itemWidth * (position.value + 0.5f)
+                    placeable.placeRelative(
+                        (center - width / 2).roundToInt(),
+                        ((constraints.maxHeight - height) / 2).roundToInt(),
+                    )
+                }
+            },
+            style = LiquidGlassStyle.Clear.copy(
+                blurRadius = 10.dp,
+                refractionWidth = 18.dp,
+                refractionStrength = 48.dp,
+                dispersion = 0.18f,
+                tint = Color.White.copy(alpha = 0.42f),
+                rimIntensity = 0.9f,
+                shadowRadius = 8.dp,
+            ),
+            cornerRadius = LiquidGlassDefaults.Capsule,
+        )
+
         Row(
             Modifier
                 .matchParentSize()
@@ -350,41 +384,6 @@ public fun LiquidGlassNavigationBar(
                 }
             }
         }
-
-        // The lens is drawn above the labels, so the text sits behind the glass like on iOS. It is a sibling of the
-        // bar, so it can grow past the bar's edges.
-        // It is resized through layout (not graphicsLayer) to keep the backdrop aligned.
-        LiquidGlass(
-            state = state,
-            modifier = Modifier.matchParentSize().layout { measurable, constraints ->
-                val inset = 5.dp.toPx()
-                val itemWidth = (constraints.maxWidth - inset * 2) / items.size
-                val p = press.value.coerceIn(0f, 1f)
-                val stretch = (abs(position.velocity) / 8f).coerceAtMost(1f)
-                val width = itemWidth * (1f + 0.14f * p + 0.4f * stretch)
-                val height = constraints.maxHeight - inset * 2 + (24.dp.toPx() * p) - (8.dp.toPx() * stretch)
-                val placeable = measurable.measure(
-                    Constraints.fixed(width.roundToInt(), height.roundToInt()),
-                )
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    val center = inset + itemWidth * (position.value + 0.5f)
-                    placeable.placeRelative(
-                        (center - width / 2).roundToInt(),
-                        ((constraints.maxHeight - height) / 2).roundToInt(),
-                    )
-                }
-            },
-            style = LiquidGlassStyle.Clear.copy(
-                blurRadius = 10.dp,
-                refractionWidth = 18.dp,
-                refractionStrength = 48.dp,
-                dispersion = 0.18f,
-                tint = Color.White.copy(alpha = 0.42f),
-                rimIntensity = 0.9f,
-                shadowRadius = 8.dp,
-            ),
-            cornerRadius = LiquidGlassDefaults.Capsule,
-        )
 
     }
 }

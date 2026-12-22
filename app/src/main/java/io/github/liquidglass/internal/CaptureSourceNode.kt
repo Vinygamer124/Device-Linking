@@ -36,7 +36,19 @@ internal class CaptureSourceNode(
         val pixels = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
         state.sourceLayer.record(this, layoutDirection, pixels) {
             background?.invoke(this)
-            this@draw.drawContent()
+            // record(density, ...) does not redirect the outer scope, so drawContent() would still paint on screen
+            // and then be covered by the opaque layer. Point the outer scope at the layer while it records.
+            val outer = this@draw.drawContext
+            val screenCanvas = outer.canvas
+            val screenLayer = outer.graphicsLayer
+            outer.canvas = drawContext.canvas
+            outer.graphicsLayer = drawContext.graphicsLayer
+            try {
+                this@draw.drawContent()
+            } finally {
+                outer.canvas = screenCanvas
+                outer.graphicsLayer = screenLayer
+            }
         }
         // Without drawOnScreen the background only feeds the glass; the content is drawn directly.
         if (drawOnScreen) drawLayer(state.sourceLayer) else drawContent()
