@@ -236,6 +236,7 @@ fun Modifier.iosClickable(
         label = "press",
     )
     this
+        .elastic(enabled)
         .graphicsLayer {
             scaleX = s
             scaleY = s
@@ -797,12 +798,12 @@ fun GlassIconButton(
     tint: Color = Color.Unspecified,
 ) {
     val p = rememberGlassPalette()
-    val c = if (tint == Color.Unspecified) p.ink else tint
+    
     LiquidBox(
         modifier.size(44.dp).iosClickable(pressScale = 1.15f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = c, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = contentDescription, tint = if (tint == Color.Unspecified) LocalGlassInk.current ?: p.ink else tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -829,7 +830,7 @@ fun GlassFab(
         }
     } else {
         LiquidBox(base.iosClickable(pressScale = 1.15f, onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = p.ink, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = contentDescription, tint = LocalGlassInk.current ?: p.ink, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -1105,63 +1106,30 @@ fun GlassDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Ios.colors
-    val shape = RoundedCornerShape(20.dp)
     val menuGlass = LocalMenuGlass.current
     val menuBackdrop = LocalMenuBackdrop.current
     val beta = GlassConfig.LIQUID_BETA && menuGlass != null
     val live = !beta && GlassConfig.LIVE_BLUR && menuBackdrop != null
-    if (beta) {
-        val o = GlassConfig.OPACITY
-        val style = LiquidGlassStyle.Regular.copy(
-            blurRadius = (4f + 10f * o).dp,
-            refractionWidth = 14.dp,
-            refractionStrength = 20.dp,
-            tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.40f + 0.35f * o)
-                else Color.White.copy(alpha = 0.50f + 0.35f * o),
-            shadowRadius = 0.dp,
-        )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            modifier = modifier,
-            shape = shape,
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            // DropdownMenu đệm 8dp trên/dưới ngoài nội dung; kính phải phủ cả phần đệm đó.
-            io.github.liquidglass.components.LiquidGlassMenuContent(
-                state = menuGlass!!,
-                style = style,
-                cornerRadius = 20.dp,
-                content = content,
-            )
-        }
-        return
-    }
-    if (live) {
-        CompositionLocalProvider(LocalBackdrop provides menuBackdrop) {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = onDismissRequest,
-                modifier = Modifier.liquidGlass(shape, tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * GlassConfig.OPACITY)), shadowElevation = 0.dp).then(modifier),
-                shape = shape,
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                content = content,
-            )
-        }
-        return
-    }
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        shape = shape,
-        containerColor = c.cardElevated.copy(alpha = 0.96f),
-        tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
+    val o = GlassConfig.OPACITY
+    val style = LiquidGlassStyle.Regular.copy(
+        blurRadius = (4f + 10f * o).dp,
+        refractionWidth = 14.dp,
+        refractionStrength = 20.dp,
+        tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.40f + 0.35f * o)
+            else Color.White.copy(alpha = 0.50f + 0.35f * o),
+        shadowRadius = 0.dp,
+    )
+MorphMenu(
+        expanded, onDismissRequest, modifier,
+        glass = { m, radius ->
+            when {
+                beta -> io.github.liquidglass.LiquidGlass(menuGlass!!, m, style, cornerRadius = radius)
+                live -> CompositionLocalProvider(LocalBackdrop provides menuBackdrop) {
+                    Box(m.liquidGlass(RoundedCornerShape(radius), tint = c.cardElevated.copy(alpha = maxOf(0.35f, 0.9f * o)), shadowElevation = 0.dp))
+                }
+                else -> Box(m.background(c.cardElevated.copy(alpha = 0.96f)))
+            }
+        },
         content = content,
     )
 }

@@ -1,5 +1,9 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -35,14 +39,19 @@ fun LiquidBox(
     if (GlassConfig.LIQUID_BETA && state != null) {
         val c = Ios.colors
         val o = GlassConfig.OPACITY
+        var bounds by remember { mutableStateOf<Rect?>(null) }
+        val inverted = rememberBackdropInverted(state, c.dark) { bounds }
+        val dark = c.dark != inverted
         val style = LiquidGlassStyle.Regular.copy(
             blurRadius = (2f + 10f * o).dp,
-            tint = if (c.dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o)
+            tint = if (dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o)
                 else Color.White.copy(alpha = 0.30f + 0.45f * o),
             shadowRadius = elevation,
         )
-        LiquidGlass(state, modifier, style, cornerRadius = LiquidGlassDefaults.Capsule) {
-            Box(inner, contentAlignment = contentAlignment, content = content)
+        LiquidGlass(state, modifier.onGloballyPositioned { bounds = it.boundsInWindow() }, style, cornerRadius = LiquidGlassDefaults.Capsule) {
+            CompositionLocalProvider(LocalGlassInk provides if (inverted) (if (dark) Color.White else Color.Black) else null) {
+                Box(inner, contentAlignment = contentAlignment, content = content)
+            }
         }
     } else {
         Box(

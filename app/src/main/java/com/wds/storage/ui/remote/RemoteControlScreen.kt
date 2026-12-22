@@ -1,5 +1,6 @@
 package com.wds.storage.ui.remote
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.wds.storage.R
 import com.wds.storage.Loc
 import androidx.compose.ui.graphics.toArgb
@@ -728,12 +729,20 @@ private fun Toolbar(
         val cols = if (landscape) 3 else 4
         val tileHeight = if (landscape) 54.dp else 62.dp
 
+        val morph = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { morph.animateTo(1f, androidx.compose.animation.core.spring(0.66f, 380f)) }
         Surface(
             modifier = (if (landscape) {
                 Modifier.align(Alignment.CenterEnd).width(216.dp).heightIn(max = maxHeight)
             } else {
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.62f)
-            }),
+            }).graphicsLayer {
+                val v = morph.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (landscape) 0.5f else 0f)
+                scaleX = 0.12f + 0.88f * v * v.coerceAtMost(1f)
+                scaleY = 0.12f + 0.88f * v
+                alpha = (v * 2f).coerceIn(0f, 1f)
+            },
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
             tonalElevation = 6.dp,
