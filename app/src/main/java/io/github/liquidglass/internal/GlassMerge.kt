@@ -86,7 +86,8 @@ private fun nearest(member: MergeMember, k: Float): MergeMember? {
 
 @Composable
 internal fun rememberMergeMember(enabled: Boolean, style: LiquidGlassStyle, cornerRadius: Dp): MergeMember {
-    val member = remember { MergeMember().also { m -> m.anchor = Modifier.onGloballyPositioned { m.coordinates = it } } }
+    val initialPad = with(LocalDensity.current) { kotlin.math.round(Margin.toPx()) }
+    val member = remember { MergeMember().also { m -> if (enabled) m.shape = MergeShape(pad = initialPad); m.anchor = Modifier.onGloballyPositioned { m.coordinates = it } } }
     val view = LocalView.current
     val density = LocalDensity.current
     val currentStyle by rememberUpdatedState(style)

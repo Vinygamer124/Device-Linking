@@ -71,7 +71,7 @@ internal data class OpticsUniforms(
             touchStrength: Float = 0f,
             merge: MergeShape = MergeShape(),
         ): OpticsUniforms {
-            val half = min(width, height) / 2f
+            val half = (min(width, height) / 2f).coerceAtLeast(0f)
             val angle = style.lightAngle * PI.toFloat() / 180f
             return OpticsUniforms(
                 width = width,

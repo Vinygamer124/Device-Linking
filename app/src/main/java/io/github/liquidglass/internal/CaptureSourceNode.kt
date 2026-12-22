@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import io.github.liquidglass.LiquidGlassState
 import kotlin.math.roundToInt
@@ -34,7 +35,7 @@ internal class CaptureSourceNode(
         // Explicit density: the implicit overload hands the new scope a Density that delegates back to itself, so any
         // toPx() inside [background] overflowed the stack.
         val pixels = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
-        state.sourceLayer.record(this, layoutDirection, pixels) {
+        state.sourceLayer.record(Density(density, fontScale), layoutDirection, pixels) {
             background?.invoke(this)
             // record(density, ...) does not redirect the outer scope, so drawContent() would still paint on screen
             // and then be covered by the opaque layer. Point the outer scope at the layer while it records.

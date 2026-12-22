@@ -186,6 +186,8 @@ internal class GlassSurface(
             bufferWidth = width
             bufferHeight = height
             schedule()
+            // Một số máy vẫn cấp bộ đệm cỡ cũ cho lần swap đầu: vẽ lại để không kẹt khung kéo giãn.
+            gl.postDelayed(render, 64)
         }
     }
 
