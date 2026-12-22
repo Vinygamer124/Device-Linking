@@ -727,6 +727,7 @@ private fun LiquidNavBar(
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
+            lensBackdrop = if (c.dark) Color(0xFF1C1E26).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.90f),
         )
         if (action != null) {
             LiquidBox(
@@ -822,7 +823,7 @@ fun GlassFab(
             base
                 .shadow(12.dp, CircleShape, clip = false, ambientColor = p.ink.copy(alpha = 0.2f), spotColor = p.ink.copy(alpha = 0.3f))
                 .iosClickable(onClick = onClick)
-                .glassFill(CircleShape, p.ink),
+                .glassFill(CircleShape, p.ink.copy(alpha = 1f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = contentDescription, tint = p.bg, modifier = Modifier.size(26.dp))

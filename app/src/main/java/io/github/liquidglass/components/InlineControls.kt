@@ -164,10 +164,10 @@ public fun LiquidGlassInlineSlider(
         Box(
             Modifier.fillMaxSize().liquidGlassSource(state) {
                 drawRect(surfaceColor)
-                val h = 6.dp.toPx()
+                val h = 6f * density.density
                 val top = (size.height - h) / 2f
                 drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
-                val half = thumbW.toPx() / 2f
+                val half = thumbW.value * density.density / 2f
                 val x = half + (size.width - half * 2f).coerceAtLeast(0f) * fraction
                 drawRoundRect(activeColor, Offset(0f, top), Size(x, h), CornerRadius(h / 2f))
             },

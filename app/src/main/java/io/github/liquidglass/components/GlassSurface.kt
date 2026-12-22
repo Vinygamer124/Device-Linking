@@ -75,27 +75,27 @@ public fun LiquidGlassThumb(state: LiquidGlassState, glass: Boolean, modifier: M
 
 /**
  * Content of a menu or popup window drawn on glass. Put it inside the popup; [state] belongs to the activity's
- * source. The glass is [verticalBleed] taller than the content on both sides, to cover the padding that
- * `DropdownMenu` adds around its content.
+ * source. The glass is kept inside the content bounds, with [verticalPadding] above and below the items, so the
+ * popup's rectangular clip never cuts its rounded corners.
  */
 @Composable
 public fun LiquidGlassMenuContent(
     state: LiquidGlassState,
     style: LiquidGlassStyle,
     cornerRadius: Dp = 20.dp,
-    verticalBleed: Dp = 8.dp,
+    verticalPadding: Dp = 8.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Layout(content = {
         LiquidGlass(state = state, style = style, cornerRadius = cornerRadius)
         Column(content = content)
     }) { measurables, constraints ->
-        val bleed = verticalBleed.roundToPx()
+        val pad = verticalPadding.roundToPx()
         val body = measurables[1].measure(constraints)
-        val back = measurables[0].measure(Constraints.fixed(body.width, body.height + bleed * 2))
-        layout(body.width, body.height) {
-            back.place(0, -bleed)
-            body.place(0, 0)
+        val back = measurables[0].measure(Constraints.fixed(body.width, body.height + pad * 2))
+        layout(body.width, body.height + pad * 2) {
+            back.place(0, 0)
+            body.place(0, pad)
         }
     }
 }

@@ -91,3 +91,5 @@
 - Map: dropped the CARTO basemap (requires an API key); now Esri Street (light), inverted OSM (dark), Esri satellite.
 - Chat: fixed the input box being pushed to the middle of the screen when the keyboard opens on some devices (adjustResize).
 - Since 1.3: new device cards, touch lock, host speaker mute, lower video/audio latency, GitHub update check.
+
+- Beta: thanh tab — giọt nước giờ khúc xạ chính thanh tab (nền + icon + chữ) thay vì nhìn xuyên xuống trang; menu 3 gạch giữ kính trong khung nên không còn bị cắt góc; nút tải lên luôn đặc.

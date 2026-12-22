@@ -165,12 +165,14 @@ fun GlassSlider(
     val thumbH = 26.dp
     val grown = 6.dp
 
+    // Quy đổi dp sang px NGOÀI lambda vẽ: bên trong nó, toPx() của DrawScope có thể đệ quy vô hạn.
+    val dpToPx = androidx.compose.ui.platform.LocalDensity.current.density
     val paint: DrawScope.() -> Unit = {
         drawRect(baseColor)
-        val h = 6.dp.toPx()
+        val h = 6f * dpToPx
         val top = (size.height - h) / 2f
         drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
-        val half = thumbW.toPx() / 2f
+        val half = thumbW.value * dpToPx / 2f
         val x = half + (size.width - half * 2f).coerceAtLeast(0f) * fraction
         drawRoundRect(active, Offset(0f, top), Size(x, h), CornerRadius(h / 2f))
     }
