@@ -156,7 +156,10 @@ private fun DrawScope.drawNeck(a: Offset, b: Offset, r1: Float, r2: Float, k: Fl
         close()
     }
     val alpha = min(1f, k * 3f)
-    drawPath(body, Color.White.copy(alpha = 0.78f * alpha))
+    // Chỉ tô phần khe giữa hai nút, không đè vào trong nút (tránh lộ đường ghép).
+    val inside = Path().apply { addOval(Rect(a, r1)); addOval(Rect(b, r2)) }
+    val bridge = Path().apply { op(body, inside, PathOperation.Difference) }
+    drawPath(bridge, Color.White.copy(alpha = 0.78f * alpha))
     for (edge in listOf(top, bottom)) {
         drawPath(edge, Color.Black.copy(alpha = 0.10f * alpha), style = Stroke(3.dp.toPx()))
         drawPath(edge, Color.White.copy(alpha = alpha), style = Stroke(1.5.dp.toPx()))
