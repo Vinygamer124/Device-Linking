@@ -23,15 +23,29 @@ object GlassConfig {
     /** Tự đổi màu chữ theo nền (đọc pixel định kỳ). */
     var ADAPT by mutableStateOf(true)
         private set
-    /** Cầu giọt nước giữa các phần tử. */
-    var LINK by mutableStateOf(true)
+    /** Khoảng cách hai mảnh kính bắt đầu dính nhau (dp). */
+    var MERGE by mutableStateOf(16f)
+        private set
+    var BLUR by mutableStateOf(0.5f)
+        private set
+    var ELASTIC by mutableStateOf(1f)
+        private set
+    var SHINE by mutableStateOf(0.5f)
         private set
 
-    fun setPerf(ctx: Context, saver: Boolean = SAVER, adapt: Boolean = ADAPT, link: Boolean = LINK) {
-        SAVER = saver; ADAPT = adapt; LINK = link
+    fun setAdvanced(ctx: Context, merge: Float = MERGE, blur: Float = BLUR, elastic: Float = ELASTIC, shine: Float = SHINE) {
+        MERGE = merge; BLUR = blur; ELASTIC = elastic; SHINE = shine
+        io.github.liquidglass.LiquidGlassPerf.mergeDp = merge
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit()
+            .putFloat("glass_merge", merge).putFloat("glass_blur", blur)
+            .putFloat("glass_elastic", elastic).putFloat("glass_shine", shine).apply()
+    }
+
+    fun setPerf(ctx: Context, saver: Boolean = SAVER, adapt: Boolean = ADAPT) {
+        SAVER = saver; ADAPT = adapt
         io.github.liquidglass.LiquidGlassPerf.captureDelayMs = if (saver) 66L else 32L
         ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit()
-            .putBoolean("glass_saver", saver).putBoolean("glass_adapt", adapt).putBoolean("glass_link", link).apply()
+            .putBoolean("glass_saver", saver).putBoolean("glass_adapt", adapt).apply()
     }
 
     /** 0 = trong (Clear), 1 = đục (Tinted). */
@@ -46,7 +60,8 @@ object GlassConfig {
     fun load(ctx: Context) {
         OPACITY = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getFloat("glass_opacity", 0.25f)
         val p = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE)
-        setPerf(ctx, p.getBoolean("glass_saver", SAVER), p.getBoolean("glass_adapt", true), p.getBoolean("glass_link", true))
+        setPerf(ctx, p.getBoolean("glass_saver", SAVER), p.getBoolean("glass_adapt", true))
+        setAdvanced(ctx, p.getFloat("glass_merge", 16f), p.getFloat("glass_blur", 0.5f), p.getFloat("glass_elastic", 1f), p.getFloat("glass_shine", 0.5f))
     }
 
     private val t0 = SystemClock.uptimeMillis()

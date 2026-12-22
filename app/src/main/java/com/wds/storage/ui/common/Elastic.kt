@@ -32,63 +32,20 @@ fun Modifier.elastic(
     corner: Dp = 28.dp,
 ): Modifier = composed {
     val scope = rememberCoroutineScope()
-    val darkGlass = Ios.colors.dark
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val glow = remember { Animatable(0f) }
     var finger by remember { mutableStateOf(Offset.Zero) }
     if (!enabled) return@composed this
-    val id = remember { Any() }
-    val dpx = androidx.compose.ui.platform.LocalDensity.current.density
-    var rest by remember { mutableStateOf(Rect.Zero) }
-    var pulling by remember { mutableStateOf(false) }
-    // Mọi phần tử kính đều nhận liên kết; góc tối đa 28 dp để thẻ và thanh lớn đo theo cạnh bo, không theo tâm.
-    fun radius(d: Float) = min(min(rest.width, rest.height) / 2f, 28f * d)
-    fun core(d: Float): Offset {
-        val r = radius(d)
-        val c = LiquidDrag.center
-        return Offset(
-            c.x.coerceIn(rest.left + r, maxOf(rest.left + r, rest.right - r)),
-            c.y.coerceIn(rest.top + r, maxOf(rest.top + r, rest.bottom - r)),
-        )
-    }
-    fun link(d: Float): Float {
-        if (rest.width < 1f || LiquidDrag.owner == null || LiquidDrag.owner === id) return 0f
-        // Bỏ qua khung đang chứa nút được kéo (thẻ chứa nút).
-        if (rest.contains(LiquidDrag.home)) return 0f
-        val gap = (LiquidDrag.center - core(d)).getDistance() - LiquidDrag.radius - radius(d)
-        return (1f - gap / (28f * d)).coerceIn(0f, 1f)
-    }
-    LaunchedEffect(Unit) {
-        snapshotFlow { pull.value }.collect {
-            if (stretch && it.getDistance() > 1f && rest.width >= 1f) {
-                pulling = true
-                LiquidDrag.owner = id
-                LiquidDrag.radius = radius(dpx)
-                LiquidDrag.home = rest.center
-                LiquidDrag.center = rest.center + it
-            } else {
-                pulling = false
-                if (LiquidDrag.owner === id) LiquidDrag.owner = null
-            }
-        }
-    }
-    DisposableEffect(Unit) { onDispose { if (LiquidDrag.owner === id) LiquidDrag.owner = null } }
-    onGloballyPositioned { rest = Rect(it.positionInWindow(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-    .zIndex(if (pulling) 1f else 0f)
+    this
+    .zIndex(if (pull.value.getDistance() > 1f) 1f else 0f)
     .graphicsLayer {
         val o = pull.value
         val max = (if (stretch) 34.dp else 14.dp).toPx()
-        val k = if (GlassConfig.LINK) link(density) else 0f
-        val lean = if (k > 0f) (LiquidDrag.center - core(density)).let { it / it.getDistance().coerceAtLeast(1f) * (6.dp.toPx() * k) } else Offset.Zero
-        // Phần tử càng lớn thì phồng càng ít.
-        val swell = 0.08f * k * min(1f, 60.dp.toPx() / maxOf(size.width, size.height, 1f))
-        translationX = o.x + lean.x
-        translationY = o.y + lean.y
-        scaleX = 1f + swell + (abs(o.x) - abs(o.y) * 0.5f) / max * 0.10f
-        scaleY = 1f + swell + (abs(o.y) - abs(o.x) * 0.5f) / max * 0.10f
+        translationX = o.x * GlassConfig.ELASTIC
+        translationY = o.y * GlassConfig.ELASTIC
+        scaleX = 1f + (abs(o.x) - abs(o.y) * 0.5f) / max * 0.10f * GlassConfig.ELASTIC
+        scaleY = 1f + (abs(o.y) - abs(o.x) * 0.5f) / max * 0.10f * GlassConfig.ELASTIC
     }.drawWithContent {
-        val k = link(density)
-        if (k > 0f && GlassConfig.LINK) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
         drawContent()
         if (lit && glow.value > 0f) drawRoundRect(
             Brush.radialGradient(
@@ -101,7 +58,7 @@ fun Modifier.elastic(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             finger = down.position
-            scope.launch { glow.animateTo(shine, tween(90)) }
+            scope.launch { glow.animateTo(shine * GlassConfig.SHINE * 2f, tween(90)) }
             val max = (if (stretch) 34.dp else 14.dp).toPx()
             var holding = false
             val slop = viewConfiguration.touchSlop
@@ -123,55 +80,6 @@ fun Modifier.elastic(
             scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.4f, stiffness = 420f)) }
         }
     }
-}
-
-internal object LiquidDrag {
-    var owner by mutableStateOf<Any?>(null)
-    var home by mutableStateOf(Offset.Zero)
-    var center by mutableStateOf(Offset.Zero)
-    var radius by mutableFloatStateOf(0f)
-}
-
-/** Cổ giọt nước trong suốt: gần thì liền, xa thì thắt lại, đứt thành hai đầu nhọn rồi rút về. */
-private fun DrawScope.drawNeck(a: Offset, b: Offset, r1: Float, r2: Float, k: Float, dark: Boolean) {
-    val d = (b - a).getDistance()
-    if (d <= abs(r1 - r2) + 1f || r1 <= 0f || r2 <= 0f) return
-    val u = (b - a) / d
-    val n = Offset(-u.y, u.x)
-    val phi = (25f + 30f * k) * PI.toFloat() / 180f
-    val side = n * sin(phi)
-    val along = u * cos(phi)
-    val p1 = a + (along + side) * r1
-    val p2 = a + (along - side) * r1
-    val p3 = b + (side - along) * r2
-    val p4 = b - (along + side) * r2
-    val gap = d - r1 - r2
-    val mid = a + u * (r1 + gap / 2f)
-    val body = Path()
-    val edges = Path()
-    fun Path.quad(c: Offset, e: Offset) = quadraticBezierTo(c.x, c.y, e.x, e.y)
-    if (k >= 0.35f || gap <= 0f) {
-        val waist = n * (min(r1, r2) * 0.6f * k * k)
-        val top = (mid + waist) * 2f - (p1 + p3) / 2f
-        val bottom = (mid - waist) * 2f - (p4 + p2) / 2f
-        body.apply { moveTo(p1.x, p1.y); quad(top, p3); lineTo(p4.x, p4.y); quad(bottom, p2); close() }
-        edges.apply { moveTo(p1.x, p1.y); quad(top, p3); moveTo(p4.x, p4.y); quad(bottom, p2) }
-    } else {
-        // Đã đứt: mỗi bên còn một đầu giọt rút dần về.
-        val len = gap / 2f * (k / 0.35f)
-        val tipA = (a + u * (r1 + len)) * 2f - (p1 + p2) / 2f
-        val tipB = (b - u * (r2 + len)) * 2f - (p3 + p4) / 2f
-        for (path in listOf(body, edges)) {
-            path.moveTo(p1.x, p1.y); path.quad(tipA, p2)
-            path.moveTo(p3.x, p3.y); path.quad(tipB, p4)
-        }
-    }
-    val alpha = min(1f, k * 5f)
-    val inside = Path().apply { addOval(Rect(a, r1)); addOval(Rect(b, r2)) }
-    val bridge = Path().apply { op(body, inside, PathOperation.Difference) }
-    // Cùng độ trong với mặt nút: chỉ phủ rất nhẹ, viền mảnh.
-    drawPath(bridge, Color.White.copy(alpha = (if (dark) 0.07f else 0.22f) * alpha))
-    drawPath(edges, Color.White.copy(alpha = (if (dark) 0.30f else 0.75f) * alpha), style = Stroke(1.dp.toPx()))
 }
 
 /** null = theo giao diện sáng/tối; khác null = màu chữ đã đảo theo nền phía sau. */
@@ -215,6 +123,8 @@ fun MorphMenu(
     state: LiquidGlassState?,
     dark: Boolean,
     glass: @Composable (Modifier, Dp, Boolean) -> Unit,
+    /** Khác null: menu nằm hẳn dưới nút, cách mép dưới nút một khoảng này (không đè lên nút). */
+    gapBelow: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val x = remember { Animatable(0f) }
@@ -237,17 +147,21 @@ fun MorphMenu(
     val inverted = rememberBackdropInverted(if (shown) state else null, dark) { menuBounds }
     if (!shown) return
     val density = androidx.compose.ui.platform.LocalDensity.current.density
-    val provider = remember(density) {
+    val provider = remember(density, gapBelow) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val pad = (MENU_PULL_ROOM.value * density).roundToInt()
                 val w = popupContentSize.width - pad * 2
                 val h = popupContentSize.height - pad * 2
                 right = anchorBounds.center.x > windowSize.width / 2
-                bottom = anchorBounds.center.y > windowSize.height / 2
+                bottom = gapBelow == null && anchorBounds.center.y > windowSize.height / 2
                 val at = IntOffset(
                     (if (right) anchorBounds.right - w else anchorBounds.left).coerceIn(0, max(0, windowSize.width - w)),
-                    (if (bottom) anchorBounds.bottom - h else anchorBounds.top).coerceIn(0, max(0, windowSize.height - h)),
+                    (when {
+                        gapBelow != null -> anchorBounds.bottom + (gapBelow.value * density).roundToInt()
+                        bottom -> anchorBounds.bottom - h
+                        else -> anchorBounds.top
+                    }).coerceIn(0, max(0, windowSize.height - h)),
                 )
                 menuBounds = Rect(at.x.toFloat(), at.y.toFloat(), (at.x + w).toFloat(), (at.y + h).toFloat())
                 return IntOffset(at.x - pad, at.y - pad)
@@ -318,33 +232,3 @@ private val MENU_PULL_ROOM = 36.dp
 
 private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 
-/** Theo ngón tay trên thanh tab: khi viên kính tới gần mép phải thì phát tín hiệu để nút bên cạnh nối giọt nước. */
-fun Modifier.navThumbLink(count: Int): Modifier = composed {
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val token = remember { Any() }
-    DisposableEffect(Unit) { onDispose { if (LiquidDrag.owner === token) LiquidDrag.owner = null } }
-    onGloballyPositioned { origin = it.positionInWindow() }
-        .pointerInput(count) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var x = down.position.x
-                try {
-                    while (true) {
-                        val half = size.width / (2f * count)
-                        if (size.width > 0) {
-                            val c = origin + Offset(x.coerceIn(half, size.width - half), size.height / 2f)
-                            LiquidDrag.radius = size.height * 0.45f
-                            LiquidDrag.home = c
-                            LiquidDrag.center = c
-                            LiquidDrag.owner = token
-                        }
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        x = change.position.x
-                    }
-                } finally {
-                    if (LiquidDrag.owner === token) LiquidDrag.owner = null
-                }
-            }
-        }
-}

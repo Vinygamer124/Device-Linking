@@ -704,7 +704,7 @@ private fun LiquidNavBar(
     val dark = c.dark != inverted
     val ink = if (inverted) (if (dark) Color.White else Color.Black) else p.ink
     val style = LiquidGlassStyle.Regular.copy(
-        blurRadius = (2f + 10f * o).dp,
+        blurRadius = ((2f + 10f * o) * GlassConfig.BLUR * 2f).dp,
         tint = if (dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o) else Color.White.copy(alpha = 0.30f + 0.45f * o),
         shadowRadius = 8.dp,
         contentColor = ink,
@@ -732,8 +732,7 @@ private fun LiquidNavBar(
             onSelect = { i -> onSelect(items[i].route) },
             modifier = Modifier.weight(1f)
                 .onGloballyPositioned { bounds = it.boundsInWindow() }
-                .elastic(stretch = false, lit = false)
-                .navThumbLink(items.size),
+                .elastic(stretch = false, lit = false),
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
@@ -1118,6 +1117,7 @@ fun GlassDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    gapBelow: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Ios.colors
@@ -1147,6 +1147,7 @@ MorphMenu(
                 else -> Box(m.background(c.cardElevated.copy(alpha = 0.96f)))
             }
         },
+        gapBelow = gapBelow,
         content = content,
     )
 }

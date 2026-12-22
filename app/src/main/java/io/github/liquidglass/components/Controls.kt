@@ -1,5 +1,6 @@
 package io.github.liquidglass.components
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.drawWithContent
@@ -325,7 +326,12 @@ public fun LiquidGlassNavigationBar(
     ) {
         LiquidGlass(
             state = state,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().graphicsLayer {
+                // Giữ giọt ở gần nút bên phải: thân thanh vươn sang để hai mảnh kính dính thật.
+                val near = ((position.value / (items.size - 1).coerceAtLeast(1) - 0.5f) * 2f).coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                scaleX = 1f + 0.025f * near * press.value.coerceIn(0f, 1f)
+            },
             style = style,
             cornerRadius = LiquidGlassDefaults.Capsule,
             mergeable = true,

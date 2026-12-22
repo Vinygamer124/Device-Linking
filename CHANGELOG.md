@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+- Bỏ cổ giọt nước giả và nút "Liên kết giọt nước"; thêm tuỳ chọn nâng cao.
+- Video: thanh tua kính, xoay ngang, không tự ẩn khi đang chạm.
+- Nút tải lên dùng Liquid Glass; sửa lớp trắng và phần xanh của thanh kéo.
+
 ## 1.5.0
 **Bản phát hành chính thức**
 - Liquid Glass là giao diện mặc định; bỏ "Làm mờ trực tiếp" và chế độ tắt kính.

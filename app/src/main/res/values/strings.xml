@@ -720,5 +720,10 @@
     <string name="play">Play</string>
     <string name="glass_saver">Power saver (less frequent backdrop updates)</string>
     <string name="glass_adapt">Adapt text color to background</string>
-    <string name="glass_link">Liquid droplet links</string>
+    <string name="glass_merge">Merge distance</string>
+    <string name="glass_blur">Blur strength</string>
+    <string name="glass_elastic">Elasticity</string>
+    <string name="glass_shine">Touch highlight</string>
+    <string name="glass_reset">Reset defaults</string>
+    <string name="rotate_screen">Rotate screen</string>
 </resources>

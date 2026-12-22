@@ -5,7 +5,12 @@ import com.wds.storage.Loc
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.composed
+import android.os.SystemClock
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,7 +79,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -86,6 +90,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.wds.storage.ui.common.LiquidBox
+import com.wds.storage.ui.common.LocalGlassState
+import com.wds.storage.ui.common.LocalGlassInk
+import io.github.liquidglass.liquidGlassSource
+import io.github.liquidglass.rememberLiquidGlassState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -291,6 +301,8 @@ fun FilesScreen() {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     var collapsed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    /** deviceId -> lúc vừa mở nhóm; chỉ thẻ hiện ra ngay sau đó mới chạy hiệu ứng (cuộn tới sau thì không). */
+    val expandedAt = remember { mutableMapOf<String, Long>() }
     val grid by vm.grid.collectAsStateWithLifecycle()
     val autoRemote by vm.autoRemote.collectAsStateWithLifecycle()
     /** (danh sách fileId có thể xem, vị trí đang xem) */
@@ -358,7 +370,7 @@ fun FilesScreen() {
                 trailing = {
                     Box {
                         GlassIconButton(Icons.Filled.FilterList, Loc.t(R.string.filter_and_view), onClick = { filterMenu = true })
-                        GlassDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                        GlassDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }, gapBelow = 12.dp) {
                             FileCategory.entries.forEach { c ->
                                 DropdownMenuItem(
                                     text = { Text(c.label) },
@@ -414,7 +426,7 @@ fun FilesScreen() {
                 } else {
                     GlassFab(Icons.Filled.Search, Loc.t(R.string.search), onClick = { searchOpen = true })
                     Spacer(Modifier.weight(1f))
-                    GlassFab(Icons.Filled.Upload, Loc.t(R.string.upload), onClick = { openLauncher.launch(arrayOf("*/*")) }, primary = true)
+                    GlassFab(Icons.Filled.Upload, Loc.t(R.string.upload), onClick = { openLauncher.launch(arrayOf("*/*")) })
                 }
             }
         },
@@ -439,7 +451,8 @@ fun FilesScreen() {
             groups.forEach { g ->
                 val isCollapsed = g.deviceId in collapsed
                 item(key = "device-${g.deviceId}", span = StaggeredGridItemSpan.FullLine) {
-                    DeviceHeader(g, isCollapsed) {
+                    DeviceHeader(g, isCollapsed, Modifier.animateItem(fadeInSpec = null)) {
+                        if (isCollapsed) expandedAt[g.deviceId] = SystemClock.uptimeMillis()
                         collapsed = if (isCollapsed) collapsed - g.deviceId else collapsed + g.deviceId
                     }
                 }
@@ -457,7 +470,8 @@ fun FilesScreen() {
                     createLauncher.launch(f.originalName to f.mimeType)
                 }
 
-                items(g.rows, key = { it.file.fileId }, contentType = { "file" }) { r ->
+                itemsIndexed(g.rows, key = { _, it -> it.file.fileId }, contentType = { _, _ -> "file" }) { i, r ->
+                    Box(Modifier.animateItem(fadeInSpec = null).expandIn(i, expandedAt[g.deviceId])) {
                     if (grid) {
                         FileNoteCard(
                             r, vm, autoRemote,
@@ -478,6 +492,7 @@ fun FilesScreen() {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -647,9 +662,10 @@ fun FilesScreen() {
 
 /** Đầu mỗi nhóm: huy hiệu hãng, tên máy, số tệp/dung lượng; bấm để thu gọn/mở. */
 @Composable
-private fun DeviceHeader(g: FileGroup, collapsed: Boolean, onToggle: () -> Unit) {
+private fun DeviceHeader(g: FileGroup, collapsed: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    val turn by animateFloatAsState(if (collapsed) 0f else 180f, spring(dampingRatio = 0.7f, stiffness = 400f), label = "chevron")
     Row(
-        Modifier.fillMaxWidth().iosClickable(onClick = onToggle).padding(top = 8.dp, bottom = 2.dp),
+        modifier.fillMaxWidth().iosClickable(onClick = onToggle).padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -667,13 +683,36 @@ private fun DeviceHeader(g: FileGroup, collapsed: Boolean, onToggle: () -> Unit)
         }
         StatusDot(g.online)
         Icon(
-            if (collapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+            Icons.Filled.KeyboardArrowDown,
             contentDescription = if (collapsed) Loc.t(R.string.expand_group) else Loc.t(R.string.collapse_group),
+            modifier = Modifier.graphicsLayer { rotationZ = turn },
         )
     }
 }
 
 private const val THUMB_DEBOUNCE_MS = 120L
+private const val EXPAND_WINDOW_MS = 350L
+
+/** Thẻ trượt xuống, phóng nhẹ và rõ dần, lần lượt từng thẻ, khi nhóm thiết bị vừa được mở. */
+private fun Modifier.expandIn(index: Int, expandedAt: Long?): Modifier = composed {
+    val anim = remember {
+        val fresh = expandedAt != null && SystemClock.uptimeMillis() - expandedAt < EXPAND_WINDOW_MS
+        Animatable(if (fresh) 0f else 1f)
+    }
+    LaunchedEffect(Unit) {
+        if (anim.value < 1f) {
+            delay(minOf(index, 6) * 35L)
+            anim.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f))
+        }
+    }
+    graphicsLayer {
+        val v = anim.value
+        alpha = v.coerceIn(0f, 1f)
+        translationY = (1f - v) * -24.dp.toPx()
+        scaleX = 0.9f + 0.1f * v
+        scaleY = scaleX
+    }
+}
 
 private fun iconFor(kind: FileCategory): ImageVector = when (kind) {
     FileCategory.IMAGE -> Icons.Filled.Photo
@@ -884,10 +923,15 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val glass = rememberLiquidGlassState()
+        val backdropColor = Ios.colors.mediaBackdrop
         Surface(Modifier.fillMaxSize(), color = Ios.colors.mediaBackdrop) {
             Box(Modifier.fillMaxSize()) {
                 val p = path
                 val err = error
+                val video = p != null && vm.previews.kindOf(file) != FileCategory.IMAGE
+                // Nội dung là nguồn khúc xạ của nút kính; video tự có điều khiển riêng nên không chụp.
+                Box(Modifier.fillMaxSize().then(if (video) Modifier else Modifier.liquidGlassSource(glass, { drawRect(backdropColor) }))) {
                 when {
                     p != null && vm.previews.kindOf(file) == FileCategory.IMAGE -> ZoomableImage(p, vm)
                     p != null -> VideoPlayer(
@@ -912,9 +956,9 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                         )
                     }
                 }
+                }
 
                 // A playing video brings its own glass title and transport buttons.
-                val video = p != null && vm.previews.kindOf(file) != FileCategory.IMAGE
                 if (!video) Row(
                     Modifier.fillMaxWidth().align(Alignment.TopStart).background(Ios.colors.mediaScrim).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -929,16 +973,27 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                             modifier = Modifier.padding(end = 12.dp))
                     }
                 }
-                if (!video && files.size > 1) {
-                    if (index > 0) IconButton(onClick = { index-- }, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Icon(Icons.Filled.ChevronLeft, contentDescription = Loc.t(R.string.previous), tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
-                    }
-                    if (index < files.lastIndex) IconButton(onClick = { index++ }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                        Icon(Icons.Filled.ChevronRight, contentDescription = Loc.t(R.string.next_label), tint = Ios.colors.onMedia, modifier = Modifier.size(36.dp))
-                    }
+                if (!video && files.size > 1) CompositionLocalProvider(LocalGlassState provides glass) {
+                    if (index > 0) ViewerArrow(
+                        Icons.Filled.ChevronLeft, Loc.t(R.string.previous),
+                        Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                    ) { index-- }
+                    if (index < files.lastIndex) ViewerArrow(
+                        Icons.Filled.ChevronRight, Loc.t(R.string.next_label),
+                        Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+                    ) { index++ }
                 }
             }
         }
+    }
+}
+
+/** Nút tròn Liquid Glass chuyển ảnh trước/sau. */
+@Composable
+private fun ViewerArrow(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val ink = rememberGlassPalette().ink
+    LiquidBox(modifier.size(52.dp).iosClickable(pressScale = 1.15f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = LocalGlassInk.current ?: ink, modifier = Modifier.size(32.dp))
     }
 }
 

@@ -44,7 +44,7 @@ fun LiquidBox(
         val inverted = rememberBackdropInverted(state, c.dark) { bounds }
         val dark = c.dark != inverted
         val style = LiquidGlassStyle.Regular.copy(
-            blurRadius = (2f + 10f * o).dp,
+            blurRadius = ((2f + 10f * o) * GlassConfig.BLUR * 2f).dp,
             tint = if (dark) Color(0xFF0B0D14).copy(alpha = 0.25f + 0.45f * o)
                 else Color.White.copy(alpha = 0.30f + 0.45f * o),
             shadowRadius = elevation,

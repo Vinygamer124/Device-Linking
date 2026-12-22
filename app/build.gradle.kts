@@ -41,7 +41,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Tăng theo số lần chạy CI để máy nào cũng coi là bản mới hơn; build trên máy giữ mức tối thiểu 3.
         versionCode = maxOf(11, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "1.5.0"
+        versionName = "1.5.1"
         // Kho GitHub để hỏi Releases API ("owner/repo"). Trên GitHub Actions lấy tự động từ GITHUB_REPOSITORY; build cục bộ thì
         // đặt wds.updateRepo trong gradle.properties (hoặc ~/.gradle/gradle.properties). Trống = tắt kiểm tra cập nhật.
         val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("wds.updateRepo") as String?) ?: ""

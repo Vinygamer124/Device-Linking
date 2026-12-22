@@ -148,15 +148,6 @@ private fun WdsApp(openChat: MutableState<String?>) {
         paintGlassBackground(glassPalette)
     }
 
-    // Tự xuất log giao diện sau mỗi lần đổi màn hình / chế độ kính (xem Download/wds-ui-latest.txt).
-    val hostView = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(current, GlassConfig.LIQUID_BETA, GlassConfig.LIVE_BLUR) {
-        kotlinx.coroutines.delay(1500)
-        com.wds.storage.diagnostics.UiLog.dump(hostView, "route=$current beta=${GlassConfig.LIQUID_BETA} live=${GlassConfig.LIVE_BLUR}")
-        kotlinx.coroutines.delay(4000)
-        com.wds.storage.diagnostics.UiLog.dump(hostView, "route=$current (+5s)")
-    }
-
     fun go(route: String) {
         nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }

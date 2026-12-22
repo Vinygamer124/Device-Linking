@@ -53,7 +53,7 @@
         android:theme="@style/Theme.Wds">
         <activity
             android:name=".MainActivity"
-            android:configChanges="locale|layoutDirection"
+            android:configChanges="locale|layoutDirection|orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

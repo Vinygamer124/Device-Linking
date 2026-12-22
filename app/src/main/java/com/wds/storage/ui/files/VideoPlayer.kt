@@ -54,7 +54,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
+import com.wds.storage.ui.common.GlassSlider
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -134,6 +139,12 @@ internal fun VideoPlayer(
     var duration by remember(player) { mutableLongStateOf(0L) }
     var controls by remember { mutableStateOf(true) }
     var touches by remember { mutableIntStateOf(0) }
+    var holding by remember { mutableStateOf(false) }
+    val activity = remember(ctx) { generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() }
+    var landscape by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
     var texture by remember { mutableStateOf<TextureView?>(null) }
 
     // The glass cannot sample the video view directly: copy its frames into a layer only the glass sees.
@@ -149,9 +160,9 @@ internal fun VideoPlayer(
             delay(200)
         }
     }
-    LaunchedEffect(controls, playing, touches) {
-        if (controls && playing) {
-            delay(2_500)
+    LaunchedEffect(controls, playing, touches, holding) {
+        if (controls && playing && !holding) {
+            delay(3_000)
             controls = false
         }
     }
@@ -177,7 +188,14 @@ internal fun VideoPlayer(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            // Còn ngón tay trên màn hình thì không tự ẩn nút.
+            awaitPointerEventScope {
+                while (true) holding = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+            }
+        },
+    ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { c ->
@@ -234,6 +252,13 @@ internal fun VideoPlayer(
                             )
                         }
                     }
+                    GlassLabel(glass, Modifier.size(48.dp), onClick = {
+                        landscape = !landscape
+                        activity?.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }) {
+                        Icon(Icons.Filled.ScreenRotation, contentDescription = Loc.t(R.string.rotate_screen), tint = ink)
+                    }
                     if (counter != null) {
                         GlassLabel(glass, Modifier.height(48.dp)) {
                             Text(counter, color = ink, style = MaterialTheme.typography.labelMedium,
@@ -283,7 +308,8 @@ internal fun VideoPlayer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(clock(position), color = ink, style = MaterialTheme.typography.labelMedium)
-                        Slider(
+                        GlassSlider(
+                            overMedia = true,
                             value = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                             onValueChange = {
                                 touches++

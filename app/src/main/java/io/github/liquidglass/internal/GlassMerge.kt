@@ -38,7 +38,6 @@ internal data class MergeShape(
 )
 
 /** Blend width: two surfaces join when their gap drops below about half of this. */
-private val Spacing = 14.dp
 private val Margin = 24.dp
 
 @Stable
@@ -117,7 +116,7 @@ private fun update(member: MergeMember, style: LiquidGlassStyle, cornerPx: Float
     val c = member.coordinates
     if (own.width < 1f || own.height < 1f || c == null || !c.isAttached) return
     member.radius = min(cornerPx, min(own.width, own.height) / 2f)
-    val k = Spacing.value * density
+    val k = io.github.liquidglass.LiquidGlassPerf.mergeDp * density
     // Both panes must pick each other, or only half of a neck would be painted.
     val peer = nearest(member, k)?.takeIf { nearest(it, k) === member }
     // Lề luôn cố định: liên kết/tách không đổi kích thước TextureView, tránh giật một khung hình.

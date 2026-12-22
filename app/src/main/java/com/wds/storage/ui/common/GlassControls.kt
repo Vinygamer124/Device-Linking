@@ -146,8 +146,9 @@ fun GlassSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
+    overMedia: Boolean = false,
 ) {
-    val modifier = modifier.elastic(enabled, stretch = false)
+    val modifier = modifier.elastic(enabled, stretch = false, lit = false)
     val p = rememberGlassPalette()
     val c = Ios.colors
     val g = rememberLocalGlass()
@@ -160,8 +161,8 @@ fun GlassSlider(
     var widthPx by remember { mutableIntStateOf(0) }
     val grow by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "sliderGrow")
 
-    val baseColor = c.card.copy(alpha = 0.82f).compositeOver(c.background)
-    val trackColor = c.fill
+    val baseColor = if (overMedia) Color(0xFF15151A) else c.card.copy(alpha = 0.82f).compositeOver(c.background)
+    val trackColor = if (overMedia) Color.White.copy(alpha = 0.25f) else c.fill
     val active = p.blue
     val thumbW = 38.dp
     val thumbH = 26.dp
@@ -175,7 +176,9 @@ fun GlassSlider(
         val top = (size.height - h) / 2f
         drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
         val half = thumbW.value * dpToPx / 2f
-        val x = size.width * fraction
+        // Đầu phần xanh nằm giữa giọt; chỉ sát hai đầu mới đẩy hết ra mép.
+        val push = ((fraction - 0.92f) / 0.08f).coerceAtLeast(0f) - ((0.08f - fraction) / 0.08f).coerceAtLeast(0f)
+        val x = (half + (size.width - 2f * half) * fraction + push * half).coerceIn(0f, size.width)
         drawRoundRect(active, Offset(0f, top), Size(x, h), CornerRadius(h / 2f))
     }
 
@@ -210,7 +213,7 @@ fun GlassSlider(
             },
         contentAlignment = androidx.compose.ui.Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxSize().localGlassSource(g, paint))
+        Box(Modifier.fillMaxSize().clip(CircleShape).localGlassSource(g, paint))
         val density = androidx.compose.ui.platform.LocalDensity.current
         val tw = with(density) { thumbW.toPx() } + with(density) { grown.toPx() } * grow
         val travel = (widthPx - with(density) { thumbW.toPx() }).coerceAtLeast(0f)

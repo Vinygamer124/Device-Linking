@@ -720,5 +720,10 @@
     <string name="play">Phát</string>
     <string name="glass_saver">Tiết kiệm hiệu năng (cập nhật nền thưa hơn)</string>
     <string name="glass_adapt">Tự đổi màu chữ theo nền</string>
-    <string name="glass_link">Liên kết giọt nước</string>
+    <string name="glass_merge">Khoảng cách liên kết lỏng</string>
+    <string name="glass_blur">Độ mờ</string>
+    <string name="glass_elastic">Độ đàn hồi</string>
+    <string name="glass_shine">Độ sáng khi chạm</string>
+    <string name="glass_reset">Đặt lại mặc định</string>
+    <string name="rotate_screen">Xoay màn hình</string>
 </resources>
