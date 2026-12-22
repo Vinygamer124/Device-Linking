@@ -337,12 +337,13 @@ public fun LiquidGlassNavigationBar(
                 }
             },
             style = LiquidGlassStyle.Clear.copy(
-                blurRadius = 10.dp,
-                refractionWidth = 18.dp,
+                blurRadius = 0.5.dp,
+                refractionWidth = 22.dp,
                 refractionStrength = 48.dp,
-                dispersion = 0.18f,
-                tint = Color.White.copy(alpha = 0.42f),
-                rimIntensity = 0.9f,
+                dispersion = 0.12f,
+                // Trong như giọt nước; lúc đứng yên đậm hơn một chút để thấy tab đang chọn.
+                tint = Color.White.copy(alpha = if (held) 0.03f else 0.12f),
+                rimIntensity = 0.6f,
                 shadowRadius = 8.dp,
             ),
             cornerRadius = LiquidGlassDefaults.Capsule,
@@ -355,7 +356,8 @@ public fun LiquidGlassNavigationBar(
                 .selectableGroup()
         ) {
             items.forEachIndexed { index, item ->
-                val near = (1f - abs(position.value - index) / 0.65f).coerceIn(0f, 1f)
+                // Xanh hẳn khi giọt phủ quá nửa mục, chuyển mượt ở mép.
+                val near = ((0.8f - abs(position.value - index)) / 0.3f).coerceIn(0f, 1f)
                 val tint = lerp(style.contentColor, selectedColor, near)
                 Column(
                     Modifier

@@ -25,6 +25,7 @@ import kotlin.math.*
 /** Nhấn: sáng tối đa 25% quanh ngón tay. Kéo: giãn theo hướng kéo rồi nảy về. Không consume nên không chặn cuộn/click. */
 fun Modifier.elastic(enabled: Boolean = true, stretch: Boolean = true, lit: Boolean = true): Modifier = composed {
     val scope = rememberCoroutineScope()
+    val darkGlass = Ios.colors.dark
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val glow = remember { Animatable(0f) }
     var finger by remember { mutableStateOf(Offset.Zero) }
@@ -80,7 +81,7 @@ fun Modifier.elastic(enabled: Boolean = true, stretch: Boolean = true, lit: Bool
         scaleY = 1f + swell + (abs(o.y) - abs(o.x) * 0.5f) / max * 0.10f
     }.drawWithContent {
         val k = link(density)
-        if (k > 0f) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k)
+        if (k > 0f) drawNeck(core(density) - rest.topLeft, LiquidDrag.center - rest.topLeft, radius(density), LiquidDrag.radius, k, darkGlass)
         drawContent()
         if (lit && glow.value > 0f) drawRoundRect(
             Brush.radialGradient(
@@ -124,46 +125,46 @@ internal object LiquidDrag {
     var radius by mutableFloatStateOf(0f)
 }
 
-/** Cổ giọt nước kiểu metaball: hai đường cong lõm tiếp tuyến với hai vòng tròn, cùng chất liệu và viền với nút. */
-private fun DrawScope.drawNeck(a: Offset, b: Offset, r1: Float, r2: Float, k: Float) {
+/** Cổ giọt nước trong suốt: gần thì liền, xa thì thắt lại, đứt thành hai đầu nhọn rồi rút về. */
+private fun DrawScope.drawNeck(a: Offset, b: Offset, r1: Float, r2: Float, k: Float, dark: Boolean) {
     val d = (b - a).getDistance()
     if (d <= abs(r1 - r2) + 1f || r1 <= 0f || r2 <= 0f) return
-    val pi = PI.toFloat()
-    val over = d < r1 + r2
-    val u1 = if (over) acos(((r1 * r1 + d * d - r2 * r2) / (2 * r1 * d)).coerceIn(-1f, 1f)) else 0f
-    val u2 = if (over) acos(((r2 * r2 + d * d - r1 * r1) / (2 * r2 * d)).coerceIn(-1f, 1f)) else 0f
-    val angle = atan2(b.y - a.y, b.x - a.x)
-    val spread = acos(((r1 - r2) / d).coerceIn(-1f, 1f))
-    val v = 0.25f + 0.35f * k // càng xa càng thắt
-    fun polar(t: Float, r: Float) = Offset(cos(t) * r, sin(t) * r)
-    val t1 = angle + u1 + (spread - u1) * v
-    val t2 = angle - u1 - (spread - u1) * v
-    val t3 = angle + pi - u2 - (pi - u2 - spread) * v
-    val t4 = angle - pi + u2 + (pi - u2 - spread) * v
-    val p1 = a + polar(t1, r1)
-    val p2 = a + polar(t2, r1)
-    val p3 = b + polar(t3, r2)
-    val p4 = b + polar(t4, r2)
-    val h = min(v * 2.4f, (p1 - p3).getDistance() / (r1 + r2)) * min(1f, d * 2f / (r1 + r2))
-    fun Path.curve(c1: Offset, c2: Offset, end: Offset) = cubicTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
-    val top = Path().apply { moveTo(p1.x, p1.y); curve(p1 + polar(t1 - pi / 2, r1 * h), p3 + polar(t3 + pi / 2, r2 * h), p3) }
-    val bottom = Path().apply { moveTo(p4.x, p4.y); curve(p4 + polar(t4 - pi / 2, r2 * h), p2 + polar(t2 + pi / 2, r1 * h), p2) }
-    val body = Path().apply {
-        moveTo(p1.x, p1.y)
-        curve(p1 + polar(t1 - pi / 2, r1 * h), p3 + polar(t3 + pi / 2, r2 * h), p3)
-        lineTo(p4.x, p4.y)
-        curve(p4 + polar(t4 - pi / 2, r2 * h), p2 + polar(t2 + pi / 2, r1 * h), p2)
-        close()
+    val u = (b - a) / d
+    val n = Offset(-u.y, u.x)
+    val phi = (25f + 30f * k) * PI.toFloat() / 180f
+    val side = n * sin(phi)
+    val along = u * cos(phi)
+    val p1 = a + (along + side) * r1
+    val p2 = a + (along - side) * r1
+    val p3 = b + (side - along) * r2
+    val p4 = b - (along + side) * r2
+    val gap = d - r1 - r2
+    val mid = a + u * (r1 + gap / 2f)
+    val body = Path()
+    val edges = Path()
+    fun Path.quad(c: Offset, e: Offset) = quadraticBezierTo(c.x, c.y, e.x, e.y)
+    if (k >= 0.35f || gap <= 0f) {
+        val waist = n * (min(r1, r2) * 0.6f * k * k)
+        val top = (mid + waist) * 2f - (p1 + p3) / 2f
+        val bottom = (mid - waist) * 2f - (p4 + p2) / 2f
+        body.apply { moveTo(p1.x, p1.y); quad(top, p3); lineTo(p4.x, p4.y); quad(bottom, p2); close() }
+        edges.apply { moveTo(p1.x, p1.y); quad(top, p3); moveTo(p4.x, p4.y); quad(bottom, p2) }
+    } else {
+        // Đã đứt: mỗi bên còn một đầu giọt rút dần về.
+        val len = gap / 2f * (k / 0.35f)
+        val tipA = (a + u * (r1 + len)) * 2f - (p1 + p2) / 2f
+        val tipB = (b - u * (r2 + len)) * 2f - (p3 + p4) / 2f
+        for (path in listOf(body, edges)) {
+            path.moveTo(p1.x, p1.y); path.quad(tipA, p2)
+            path.moveTo(p3.x, p3.y); path.quad(tipB, p4)
+        }
     }
-    val alpha = min(1f, k * 3f)
-    // Chỉ tô phần khe giữa hai nút, không đè vào trong nút (tránh lộ đường ghép).
+    val alpha = min(1f, k * 5f)
     val inside = Path().apply { addOval(Rect(a, r1)); addOval(Rect(b, r2)) }
     val bridge = Path().apply { op(body, inside, PathOperation.Difference) }
-    drawPath(bridge, Color.White.copy(alpha = 0.78f * alpha))
-    for (edge in listOf(top, bottom)) {
-        drawPath(edge, Color.Black.copy(alpha = 0.10f * alpha), style = Stroke(3.dp.toPx()))
-        drawPath(edge, Color.White.copy(alpha = alpha), style = Stroke(1.5.dp.toPx()))
-    }
+    // Cùng độ trong với mặt nút: chỉ phủ rất nhẹ, viền mảnh.
+    drawPath(bridge, Color.White.copy(alpha = (if (dark) 0.07f else 0.22f) * alpha))
+    drawPath(edges, Color.White.copy(alpha = (if (dark) 0.30f else 0.75f) * alpha), style = Stroke(1.dp.toPx()))
 }
 
 /** null = theo giao diện sáng/tối; khác null = màu chữ đã đảo theo nền phía sau. */
@@ -306,19 +307,23 @@ fun Modifier.navThumbLink(count: Int): Modifier = composed {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 var x = down.position.x
-                while (true) {
-                    val half = size.width / (2f * count)
-                    val r = size.height * 0.45f
-                    val c = origin + Offset(x.coerceIn(half, size.width - half), size.height / 2f)
-                    LiquidDrag.radius = r
-                    LiquidDrag.home = c
-                    LiquidDrag.center = c
-                    LiquidDrag.owner = token
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    x = change.position.x
+                try {
+                    while (true) {
+                        val half = size.width / (2f * count)
+                        if (x > size.width - half * 3f) {
+                            val c = origin + Offset(x.coerceIn(half, size.width - half), size.height / 2f)
+                            LiquidDrag.radius = size.height * 0.45f
+                            LiquidDrag.home = c
+                            LiquidDrag.center = c
+                            LiquidDrag.owner = token
+                        } else if (LiquidDrag.owner === token) LiquidDrag.owner = null
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        x = change.position.x
+                    }
+                } finally {
+                    if (LiquidDrag.owner === token) LiquidDrag.owner = null
                 }
-                if (LiquidDrag.owner === token) LiquidDrag.owner = null
             }
         }
 }

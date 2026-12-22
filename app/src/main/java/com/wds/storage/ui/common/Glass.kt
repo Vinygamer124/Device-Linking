@@ -732,7 +732,7 @@ private fun LiquidNavBar(
             onSelect = { i -> onSelect(items[i].route) },
             modifier = Modifier.weight(1f)
                 .onGloballyPositioned { bounds = it.boundsInWindow() }
-                .elastic(stretch = false)
+                .elastic(stretch = false, lit = false)
                 .navThumbLink(items.size),
             style = style,
             selectedColor = p.blue,
