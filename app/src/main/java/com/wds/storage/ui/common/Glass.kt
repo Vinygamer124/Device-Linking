@@ -1,5 +1,7 @@
 package com.wds.storage.ui.common
 
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
@@ -860,39 +862,49 @@ fun GlassSegmented(
     val padDp = 3.dp
     val padPx = with(density) { padDp.toPx() }
     val state = rememberSlideState(options.size, selected, onSelect)
-    val scale by animateFloatAsState(if (state.pressed) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumbScale")
-    val shadowAlpha by animateFloatAsState(if (state.pressed) 0.28f else 0.14f, label = "thumbShadow")
-
-    val labels = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val press by animateFloatAsState(if (state.pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "segBubble")
-    Box(modifier.fillMaxWidth().glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.segmentThumb.compositeOver(c.cardElevated))) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(40.dp)
             .clip(CircleShape)
             .background(p.cardHigh)
             .onSizeChanged { state.segW = ((it.width - 2 * padPx) / options.size).coerceAtLeast(0f) }
-            .slideSelect(state, padPx)
-            .padding(padDp),
+            .slideSelect(state, padPx),
     ) {
-        if (state.segW > 0f) {
-            Box(
-                Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(state.x.toInt(), 0) }
-                    .width(with(density) { state.segW.toDp() })
-                    .fillMaxHeight()
-                    .graphicsLayer { scaleX = scale; scaleY = scale }
-                    .shadow(4.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = shadowAlpha), spotColor = Color.Black.copy(alpha = shadowAlpha))
-                    .glassFill(CircleShape, c.segmentThumb),
-            )
-        }
         val visual = state.visualIndex
         Row(
+            // Toạ độ vẽ = toạ độ rãnh vì padding đặt sau.
             Modifier.fillMaxSize().drawWithContent {
-                labels.record { this@drawWithContent.drawContent() }
-                drawLayer(labels)
-            },
+                if (state.segW <= 0f) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                val k = press.coerceIn(0f, 1f)
+                // Giọt không bao giờ vượt ra ngoài rãnh: phình vào phần lề, hai đầu bị chặn lại.
+                val margin = padPx - 2.dp.toPx() * k
+                val w = (state.segW * (1f + 0.08f * k)).coerceAtMost(size.width - margin * 2)
+                val h = size.height - margin * 2
+                val left = (padPx + state.x + state.segW / 2 - w / 2).coerceIn(margin, size.width - margin - w)
+                val corner = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                val lens = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(left, margin, left + w, margin + h, corner))
+                }
+                drawRoundRect(
+                    Color.Black.copy(alpha = 0.10f), Offset(left, margin + 1.dp.toPx()),
+                    androidx.compose.ui.geometry.Size(w, h), corner,
+                )
+                drawPath(lens, c.segmentThumb)
+                drawPath(
+                    lens, (if (c.dark) Color.White else Color.Black).copy(alpha = if (c.dark) 0.10f + 0.20f * k else 0.06f + 0.12f * k),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
+                )
+                clipPath(lens, androidx.compose.ui.graphics.ClipOp.Difference) { this@drawWithContent.drawContent() }
+                clipPath(lens) {
+                    val zoom = 1f + 0.10f * k
+                    scale(zoom, zoom, Offset(left + w / 2, size.height / 2)) { this@drawWithContent.drawContent() }
+                }
+            }.padding(padDp),
         ) {
             options.forEachIndexed { i, label ->
                 val active = i == visual
@@ -911,8 +923,6 @@ fun GlassSegmented(
             }
         }
     }
-}
-
 }
 
 /** Nhãn đầu nhóm kiểu iOS: chữ nhỏ, màu phụ, đứng trên thẻ. */

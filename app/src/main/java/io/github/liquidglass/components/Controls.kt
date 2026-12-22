@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.onClick
@@ -355,11 +356,15 @@ public fun LiquidGlassNavigationBar(
         Canvas(Modifier.matchParentSize()) {
             val r = lens()
             val path = Path().apply { addRoundRect(r) }
-            drawPath(path, Color.White.copy(alpha = if (held) 0.08f else 0.13f))
+            // Dark ink means a light bar: a white droplet would disappear there, so shade it instead.
+            val light = style.contentColor.luminance() < 0.5f
+            val shade = if (light) Color.Black else Color.White
+            drawPath(path, shade.copy(alpha = if (held) 0.06f else if (light) 0.085f else 0.13f))
             drawPath(
                 path,
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.White.copy(alpha = 0.3f)),
+                    if (light) listOf(Color.Black.copy(alpha = 0.16f), Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.12f))
+                    else listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.White.copy(alpha = 0.3f)),
                     start = Offset(r.left, r.top), end = Offset(r.right, r.bottom),
                 ),
                 style = Stroke(1.2.dp.toPx()),

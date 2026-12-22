@@ -1,5 +1,11 @@
 package com.wds.storage.ui.files
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import com.wds.storage.R
 import com.wds.storage.Loc
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -301,6 +307,17 @@ fun FilesScreen() {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     var collapsed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    /** Nhóm đang chạy hiệu ứng đóng; xong mới gỡ thẻ khỏi danh sách. */
+    var closing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    closing.forEach { id ->
+        key(id) {
+            LaunchedEffect(Unit) {
+                delay(COLLAPSE_MS)
+                collapsed = collapsed + id
+                closing = closing - id
+            }
+        }
+    }
     /** deviceId -> lúc vừa mở nhóm; chỉ thẻ hiện ra ngay sau đó mới chạy hiệu ứng (cuộn tới sau thì không). */
     val expandedAt = remember { mutableMapOf<String, Long>() }
     val grid by vm.grid.collectAsStateWithLifecycle()
@@ -389,46 +406,19 @@ fun FilesScreen() {
                     }
                 },
             )
-            // Nút tròn nổi ở góc dưới: Tìm kiếm bên trái, Tải lên bên phải. Mở tìm kiếm thì thành một thanh kính dài.
-            Row(
-                Modifier
+            // Nút tròn nổi ở góc dưới: Tìm kiếm bên trái, Tải lên bên phải. Mở tìm kiếm thì kính chảy dài thành ô nhập.
+            SearchDock(
+                open = searchOpen,
+                query = query,
+                focus = searchFocus,
+                onQuery = { vm.query.value = it },
+                onOpen = { searchOpen = true },
+                onClose = { vm.query.value = ""; searchOpen = false },
+                onUpload = { openLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = LocalBottomBarPadding.current + 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (searchOpen) {
-                    com.wds.storage.ui.common.LiquidBox(Modifier.weight(1f).height(56.dp)) {
-                    Row(
-                        Modifier.fillMaxSize().padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = pal.inkSoft)
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { vm.query.value = it },
-                            modifier = Modifier.weight(1f).focusRequester(searchFocus),
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = pal.ink),
-                            cursorBrush = SolidColor(pal.blue),
-                            decorationBox = { inner ->
-                                Box(contentAlignment = Alignment.CenterStart) {
-                                    if (query.isEmpty()) Text(Loc.t(R.string.search), style = MaterialTheme.typography.bodyLarge, color = pal.inkSoft)
-                                    inner()
-                                }
-                            },
-                        )
-                    }
-                    }
-                    GlassFab(Icons.Filled.Close, Loc.t(R.string.close_search), onClick = { vm.query.value = ""; searchOpen = false })
-                } else {
-                    GlassFab(Icons.Filled.Search, Loc.t(R.string.search), onClick = { searchOpen = true })
-                    Spacer(Modifier.weight(1f))
-                    GlassFab(Icons.Filled.Upload, Loc.t(R.string.upload), onClick = { openLauncher.launch(arrayOf("*/*")) })
-                }
-            }
+            )
         },
     ) {
         LazyVerticalStaggeredGrid(
@@ -451,9 +441,15 @@ fun FilesScreen() {
             groups.forEach { g ->
                 val isCollapsed = g.deviceId in collapsed
                 item(key = "device-${g.deviceId}", span = StaggeredGridItemSpan.FullLine) {
-                    DeviceHeader(g, isCollapsed, Modifier.animateItem(fadeInSpec = null)) {
-                        if (isCollapsed) expandedAt[g.deviceId] = SystemClock.uptimeMillis()
-                        collapsed = if (isCollapsed) collapsed - g.deviceId else collapsed + g.deviceId
+                    DeviceHeader(g, isCollapsed || g.deviceId in closing, Modifier.animateItem(fadeInSpec = null)) {
+                        when {
+                            isCollapsed -> {
+                                expandedAt[g.deviceId] = SystemClock.uptimeMillis()
+                                collapsed = collapsed - g.deviceId
+                            }
+                            g.deviceId in closing -> closing = closing - g.deviceId
+                            else -> closing = closing + g.deviceId
+                        }
                     }
                 }
                 if (isCollapsed) return@forEach
@@ -471,7 +467,7 @@ fun FilesScreen() {
                 }
 
                 itemsIndexed(g.rows, key = { _, it -> it.file.fileId }, contentType = { _, _ -> "file" }) { i, r ->
-                    Box(Modifier.animateItem(fadeInSpec = null).expandIn(i, expandedAt[g.deviceId])) {
+                    Box(Modifier.animateItem(fadeInSpec = null).expandIn(i, expandedAt[g.deviceId], g.deviceId in closing)) {
                     if (grid) {
                         FileNoteCard(
                             r, vm, autoRemote,
@@ -660,6 +656,98 @@ fun FilesScreen() {
     }
 }
 
+/**
+ * Nút tìm kiếm và nút tải lên. Khi mở, chính mảnh kính tìm kiếm dài ra về phía nút phải, lại gần thì hai mảnh dính
+ * nhau như giọt nước; icon tải lên xoay và đổi thành X ngay trên cùng một nút.
+ */
+@Composable
+private fun SearchDock(
+    open: Boolean,
+    query: String,
+    focus: FocusRequester,
+    onQuery: (String) -> Unit,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    onUpload: () -> Unit,
+    modifier: Modifier,
+) {
+    val pal = rememberGlassPalette()
+    val progress = remember { Animatable(if (open) 1f else 0f) }
+    LaunchedEffect(open) {
+        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = 260f))
+    }
+    BoxWithConstraints(modifier.fillMaxWidth().height(56.dp)) {
+        val closedW = 56.dp
+        val openW = maxWidth - 56.dp - 10.dp
+        val p = progress.value
+        // Cho phép nảy quá đích một chút nhưng không đè lên nút phải.
+        val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 6.dp)
+        com.wds.storage.ui.common.LiquidBox(
+            Modifier.width(width).height(56.dp)
+                .then(if (open) Modifier else Modifier.iosClickable(pressScale = 1.15f, onClick = onOpen)),
+        ) {
+            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
+            Row(
+                Modifier.fillMaxSize().padding(start = 15.dp, end = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = Loc.t(R.string.search), tint = ink, modifier = Modifier.size(26.dp))
+                if (open) {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        modifier = Modifier.weight(1f).focusRequester(focus)
+                            .graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = pal.ink),
+                        cursorBrush = SolidColor(pal.blue),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) {
+                                    Text(Loc.t(R.string.search), style = MaterialTheme.typography.bodyLarge, color = pal.inkSoft, maxLines = 1)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        com.wds.storage.ui.common.LiquidBox(
+            Modifier.align(Alignment.CenterEnd).size(56.dp)
+                .iosClickable(pressScale = 1.15f, onClick = if (open) onClose else onUpload),
+            contentAlignment = Alignment.Center,
+        ) {
+            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
+            Icon(
+                Icons.Filled.Upload,
+                contentDescription = if (open) null else Loc.t(R.string.upload),
+                tint = ink,
+                modifier = Modifier.size(26.dp).graphicsLayer {
+                    val t = progress.value.coerceIn(0f, 1f)
+                    alpha = (1f - t * 2f).coerceIn(0f, 1f)
+                    rotationZ = 90f * t
+                    scaleX = 1f - 0.5f * t
+                    scaleY = scaleX
+                },
+            )
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = if (open) Loc.t(R.string.close_search) else null,
+                tint = ink,
+                modifier = Modifier.size(26.dp).graphicsLayer {
+                    val t = progress.value.coerceIn(0f, 1f)
+                    alpha = (t * 2f - 1f).coerceIn(0f, 1f)
+                    rotationZ = -90f * (1f - t)
+                    scaleX = 0.5f + 0.5f * t
+                    scaleY = scaleX
+                },
+            )
+        }
+    }
+}
+
 /** Đầu mỗi nhóm: huy hiệu hãng, tên máy, số tệp/dung lượng; bấm để thu gọn/mở. */
 @Composable
 private fun DeviceHeader(g: FileGroup, collapsed: Boolean, modifier: Modifier, onToggle: () -> Unit) {
@@ -692,20 +780,31 @@ private fun DeviceHeader(g: FileGroup, collapsed: Boolean, modifier: Modifier, o
 
 private const val THUMB_DEBOUNCE_MS = 120L
 private const val EXPAND_WINDOW_MS = 350L
+private const val COLLAPSE_MS = 260L
 
-/** Thẻ trượt xuống, phóng nhẹ và rõ dần, lần lượt từng thẻ, khi nhóm thiết bị vừa được mở. */
-private fun Modifier.expandIn(index: Int, expandedAt: Long?): Modifier = composed {
+/** Thẻ trượt xuống, phóng nhẹ và rõ dần khi nhóm vừa mở; khi đóng thì co lại, trượt lên và mờ dần. */
+private fun Modifier.expandIn(index: Int, expandedAt: Long?, closing: Boolean): Modifier = composed {
     val anim = remember {
         val fresh = expandedAt != null && SystemClock.uptimeMillis() - expandedAt < EXPAND_WINDOW_MS
         Animatable(if (fresh) 0f else 1f)
     }
-    LaunchedEffect(Unit) {
-        if (anim.value < 1f) {
-            delay(minOf(index, 6) * 35L)
-            anim.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f))
+    val height = remember { Animatable(1f) }
+    LaunchedEffect(closing) {
+        if (closing) {
+            launch { anim.animateTo(0f, tween(COLLAPSE_MS.toInt() - 60)) }
+            height.animateTo(0f, tween(COLLAPSE_MS.toInt(), easing = FastOutSlowInEasing))
+        } else {
+            launch { height.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 400f)) }
+            if (anim.value < 1f) {
+                delay(minOf(index, 6) * 35L)
+                anim.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f))
+            }
         }
     }
-    graphicsLayer {
+    layout { measurable, constraints ->
+        val card = measurable.measure(constraints)
+        layout(card.width, (card.height * height.value.coerceIn(0f, 1f)).roundToInt()) { card.place(0, 0) }
+    }.graphicsLayer {
         val v = anim.value
         alpha = v.coerceIn(0f, 1f)
         translationY = (1f - v) * -24.dp.toPx()

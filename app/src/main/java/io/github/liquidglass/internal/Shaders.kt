@@ -30,6 +30,10 @@ uniform float3 uTouch;
 uniform float uMerge;
 uniform float4 uPeer;
 uniform float uPeerRadius;
+uniform float4 uPeer2;
+uniform float uPeerRadius2;
+uniform float4 uPeer3;
+uniform float uPeerRadius3;
 uniform float uShadow;
 uniform float uShadowSpread;
 
@@ -44,18 +48,32 @@ float shapeDistance(float2 p) {
     return min(max(q.x, q.y), 0.0) + cornerNorm(max(q, float2(0.0))) - uRadius;
 }
 
-float peerDistance(float2 p) {
-    float2 q = abs(p - uPeer.xy) - uPeer.zw + float2(uPeerRadius);
-    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - uPeerRadius;
+float boxDistance(float2 p, float4 box, float radius) {
+    float2 q = abs(p - box.xy) - box.zw + float2(radius);
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - radius;
 }
 
-// Smooth union: both panes evaluate the same field, so their outlines join into one surface.
-float fieldDistance(float2 p) {
-    float a = shapeDistance(p);
-    if (uMerge <= 0.0) return a;
-    float b = peerDistance(p);
+float smoothUnion(float a, float b) {
     float h = max(uMerge - abs(a - b), 0.0) / uMerge;
     return min(a, b) - h * h * uMerge * 0.25;
+}
+
+// Smooth union: every pane evaluates the same field, so their outlines join into one surface.
+// Up to three neighbours; a slot with zero width is empty.
+float fieldDistance(float2 p) {
+    float d = shapeDistance(p);
+    if (uMerge <= 0.0) return d;
+    d = smoothUnion(d, boxDistance(p, uPeer, uPeerRadius));
+    if (uPeer2.z > 0.0) d = smoothUnion(d, boxDistance(p, uPeer2, uPeerRadius2));
+    if (uPeer3.z > 0.0) d = smoothUnion(d, boxDistance(p, uPeer3, uPeerRadius3));
+    return d;
+}
+
+float nearestPeer(float2 p) {
+    float d = boxDistance(p, uPeer, uPeerRadius);
+    if (uPeer2.z > 0.0) d = min(d, boxDistance(p, uPeer2, uPeerRadius2));
+    if (uPeer3.z > 0.0) d = min(d, boxDistance(p, uPeer3, uPeerRadius3));
+    return d;
 }
 
 float2 shapeNormal(float2 p) {
@@ -84,7 +102,7 @@ float4 glass(float2 p) {
     float d = fieldDistance(p);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
     // Each pane paints only the side of the merged surface that is closer to its own shape.
-    if (uMerge > 0.0 && shapeDistance(p) > peerDistance(p) + 0.5) return float4(0.0);
+    if (uMerge > 0.0 && shapeDistance(p) > nearestPeer(p) + 0.5) return float4(0.0);
     float shade = 0.0;
     if (uShadowSpread > 0.0) {
         float fall = 1.0 - clamp(d / uShadowSpread, 0.0, 1.0);

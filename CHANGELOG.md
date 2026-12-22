@@ -1,5 +1,12 @@
 # Changelog
 
+## Chưa phát hành
+- Tệp: thêm hiệu ứng đóng nhóm thiết bị.
+- Tệp: nút tìm kiếm chảy dài thành ô nhập; nút tải lên đổi mượt thành X.
+- Kính lỏng liên kết được tối đa 3 mảnh lân cận cùng lúc.
+- Ô chọn (giao diện, ngôn ngữ): giọt nước nằm trong rãnh, không còn hình chữ nhật khi kéo ra mép.
+- Giao diện sáng: giọt nước thanh tab và ô chọn có nền và viền rõ.
+
 ## 1.5.1
 - Bỏ cổ giọt nước giả và nút "Liên kết giọt nước"; thêm tuỳ chọn nâng cao.
 - Video: thanh tua kính, xoay ngang, không tự ẩn khi đang chạm.

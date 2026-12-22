@@ -24,7 +24,16 @@ import io.github.liquidglass.LiquidGlassStyle
 import kotlin.math.max
 import kotlin.math.min
 
-/** The neighbour a pane is merging with, in the pane's own pixels. All zero when it stands alone. */
+/** One more neighbour, in the pane's own pixels. */
+internal data class PeerBox(
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val halfWidth: Float = 0f,
+    val halfHeight: Float = 0f,
+    val radius: Float = 0f,
+)
+
+/** The neighbours a pane is merging with, in the pane's own pixels. All zero when it stands alone. */
 internal data class MergeShape(
     val k: Float = 0f,
     val x: Float = 0f,
@@ -35,6 +44,8 @@ internal data class MergeShape(
     val shadow: Float = 0f,
     val shadowSpread: Float = 0f,
     val pad: Float = 0f,
+    /** Second and third neighbour. */
+    val more: List<PeerBox> = emptyList(),
 )
 
 /** Blend width: two surfaces join when their gap drops below about half of this. */
@@ -66,21 +77,18 @@ private fun gap(a: Rect, ra: Float, b: Rect, rb: Float): Float {
     return kotlin.math.sqrt(dx * dx + dy * dy) - ra - rb
 }
 
-private fun nearest(member: MergeMember, k: Float): MergeMember? {
+private const val MAX_PEERS = 3
+
+/** The closest panes within reach, nearest first. */
+private fun neighbours(member: MergeMember, k: Float): List<MergeMember> {
     val own = member.bounds
-    var best: MergeMember? = null
-    var bestGap = k * 0.75f
-    for (other in members) {
-        if (other === member || other.root !== member.root || other.bounds.width < 1f) continue
+    return members.mapNotNull { other ->
+        if (other === member || other.root !== member.root || other.bounds.width < 1f) return@mapNotNull null
         // A card and the button inside it stay separate.
-        if (other.bounds.contains(own.center) || own.contains(other.bounds.center)) continue
+        if (other.bounds.contains(own.center) || own.contains(other.bounds.center)) return@mapNotNull null
         val g = gap(own, member.radius, other.bounds, other.radius)
-        if (g < bestGap) {
-            best = other
-            bestGap = g
-        }
-    }
-    return best
+        if (g < k * 0.75f) other to g else null
+    }.sortedBy { it.second }.take(MAX_PEERS).map { it.first }
 }
 
 @Composable
@@ -118,28 +126,39 @@ private fun update(member: MergeMember, style: LiquidGlassStyle, cornerPx: Float
     member.radius = min(cornerPx, min(own.width, own.height) / 2f)
     val k = io.github.liquidglass.LiquidGlassPerf.mergeDp * density
     // Both panes must pick each other, or only half of a neck would be painted.
-    val peer = nearest(member, k)?.takeIf { nearest(it, k) === member }
+    val peers = neighbours(member, k).filter { member in neighbours(it, k) }
     // Lề luôn cố định: liên kết/tách không đổi kích thước TextureView, tránh giật một khung hình.
     val pad = kotlin.math.round(Margin.value * density)
     val shadow = style.shadowColor.alpha * 0.5f
     val spread = min(style.shadowRadius.value, Margin.value) * density
-    member.shape = if (peer == null) {
+    member.shape = if (peers.isEmpty()) {
         MergeShape(shadow = shadow, shadowSpread = spread, pad = pad)
     } else {
         // Window pixels -> the pane's unscaled pixels.
         val sx = own.width / c.size.width
         val sy = own.height / c.size.height
-        val other = peer.bounds
+        val boxes = peers.map { peer ->
+            val other = peer.bounds
+            PeerBox(
+                x = (other.center.x - own.left) / sx,
+                y = (other.center.y - own.top) / sy,
+                halfWidth = other.width / 2f / sx,
+                halfHeight = other.height / 2f / sy,
+                radius = peer.radius / sx,
+            )
+        }
+        val first = boxes.first()
         MergeShape(
             k = k,
-            x = (other.center.x - own.left) / sx,
-            y = (other.center.y - own.top) / sy,
-            halfWidth = other.width / 2f / sx,
-            halfHeight = other.height / 2f / sy,
-            radius = peer.radius / sx,
+            x = first.x,
+            y = first.y,
+            halfWidth = first.halfWidth,
+            halfHeight = first.halfHeight,
+            radius = first.radius,
             shadow = shadow,
             shadowSpread = spread,
             pad = pad,
+            more = boxes.drop(1),
         )
     }
 }

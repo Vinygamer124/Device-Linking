@@ -34,6 +34,8 @@ internal data class OpticsUniforms(
 ) {
     /** Passes every uniform to [set] by shader name. */
     inline fun forEach(set: (name: String, values: FloatArray) -> Unit) {
+        val second = merge.more.getOrNull(0) ?: PeerBox()
+        val third = merge.more.getOrNull(1) ?: PeerBox()
         set("uSize", floatArrayOf(width, height))
         set("uRadius", floatArrayOf(radius))
         set("uCorner", floatArrayOf(corner))
@@ -51,6 +53,10 @@ internal data class OpticsUniforms(
         set("uMerge", floatArrayOf(merge.k))
         set("uPeer", floatArrayOf(merge.x, merge.y, merge.halfWidth, merge.halfHeight))
         set("uPeerRadius", floatArrayOf(merge.radius))
+        set("uPeer2", floatArrayOf(second.x, second.y, second.halfWidth, second.halfHeight))
+        set("uPeerRadius2", floatArrayOf(second.radius))
+        set("uPeer3", floatArrayOf(third.x, third.y, third.halfWidth, third.halfHeight))
+        set("uPeerRadius3", floatArrayOf(third.radius))
         set("uShadow", floatArrayOf(merge.shadow))
         set("uShadowSpread", floatArrayOf(merge.shadowSpread))
         set("uPad", floatArrayOf(merge.pad))
