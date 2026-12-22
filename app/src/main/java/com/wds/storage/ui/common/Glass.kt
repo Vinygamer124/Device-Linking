@@ -322,7 +322,7 @@ fun GlassCard(
     val c = Ios.colors
     Column(
         modifier.clip(shape)
-            .background(c.card)
+            .background(c.card),
         content = content,
     )
 }
