@@ -40,6 +40,7 @@ import com.wds.storage.ui.common.GlassTitleBar
 import com.wds.storage.ui.common.LocalBottomBarPadding
 import com.wds.storage.ui.common.glassTopInset
 import com.wds.storage.ui.common.iosClickable
+import com.wds.storage.ui.common.elastic
 import com.wds.storage.ui.common.liquidGlass
 import com.wds.storage.ui.common.rememberGlassPalette
 import com.wds.storage.ui.theme.Ios
@@ -657,10 +658,7 @@ fun FilesScreen() {
     }
 }
 
-/**
- * Nút tìm kiếm và nút tải lên. Khi mở, chính mảnh kính tìm kiếm dài ra về phía nút phải, lại gần thì hai mảnh dính
- * nhau như giọt nước; icon tải lên xoay và đổi thành X ngay trên cùng một nút.
- */
+/** Nút tìm kiếm và nút tải lên. Khi mở, mảnh kính tìm kiếm dài ra về phía nút phải; icon tải lên xoay và đổi thành X. */
 @Composable
 private fun SearchDock(
     open: Boolean,
@@ -675,31 +673,48 @@ private fun SearchDock(
     val pal = rememberGlassPalette()
     val progress = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) {
-        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = 260f))
+        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = if (open) 320f else 380f))
     }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(open) { if (!open) focusManager.clearFocus() }
     BoxWithConstraints(modifier.fillMaxWidth().height(56.dp)) {
         val closedW = 56.dp
         val openW = maxWidth - 56.dp - 10.dp
         val p = progress.value
         // Cho phép nảy quá đích một chút nhưng không đè lên nút phải.
-        val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 6.dp)
-        com.wds.storage.ui.common.LiquidBox(
+        val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 4.dp)
+        // Kính vẽ bằng Compose, cùng khung hình với layout: lớp OpenGL đổi cỡ liên tục sẽ trễ nhịp và méo.
+        Box(
             Modifier.width(width).height(56.dp)
-                .then(if (open) Modifier else Modifier.iosClickable(pressScale = 1.15f, onClick = onOpen)),
+                .elastic()
+                .liquidGlass(CircleShape)
+                .then(if (open) Modifier else Modifier.clickable(onClick = onOpen)),
         ) {
-            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
+            val ink = pal.ink
             Row(
                 Modifier.fillMaxSize().padding(start = 15.dp, end = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.Filled.Search, contentDescription = Loc.t(R.string.search), tint = ink, modifier = Modifier.size(26.dp))
-                if (open) {
+                Icon(Icons.Filled.Search, contentDescription = Loc.t(R.string.search), tint = ink, modifier = Modifier.size(26.dp).graphicsLayer {
+                    // Kính lúp vung một nhịp theo thanh đang dãn, rồi về đúng chỗ.
+                    val swing = kotlin.math.sin(progress.value.coerceIn(0f, 1f) * Math.PI.toFloat())
+                    translationX = 10.dp.toPx() * swing
+                    rotationZ = -30f * swing
+                    scaleX = 1f - 0.12f * swing
+                    scaleY = scaleX
+                })
+                // Giữ ô nhập trong lúc thu lại để chữ mờ dần thay vì biến mất ngay.
+                if (open || progress.value > 0.05f) {
                     BasicTextField(
                         value = query,
                         onValueChange = onQuery,
                         modifier = Modifier.weight(1f).focusRequester(focus)
-                            .graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+                            .graphicsLayer {
+                                alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                translationX = 24.dp.toPx() * (1f - progress.value.coerceIn(0f, 1f))
+                            },
+                        enabled = open,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = pal.ink),
                         cursorBrush = SolidColor(pal.blue),
@@ -715,12 +730,14 @@ private fun SearchDock(
                 }
             }
         }
-        com.wds.storage.ui.common.LiquidBox(
+        Box(
             Modifier.align(Alignment.CenterEnd).size(56.dp)
-                .iosClickable(pressScale = 1.15f, onClick = if (open) onClose else onUpload),
+                .elastic()
+                .iosClickable(pressScale = 1.08f, onClick = if (open) onClose else onUpload)
+                .liquidGlass(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
+            val ink = pal.ink
             Icon(
                 Icons.Filled.Upload,
                 contentDescription = if (open) null else Loc.t(R.string.upload),
