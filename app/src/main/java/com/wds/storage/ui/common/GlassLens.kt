@@ -15,6 +15,7 @@
  */
 package com.wds.storage.ui.common
 
+import io.github.liquidglass.internal.recordSafe
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
@@ -103,7 +104,7 @@ fun Modifier.backdropSource(b: Backdrop): Modifier = composed {
     onGloballyPositioned { b.origin = it.positionOnScreen() }
         .graphicsLayer() // tách lớp: kính vẽ lại không kéo theo vẽ lại nguồn
         .drawWithContent {
-            b.layer.record { this@drawWithContent.drawContent() }
+            recordSafe(b.layer) { this@drawWithContent.drawContent() }
             drawLayer(b.layer)
         }
 }
@@ -291,7 +292,7 @@ fun Modifier.glassLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Colo
                 shader.setFloatUniform("px", 1.dp.toPx())
                 lens.renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "img").asComposeRenderEffect()
                 lens.topLeft = IntOffset(-m, -m)
-                lens.record(size = IntSize(w + m * 2, h + m * 2)) {
+                recordSafe(lens, IntSize(w + m * 2, h + m * 2)) {
                     drawRect(base)
                     translate(m + backdrop.origin.x - pos.x, m + backdrop.origin.y - pos.y) { drawLayer(backdrop.layer) }
                 }
@@ -312,7 +313,7 @@ fun Modifier.cpuFrost(backdrop: Backdrop, overlay: Color): Modifier = composed {
             .drawWithContent {
                 if (size.width >= 1f && size.height >= 1f) {
                     frost.renderEffect = BlurEffect(24.dp.toPx(), 24.dp.toPx(), TileMode.Clamp)
-                    frost.record(size = IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                    recordSafe(frost, IntSize(size.width.roundToInt(), size.height.roundToInt())) {
                         translate(backdrop.origin.x - at.x, backdrop.origin.y - at.y) { drawLayer(backdrop.layer) }
                     }
                     clipRect {

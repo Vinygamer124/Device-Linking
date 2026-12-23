@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import io.github.liquidglass.internal.recordSafe
 import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.Shader
@@ -117,7 +118,7 @@ fun Modifier.gpuLens(backdrop: Backdrop, shape: Shape, base: Color, tint: Color)
                 }
                 paint.shader = cache[3] as Shader
                 layer.renderEffect = (1.5f + 8f * GlassConfig.OPACITY).dp.toPx().let { BlurEffect(it, it, TileMode.Clamp) }
-                layer.record(size = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())) {
+                recordSafe(layer, IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())) {
                     drawContext.canvas.nativeCanvas.drawVertices(
                         android.graphics.Canvas.VertexMode.TRIANGLES, m.verts.size, m.verts, 0,
                         m.texs, 0, null, 0, m.indices, 0, m.indices.size, paint,

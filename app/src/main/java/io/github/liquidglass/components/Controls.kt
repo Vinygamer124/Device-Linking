@@ -1,5 +1,6 @@
 package io.github.liquidglass.components
 
+import io.github.liquidglass.internal.recordSafe
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -407,7 +408,7 @@ public fun LiquidGlassNavigationBar(
                         val pad = 16.dp.roundToPx()
                         lensLayer.renderEffect = refract.effect(r, pad.toFloat(), p, density)
                         lensLayer.topLeft = IntOffset(0, -pad)
-                        lensLayer.record(size = IntSize(barWidth.roundToInt(), barHeight.roundToInt() + pad * 2)) {
+                        recordSafe(lensLayer, IntSize(barWidth.roundToInt(), barHeight.roundToInt() + pad * 2)) {
                             translate(0f, pad.toFloat()) {
                                 // Viền thanh nằm trong ảnh nguồn để mép trên/dưới của giọt bẻ cong nó.
                                 drawRoundRect(

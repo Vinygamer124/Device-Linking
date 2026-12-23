@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import io.github.liquidglass.internal.recordSafe
 import com.wds.storage.ui.theme.motion
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -643,7 +644,7 @@ private fun GlassNavBarContent(
             val visual = state.visualIndex
             Row(
                 Modifier.fillMaxSize().drawWithContent {
-                    labels.record { this@drawWithContent.drawContent() }
+                    recordSafe(labels) { this@drawWithContent.drawContent() }
                     drawLayer(labels)
                 },
                 verticalAlignment = Alignment.CenterVertically,

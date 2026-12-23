@@ -1,6 +1,7 @@
 # Changelog
 
 ## Chưa phát hành
+- Sửa: app thoát (tràn ngăn xếp) khi chuyển tab trên Android 13 trở lên.
 - Trình xem ảnh/video: vuốt trái phải để chuyển tệp, bỏ nút chuyển; ảnh dùng chung thanh trên kính lỏng với video.
 - Sửa: để trống PIN rồi bấm xoá làm app thoát.
 - Bật R8 và shrinkResources cho bản release.
