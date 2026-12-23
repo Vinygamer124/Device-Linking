@@ -279,6 +279,10 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    fun rename(file: FileEntity, name: String) = viewModelScope.launch {
+        c.fileDao.upsert(file.copy(originalName = name))
+    }
+
     fun delete(fileId: String) = viewModelScope.launch {
         val r = c.transferEngine.deleteFile(fileId)
         message.value = r.exceptionOrNull()?.message
@@ -380,121 +384,20 @@ fun FilesScreen() {
         if (gridState.firstVisibleItemIndex > 0) 1f else (gridState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
     }
 
-    GlassScreen(
-        overlay = {
-            GlassTitleBar(
-                title = Loc.t(R.string.files),
-                progress = titleProgress,
-                trailing = {
-                    Box {
-                        GlassIconButton(Icons.Filled.FilterList, Loc.t(R.string.filter_and_view), onClick = { filterMenu = true })
-                        GlassDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }, gapBelow = 12.dp) {
-                            FileCategory.entries.forEach { c ->
-                                DropdownMenuItem(
-                                    text = { Text(c.label) },
-                                    leadingIcon = { if (cat == c) Icon(Icons.Filled.Check, contentDescription = null) },
-                                    onClick = { vm.category.value = c; filterMenu = false },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(if (grid) Loc.t(R.string.list_view) else Loc.t(R.string.card_view)) },
-                                leadingIcon = {
-                                    Icon(if (grid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView, contentDescription = null)
-                                },
-                                onClick = { vm.grid.value = !grid; filterMenu = false },
-                            )
-                        }
-                    }
-                },
-            )
-            // Nút tròn nổi ở góc dưới: Tìm kiếm bên trái, Tải lên bên phải. Mở tìm kiếm thì kính chảy dài thành ô nhập.
-            SearchDock(
-                open = searchOpen,
-                query = query,
-                focus = searchFocus,
-                onQuery = { vm.query.value = it },
-                onOpen = { searchOpen = true },
-                onClose = { vm.query.value = ""; searchOpen = false },
-                onUpload = { openLauncher.launch(arrayOf("*/*")) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = LocalBottomBarPadding.current + 20.dp),
-            )
+    FilesBrowser(
+        vm, groups,
+        onOpen = { r ->
+            if (r.file.status == FileStatus.STORED) {
+                val media = rows.map { it.file }.filter { it.status == FileStatus.STORED && vm.previews.isMedia(it) }.map { it.fileId }
+                val i = media.indexOf(r.file.fileId)
+                if (i >= 0) viewer = media to i else detailId = r.file.fileId
+            }
         },
-    ) {
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(if (grid) 2 else 1),
-            state = gridState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, glassTopInset(), 16.dp, LocalBottomBarPadding.current + 100.dp),
-            verticalItemSpacing = 12.dp,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "title", span = StaggeredGridItemSpan.FullLine) { GlassLargeTitle(Loc.t(R.string.files)) }
-            message?.let { m ->
-                item(key = "message", span = StaggeredGridItemSpan.FullLine) { Text(m, color = MaterialTheme.colorScheme.error) }
-            }
-            if (rows.isEmpty()) {
-                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                    EmptyState(Loc.t(R.string.no_files_yet_tap_the_upload))
-                }
-            }
-            groups.forEach { g ->
-                val isCollapsed = g.deviceId in collapsed
-                item(key = "device-${g.deviceId}", span = StaggeredGridItemSpan.FullLine) {
-                    DeviceHeader(g, isCollapsed || g.deviceId in closing, Modifier.animateItem(fadeInSpec = null)) {
-                        when {
-                            isCollapsed -> {
-                                expandedAt[g.deviceId] = SystemClock.uptimeMillis()
-                                collapsed = collapsed - g.deviceId
-                            }
-                            g.deviceId in closing -> closing = closing - g.deviceId
-                            else -> closing = closing + g.deviceId
-                        }
-                    }
-                }
-                if (isCollapsed) return@forEach
-
-                // Bấm: ảnh/video mở trình xem (duyệt qua các ảnh/video cùng thiết bị), tệp khác mở chi tiết vị trí.
-                val viewable = g.rows.filter { it.file.status == FileStatus.STORED && vm.previews.isMedia(it.file) }
-                fun openFile(r: FileRow) {
-                    if (r.file.status != FileStatus.STORED) return
-                    val i = viewable.indexOfFirst { it.file.fileId == r.file.fileId }
-                    if (i >= 0) viewer = viewable.map { it.file.fileId } to i else detailId = r.file.fileId
-                }
-                fun download(f: FileEntity) {
-                    downloadFile = f
-                    createLauncher.launch(f.originalName to f.mimeType)
-                }
-
-                itemsIndexed(g.rows, key = { _, it -> it.file.fileId }, contentType = { _, _ -> "file" }) { i, r ->
-                    Box(Modifier.animateItem(fadeInSpec = null).expandIn(i, expandedAt[g.deviceId], g.deviceId in closing)) {
-                    if (grid) {
-                        FileNoteCard(
-                            r, vm, autoRemote,
-                            onOpen = { openFile(r) },
-                            onDownload = { download(r.file) },
-                            onLocation = { detailId = r.file.fileId },
-                            onDelete = { deleteFile = r.file },
-                        )
-                    } else {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Box(Modifier.padding(12.dp)) {
-                                FileListRow(
-                                    r, vm, autoRemote,
-                                    onOpen = { openFile(r) },
-                                    onDownload = { download(r.file) },
-                                    onLocation = { detailId = r.file.fileId },
-                                    onDelete = { deleteFile = r.file },
-                                )
-                            }
-                        }
-                    }
-                    }
-                }
-            }
-        }
-    }
+        onUpload = { openLauncher.launch(arrayOf("*/*")) },
+        onDownload = { downloadFile = it; createLauncher.launch(it.originalName to it.mimeType) },
+        onInfo = { detailId = it.fileId },
+        onDelete = { deleteFile = it },
+    )
 
     viewer?.let { (ids, start) ->
         val files = ids.mapNotNull { id -> rows.firstOrNull { it.file.fileId == id }?.file }

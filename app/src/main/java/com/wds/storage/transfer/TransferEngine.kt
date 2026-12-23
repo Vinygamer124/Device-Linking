@@ -100,8 +100,9 @@ class TransferEngine(
             if (size <= 0) throw IOException(Loc.t(R.string.the_file_is_empty_or_its))
             val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null
-            } ?: "tep"
-            val mime = resolver.getType(uri) ?: "application/octet-stream"
+            } ?: uri.lastPathSegment?.takeIf { uri.scheme == "file" } ?: "tep"
+            val mime = resolver.getType(uri) ?: android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
             val target = deviceDao.get(deviceId) ?: throw IOException(Loc.t(R.string.target_device_not_found))
 
             val fileId = UUID.randomUUID().toString()

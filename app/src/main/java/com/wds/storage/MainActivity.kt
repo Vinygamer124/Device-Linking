@@ -124,7 +124,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
     }
     val entry by nav.currentBackStackEntryAsState()
     val current = entry?.destination?.route
-    val items = Dest.entries.map { GlassNavItem(it.route, it.label, it.icon) }
+    val items = Dest.entries.filter { it != Dest.TRANSFER }.map { GlassNavItem(it.route, it.label, it.icon) }
     val isTab = Dest.entries.any { it.route == current }
 
     // Mini player: tiến trình truyền đang chạy (ẩn khi không có truyền, và ẩn ở chính tab Truyền cho đỡ lặp).
@@ -195,9 +195,14 @@ private fun WdsApp(openChat: MutableState<String?>) {
                     }
                 }
             }
-            if (isTab) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isTab && !(current == Dest.FILES.route && com.wds.storage.ui.files.FilesChrome.hidden),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+            ) {
                 CompositionLocalProvider(LocalHazeState provides hazeState, LocalBackdrop provides backdrop, LocalGlassState provides glass) {
-                    Column(Modifier.align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (showMini && active != null) {
                             val total = active.totalBytes
                             val pct = if (total > 0) (active.transferredBytes * 100 / total).toInt().coerceIn(0, 100) else 0
