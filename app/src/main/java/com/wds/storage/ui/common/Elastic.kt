@@ -31,6 +31,8 @@ fun Modifier.elastic(
     lit: Boolean = true,
     shine: Float = 0.25f,
     corner: Dp = 28.dp,
+    /** true = bắt cử chỉ trước phần tử con (ô nhập chữ), kéo quá ngưỡng thì giành lấy. */
+    overChildren: Boolean = false,
 ): Modifier = composed {
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -57,7 +59,7 @@ fun Modifier.elastic(
         )
     }.pointerInput(Unit) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = if (overChildren) PointerEventPass.Initial else PointerEventPass.Main)
             finger = down.position
             scope.launch { glow.animateTo(shine * GlassConfig.SHINE * 2f, tween(90)) }
             val max = (if (stretch) 34.dp else 14.dp).toPx()
@@ -66,7 +68,7 @@ fun Modifier.elastic(
             var fling = Offset.Zero
             val slop = viewConfiguration.touchSlop
             while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == down.id } ?: break
+                val change = awaitPointerEvent(if (overChildren) PointerEventPass.Initial else PointerEventPass.Main).changes.firstOrNull { it.id == down.id } ?: break
                 // Danh sách đã giành cử chỉ để cuộn -> nhả.
                 tracker.addPosition(change.uptimeMillis, change.position)
                 if (!change.pressed) {
@@ -82,6 +84,7 @@ fun Modifier.elastic(
                 if (stretch && !change.isConsumed && change.uptimeMillis - down.uptimeMillis > 180 &&
                     (change.previousPosition - down.position).getDistance() <= slop) holding = true
                 if (stretch && !holding && change.isConsumed && change.positionChangeIgnoreConsumed() != Offset.Zero) break
+                if (overChildren && (change.position - down.position).getDistance() > slop) holding = true
                 finger = change.position
                 val d = change.position - down.position
                 val len = d.getDistance()

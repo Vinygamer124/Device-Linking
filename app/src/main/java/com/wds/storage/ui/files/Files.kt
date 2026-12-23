@@ -684,7 +684,9 @@ private fun SearchDock(
         val width = (closedW + (openW - closedW) * p).coerceIn(closedW, openW + 4.dp)
         com.wds.storage.ui.common.LiquidBox(
             Modifier.width(width).height(56.dp)
-                .then(if (open) Modifier else Modifier.clickable(onClick = onOpen)),
+                // Chuỗi modifier phải giữ nguyên khi mở/đóng, nếu không bộ bắt cử chỉ kéo bị đứt.
+                .clickable(enabled = !open, onClick = onOpen),
+            overChildren = true,
         ) {
             val ink = com.wds.storage.ui.common.LocalGlassInk.current ?: pal.ink
             Row(

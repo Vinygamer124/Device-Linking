@@ -33,9 +33,10 @@ fun LiquidBox(
     inner: Modifier = Modifier,
     elevation: Dp = 8.dp,
     contentAlignment: Alignment = Alignment.TopStart,
+    overChildren: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val modifier = modifier.elastic()
+    val modifier = modifier.elastic(overChildren = overChildren)
     val state = LocalGlassState.current
     if (GlassConfig.LIQUID_BETA && state != null) {
         val c = Ios.colors
