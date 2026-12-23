@@ -279,6 +279,35 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    private val syncLock = kotlinx.coroutines.sync.Mutex()
+
+    fun syncMeta(devices: List<DeviceEntity>) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        if (!syncLock.tryLock()) return@launch
+        try {
+            devices.forEach { d ->
+                // Máy offline hoặc dùng bản cũ thì bỏ qua, lần sau đồng bộ lại.
+                runCatching {
+                    val pages = MetaStore.pages()
+                    var i = 0
+                    var more = true
+                    while (i < pages.size || more) {
+                        val reply = c.dialer.connect(d).use { conn ->
+                            conn.send(org.json.JSONObject().put("t", "meta_sync").put("page", i)
+                                .put("items", pages.getOrNull(i) ?: org.json.JSONArray()))
+                            conn.receive()
+                        }
+                        check(reply.optString("t") == "meta_ok")
+                        MetaStore.merge(reply.optJSONArray("items"))
+                        more = reply.optBoolean("more")
+                        i++
+                    }
+                }
+            }
+        } finally {
+            syncLock.unlock()
+        }
+    }
+
     fun rename(file: FileEntity, name: String) = viewModelScope.launch {
         c.fileDao.upsert(file.copy(originalName = name))
     }
@@ -286,7 +315,10 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
     fun delete(fileId: String) = viewModelScope.launch {
         val r = c.transferEngine.deleteFile(fileId)
         message.value = r.exceptionOrNull()?.message
-        if (r.isSuccess) c.previews.evict(fileId)
+        if (r.isSuccess) {
+            c.previews.evict(fileId)
+            MetaStore.put("g:$fileId", "1")
+        }
     }
 
     private fun escapeLike(s: String) =
