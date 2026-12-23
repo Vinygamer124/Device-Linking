@@ -36,6 +36,14 @@ object FilesChrome { var hidden by mutableStateOf(false) }
 private val TAGS = listOf("Đỏ" to Color(0xFFFF3B30), "Cam" to Color(0xFFFF9500), "Vàng" to Color(0xFFFFCC00),
     "Lục" to Color(0xFF34C759), "Lam" to Color(0xFF007AFF), "Tím" to Color(0xFFAF52DE))
 
+private val EN = mapOf("Tên" to "Name", "Ngày" to "Date", "Kích thước" to "Size", "Đỏ" to "Red", "Cam" to "Orange", "Vàng" to "Yellow", "Lục" to "Green", "Lam" to "Blue", "Tím" to "Purple", "Gần đây" to "Recents", "Đã xoá gần đây" to "Recently Deleted", "Duyệt" to "Browse", "Vị trí" to "Locations", "Thẻ" to "Tags", "Thư mục" to "Folder", "Tìm kiếm" to "Search", "Không có mục nào" to "No Items", "Quay lại" to "Back", "Tuỳ chọn" to "Options", "Xoá chữ" to "Clear", "Đổi tên thư mục" to "Rename Folder", "Đóng" to "Close", "Lưu" to "Save", "Tạo" to "Create", "Gốc" to "Root", "Mở bằng" to "Open With", "Tạo tệp" to "Create File", "Mở" to "Open", "Thư mục mới" to "New Folder", "Tệp văn bản mới" to "New Text File", "Tải tệp lên" to "Upload Files", "Chọn" to "Select", "Xong" to "Done", "Biểu tượng" to "Icons", "Danh sách" to "List", "Khôi phục" to "Recover", "Xoá vĩnh viễn" to "Delete Permanently", "Mở bằng…" to "Open With…", "Nén" to "Compress", "Giải nén" to "Uncompress", "Tải về" to "Download", "Đổi tên" to "Rename", "Thông tin" to "Get Info", "Xoá" to "Delete", "quá 200 tệp" to "more than 200 files", "không đủ chỗ trống" to "not enough space")
+private fun tr(vi: String) = if (com.wds.storage.Loc.language() == "vi") vi else EN[vi] ?: vi
+private val MENU_ICONS = mapOf("Thư mục mới" to Icons.Outlined.CreateNewFolder, "Tệp văn bản mới" to Icons.Outlined.NoteAdd, "Tải tệp lên" to Icons.Outlined.Upload, "Chọn" to Icons.Outlined.CheckCircle, "Xong" to Icons.Outlined.Check, "Biểu tượng" to Icons.Outlined.GridView, "Danh sách" to Icons.Outlined.List, "Khôi phục" to Icons.Outlined.Restore, "Xoá vĩnh viễn" to Icons.Outlined.DeleteForever, "Mở bằng…" to Icons.Outlined.OpenInNew, "Nén" to Icons.Outlined.FolderZip, "Giải nén" to Icons.Outlined.Unarchive, "Tải về" to Icons.Outlined.Download, "Đổi tên" to Icons.Outlined.Edit, "Thông tin" to Icons.Outlined.Info, "Xoá" to Icons.Outlined.Delete)
+
+@Composable
+private fun Badge(m: Modifier) = Icon(Icons.Filled.CheckCircle, null,
+    m.size(22.dp).background(Color.White, androidx.compose.foundation.shape.CircleShape), Color(0xFF007AFF))
+
 @Composable
 internal fun FilesBrowser(
     vm: FilesViewModel, groups: List<FileGroup>,
