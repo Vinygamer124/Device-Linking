@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.ui.theme.motion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,7 +24,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Spring dùng chung cho mọi viên thuốc trượt: mượt, chỉ nảy rất nhẹ ở cuối (giống iOS). */
-internal fun <T> slideSpring() = spring<T>(dampingRatio = 0.82f, stiffness = 420f)
+internal fun <T> slideSpring() = motion(spring<T>(dampingRatio = 0.82f, stiffness = 420f))
 
 /**
  * Trạng thái của một "viên trượt" (thumb của segmented control, viên chọn của tab bar).

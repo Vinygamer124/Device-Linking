@@ -83,7 +83,7 @@ fun ConfirmWithPin(
                 if (needPin) PinField(pin, Loc.t(R.string.enter_pin), error) { pin = it; error = null }
             }
         },
-        confirmButton = { GlassTextButton(onClick = { submit() }) { Text(confirmLabel) } },
+        confirmButton = { GlassTextButton(onClick = { submit() }, enabled = !needPin || PinLock.valid(pin)) { Text(confirmLabel) } },
         dismissButton = { GlassTextButton(onClick = onDismiss) { Text(Loc.t(R.string.cancel_2)) } },
     )
 }
@@ -159,7 +159,7 @@ fun PinEntryScreen(onUnlocked: () -> Unit, onCancel: () -> Unit) {
         Text(Loc.t(R.string.manage_storage), style = MaterialTheme.typography.headlineMedium)
         Text(Loc.t(R.string.enter_your_pin_to_continue))
         PinField(pin, Loc.t(R.string.pin), error) { pin = it; error = null }
-        GlassPrimaryButton(onClick = { submit() }) { Text(Loc.t(R.string.unlock)) }
+        GlassPrimaryButton(onClick = { submit() }, enabled = PinLock.valid(pin)) { Text(Loc.t(R.string.unlock)) }
         GlassTonalButton(onClick = onCancel) { Text(Loc.t(R.string.cancel_2)) }
     }
 }

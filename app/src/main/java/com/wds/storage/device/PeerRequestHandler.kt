@@ -103,13 +103,6 @@ class PeerRequestHandler(
             "screen_set" -> conn.send(remote.setScreenFromPeer(owner, msg.optBoolean("off")))
             "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device), msg.optString("mode", "video"), msg.optBoolean("bt", false))
             "loc_open" -> location.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device))
-            "meta_sync" -> {
-                val store = com.wds.storage.ui.files.MetaStore
-                store.merge(msg.optJSONArray("items"))
-                val pages = store.pages()
-                val i = msg.optInt("page").coerceAtLeast(0)
-                conn.send(jsonOf("t" to "meta_ok", "items" to (pages.getOrNull(i) ?: org.json.JSONArray()), "more" to (i + 1 < pages.size)))
-            }
             "msg" -> conn.send(jsonOf("t" to if (chat.onIncoming(owner, msg)) "msg_ok" else "error", "reason" to "bad_message"))
             "blob_claim" -> {
                 blobs.claim(owner, msg.getString("blobId"), Crypto.unb64(msg.getString("secret")))

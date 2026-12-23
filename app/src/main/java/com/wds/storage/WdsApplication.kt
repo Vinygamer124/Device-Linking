@@ -108,7 +108,7 @@ class AppContainer(private val app: Application) {
         PairingManager(identity, deviceRepository, peerClient, dialer, settings) { server.port }
     }
     private val pushService = PushService(blobStore, dialer, db.deviceDao())
-    private val requestHandler by lazy { com.wds.storage.ui.files.MetaStore.init(app); PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat) }
+    private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat) }
     val server: PeerServer by lazy { PeerServer(iroh, appScope) { requestHandler.handle(it) } }
     val usb: UsbDiscovery by lazy { UsbDiscovery(appScope, settings.deviceId, db.deviceDao(), deviceRepository) { server.port } }
 

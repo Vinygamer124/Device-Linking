@@ -24,6 +24,11 @@ import com.wds.storage.ui.theme.WdsTheme
  * vì bộ nhớ đệm chỉ chứa dữ liệu tạm.
  */
 class ManageSpaceActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.wds.storage.ui.theme.DisplayPrefs.overrideFor(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)

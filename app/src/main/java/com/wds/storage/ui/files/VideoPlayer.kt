@@ -48,17 +48,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import com.wds.storage.ui.common.GlassSlider
-import android.app.Activity
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,8 +91,8 @@ internal fun VideoPlayer(
     title: String,
     counter: String?,
     onClose: () -> Unit,
-    onPrevious: (() -> Unit)?,
-    onNext: (() -> Unit)?,
+    onRotate: () -> Unit,
+    swipe: Modifier,
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -140,11 +133,6 @@ internal fun VideoPlayer(
     var controls by remember { mutableStateOf(true) }
     var touches by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
-    val activity = remember(ctx) { generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() }
-    var landscape by remember { mutableStateOf(false) }
-    DisposableEffect(activity) {
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    }
     var texture by remember { mutableStateOf<TextureView?>(null) }
 
     // The glass cannot sample the video view directly: copy its frames into a layer only the glass sees.
@@ -230,71 +218,27 @@ internal fun VideoPlayer(
                 ),
         )
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { controls = !controls } },
+            Modifier.fillMaxSize().then(swipe).pointerInput(Unit) { detectTapGestures { controls = !controls } },
         )
         AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             val ink = Ios.colors.onMedia
             Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().align(Alignment.TopStart),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassLabel(glass, Modifier.size(48.dp), onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = Loc.t(R.string.close), tint = ink)
+                MediaTopBar(glass, title, counter, onClose, onRotate, Modifier.align(Alignment.TopStart))
+                GlassLabel(glass, Modifier.align(Alignment.Center).size(82.dp), corner = 100.dp, onClick = {
+                    touches++
+                    if (player.playbackState == Player.STATE_ENDED) {
+                        player.seekTo(0L)
+                        player.play()
+                    } else {
+                        player.playWhenReady = !player.playWhenReady
                     }
-                    Box(Modifier.weight(1f)) {
-                        GlassLabel(glass, Modifier.height(48.dp)) {
-                            Text(
-                                title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                            )
-                        }
-                    }
-                    GlassLabel(glass, Modifier.size(48.dp), onClick = {
-                        landscape = !landscape
-                        activity?.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    }) {
-                        Icon(Icons.Filled.ScreenRotation, contentDescription = Loc.t(R.string.rotate_screen), tint = ink)
-                    }
-                    if (counter != null) {
-                        GlassLabel(glass, Modifier.height(48.dp)) {
-                            Text(counter, color = ink, style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 16.dp))
-                        }
-                    }
-                }
-                Row(
-                    Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassLabel(glass, Modifier.size(58.dp), corner = 100.dp,
-                        onClick = { touches++; onPrevious?.invoke() ?: player.seekTo(0L) }) {
-                        Icon(Icons.Filled.SkipPrevious, contentDescription = Loc.t(R.string.previous), tint = ink, modifier = Modifier.size(32.dp))
-                    }
-                    GlassLabel(glass, Modifier.size(82.dp), corner = 100.dp, onClick = {
-                        touches++
-                        if (player.playbackState == Player.STATE_ENDED) {
-                            player.seekTo(0L)
-                            player.play()
-                        } else {
-                            player.playWhenReady = !player.playWhenReady
-                        }
-                        playing = player.playWhenReady
-                    }) {
-                        Icon(
-                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = Loc.t(if (playing) R.string.pause else R.string.play),
-                            tint = ink, modifier = Modifier.size(48.dp),
-                        )
-                    }
-                    GlassLabel(glass, Modifier.size(58.dp), corner = 100.dp,
-                        onClick = { touches++; onNext?.invoke() ?: player.seekTo(player.duration.coerceAtLeast(0L)) }) {
-                        Icon(Icons.Filled.SkipNext, contentDescription = Loc.t(R.string.next_label), tint = ink, modifier = Modifier.size(32.dp))
-                    }
+                    playing = player.playWhenReady
+                }) {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = Loc.t(if (playing) R.string.pause else R.string.play),
+                        tint = ink, modifier = Modifier.size(48.dp),
+                    )
                 }
                 // Not elastic: dragging here scrubs the video.
                 LiquidGlass(

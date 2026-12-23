@@ -726,4 +726,24 @@
     <string name="glass_shine">Touch highlight</string>
     <string name="glass_reset">Reset defaults</string>
     <string name="rotate_screen">Rotate screen</string>
+    <string name="appearance_row_hint">Theme, text size, Liquid Glass, motion</string>
+    <string name="appearance_automatic">Automatic</string>
+    <string name="appearance_automatic_hint">Follows the system light or dark setting.</string>
+    <string name="glass_value_clear">Clear</string>
+    <string name="glass_value_default">Default</string>
+    <string name="glass_value_tinted">More Tinted</string>
+    <string name="liquid_glass_footnote">Liquid Glass adapts to the content beneath.</string>
+    <string name="text_size">Text Size</string>
+    <string name="bold_text">Bold Text</string>
+    <string name="text_size_sample">This is how text will look in the app.</string>
+    <string name="text_size_hint">Applied on top of the system font size.</string>
+    <string name="display_zoom">Display Zoom</string>
+    <string name="zoom_default">Default</string>
+    <string name="zoom_larger">Larger</string>
+    <string name="display_zoom_hint">Larger shows bigger controls. Default shows more content.</string>
+    <string name="accessibility_options">Accessibility Options</string>
+    <string name="reduce_motion">Reduce Motion</string>
+    <string name="reduce_motion_hint">Turns off bouncing, stretching and sliding effects.</string>
+    <string name="more_accessibility">More in Accessibility Settings…</string>
+    <string name="only_owner_can_delete">Only the sender can delete</string>
 </resources>

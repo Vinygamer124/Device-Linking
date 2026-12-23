@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 
 class TransferViewModel(c: AppContainer) : ViewModel() {
     private val engine = c.transferEngine
+    val devices = c.deviceRepository.devices
     val transfers: StateFlow<List<TransferEntity>> =
         c.transferDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -72,6 +73,7 @@ private fun stateLabel(s: String) = when (s) {
 
 @Composable
 fun TransferScreen() {
+    val devices by appViewModel<TransferViewModel>().devices.collectAsStateWithLifecycle(emptyList())
     val vm: TransferViewModel = appViewModel()
     val items by vm.transfers.collectAsStateWithLifecycle()
     val p = rememberGlassPalette()
@@ -134,6 +136,11 @@ fun TransferScreen() {
                                 Loc.t(R.string.left, dir, formatBytes(t.transferredBytes), formatBytes(t.totalBytes), formatSpeed(t.speedBps), formatEta(t.totalBytes - t.transferredBytes, t.speedBps)),
                                 style = MaterialTheme.typography.bodySmall, color = p.inkSoft,
                             )
+                            devices.firstOrNull { it.id == t.deviceId }?.let { d ->
+                                val vi = com.wds.storage.Loc.language() == "vi"
+                                val state = if (d.isLocal || d.isOnline) "Online" else if (vi) "Ngoại tuyến" else "Offline"
+                                Text((if (vi) "Thiết bị: " else "Device: ") + "${d.name} · $state", style = MaterialTheme.typography.bodySmall)
+                            }
                             t.message?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             }

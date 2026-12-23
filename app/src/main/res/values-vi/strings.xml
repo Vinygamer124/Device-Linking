@@ -726,4 +726,24 @@
     <string name="glass_shine">Độ sáng khi chạm</string>
     <string name="glass_reset">Đặt lại mặc định</string>
     <string name="rotate_screen">Xoay màn hình</string>
+    <string name="appearance_row_hint">Sáng/tối, cỡ chữ, Liquid Glass, chuyển động</string>
+    <string name="appearance_automatic">Tự động</string>
+    <string name="appearance_automatic_hint">Đổi sáng/tối theo cài đặt của hệ thống.</string>
+    <string name="glass_value_clear">Trong</string>
+    <string name="glass_value_default">Mặc định</string>
+    <string name="glass_value_tinted">Đậm hơn</string>
+    <string name="liquid_glass_footnote">Liquid Glass tự thích ứng với nội dung phía dưới.</string>
+    <string name="text_size">Cỡ chữ</string>
+    <string name="bold_text">Chữ đậm</string>
+    <string name="text_size_sample">Chữ trong ứng dụng sẽ hiển thị như thế này.</string>
+    <string name="text_size_hint">Cộng thêm vào cỡ chữ của hệ thống.</string>
+    <string name="display_zoom">Thu phóng màn hình</string>
+    <string name="zoom_default">Mặc định</string>
+    <string name="zoom_larger">Phóng to</string>
+    <string name="display_zoom_hint">Phóng to cho nút lớn hơn. Mặc định hiện được nhiều nội dung hơn.</string>
+    <string name="accessibility_options">Tuỳ chọn trợ năng</string>
+    <string name="reduce_motion">Giảm chuyển động</string>
+    <string name="reduce_motion_hint">Tắt các hiệu ứng nảy, co giãn và trượt.</string>
+    <string name="more_accessibility">Thêm trong cài đặt Trợ năng…</string>
+    <string name="only_owner_can_delete">Chỉ máy gửi được xoá</string>
 </resources>

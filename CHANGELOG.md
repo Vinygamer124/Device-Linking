@@ -1,6 +1,12 @@
 # Changelog
 
 ## Chưa phát hành
+- Trình xem ảnh/video: vuốt trái phải để chuyển tệp, bỏ nút chuyển; ảnh dùng chung thanh trên kính lỏng với video.
+- Sửa: để trống PIN rồi bấm xoá làm app thoát.
+- Bật R8 và shrinkResources cho bản release.
+- Bảo mật: mục Dữ liệu không còn cho xoá dữ liệu của máy đang ghép nối; chỉ xoá được sau khi huỷ ghép nối.
+- Bảo mật: bỏ đồng bộ danh sách tệp giữa các máy. Máy đã ghép nối không còn xem, đổi tên hay xoá được mục tệp của máy khác.
+- Cài đặt > Giao diện: trang mới gồm Sáng/Tối/Tự động, Liquid Glass, Cỡ chữ, Chữ đậm, Thu phóng màn hình, Giảm chuyển động.
 - Tệp: thêm hiệu ứng đóng nhóm thiết bị.
 - Tệp: nút tìm kiếm chảy dài thành ô nhập; nút tải lên đổi mượt thành X.
 - Kính lỏng liên kết được tối đa 3 mảnh lân cận cùng lúc.

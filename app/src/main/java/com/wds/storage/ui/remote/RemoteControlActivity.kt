@@ -26,6 +26,11 @@ import com.wds.storage.ui.theme.WdsTheme
  * Ngoài ra loại trừ cử chỉ hệ thống ở hai cạnh để vuốt sát mép không bị hệ thống nuốt (Android 10+).
  */
 class RemoteControlActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.wds.storage.ui.theme.DisplayPrefs.overrideFor(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     private var wifi: WifiManager.WifiLock? = null
     private var pinAsked = false
     /** Đã từng ghim thành công: nếu bị tuột (mở khoá, cử chỉ bỏ ghim) thì ghim lại. Người dùng từ chối từ đầu thì không ép. */

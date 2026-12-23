@@ -29,6 +29,8 @@ class PinLock(context: Context) {
     fun verify(pin: String): Boolean {
         val stored = prefs.getString(KEY_HASH, null) ?: return true
         if (lockedForMs() > 0) return false
+        // Trống/sai định dạng: PBKDF2 của Android ném lỗi với mật khẩu rỗng. Không tính là một lần nhập sai.
+        if (!valid(pin)) return false
         val salt = Base64.decode(prefs.getString(KEY_SALT, "") ?: "", Base64.NO_WRAP)
         val ok = MessageDigest.isEqual(hash(pin, salt), Base64.decode(stored, Base64.NO_WRAP))
         val e = prefs.edit()

@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-data class OwnerRow(val fingerprint: String, val label: String, val blobs: Int, val bytes: Long, val isSelf: Boolean)
+data class OwnerRow(val fingerprint: String, val label: String, val blobs: Int, val bytes: Long, val isSelf: Boolean, val isPaired: Boolean)
 
 class DataViewModel(private val c: AppContainer) : ViewModel() {
     val cacheBytes = MutableStateFlow(0L)
@@ -65,9 +65,9 @@ class DataViewModel(private val c: AppContainer) : ViewModel() {
         val byFp = devices.filter { !it.isLocal && it.fingerprint != null }.associateBy { it.fingerprint!! }
         usage.map { u ->
             if (u.ownerFingerprint == self) {
-                OwnerRow(u.ownerFingerprint, Loc.t(R.string.your_own_files_this_device), u.blobs, u.bytes, true)
+                OwnerRow(u.ownerFingerprint, Loc.t(R.string.your_own_files_this_device), u.blobs, u.bytes, true, false)
             } else {
-                OwnerRow(u.ownerFingerprint, byFp[u.ownerFingerprint]?.name ?: Loc.t(R.string.unpaired_device), u.blobs, u.bytes, false)
+                OwnerRow(u.ownerFingerprint, byFp[u.ownerFingerprint]?.name ?: Loc.t(R.string.unpaired_device), u.blobs, u.bytes, false, u.ownerFingerprint in byFp)
             }
         }.sortedByDescending { it.bytes }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -91,9 +91,13 @@ class DataViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Xóa mọi khối dữ liệu của một thiết bị khác đang lưu ở đây (tệp của họ sẽ báo "mất" ở phía họ). */
+    /**
+     * Xóa dữ liệu của một thiết bị ĐÃ HUỶ GHÉP NỐI. Dữ liệu của máy còn ghép nối thì chỉ chính máy đó xoá được
+     * (qua blob_delete), máy lưu trữ không được tự xoá.
+     */
     fun deleteOwner(fingerprint: String) {
         viewModelScope.launch {
+            if (c.deviceRepository.isPaired(fingerprint)) return@launch
             val n = withContext(Dispatchers.IO) {
                 val list = c.db.blobDao().byOwner(fingerprint)
                 list.forEach { c.blobStore.delete(fingerprint, it.blobId) }
@@ -159,6 +163,8 @@ fun DataScreen(onBack: (() -> Unit)? = null) {
                     }
                     if (r.isSelf) {
                         Text(Loc.t(R.string.manage_in_the_files_tab), style = MaterialTheme.typography.bodySmall)
+                    } else if (r.isPaired) {
+                        Text(Loc.t(R.string.only_owner_can_delete), style = MaterialTheme.typography.bodySmall)
                     } else {
                         GlassTonalButton(onClick = { deleting = r }) { Text(Loc.t(R.string.delete_2)) }
                     }

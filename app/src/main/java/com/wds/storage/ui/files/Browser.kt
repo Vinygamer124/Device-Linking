@@ -73,22 +73,14 @@ internal fun FilesBrowser(
     var folderRename by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Pair<FileEntity, String>?>(null) }
     val mine = groups.flatMap { g -> g.rows }
-    val here = mine.map { it.file.fileId }.toSet()
-    val every = (mine.map { r ->
+    // Chỉ tệp do CHÍNH máy này gửi (bảng files cục bộ). Không nhận danh sách từ máy khác, nên máy kia không thấy,
+    // không đổi tên và không xoá được gì ở đây, và ngược lại.
+    val every = mine.map { r ->
         val n = meta.get("m:${r.file.fileId}")
         if (n.isEmpty()) r else r.copy(file = r.file.copy(originalName = n))
-    } + meta.entries().filter { it.fileId !in here }.map { FileRow(it, meta.deviceName(it.fileId), emptyList()) })
-        .filter { meta.get("g:${it.file.fileId}").isEmpty() }
-    LaunchedEffect(mine) {
-        mine.filter { it.file.status == FileStatus.STORED }.forEach { meta.publish(it.file, it.deviceName) }
-    }
-    // Đồng bộ khi mở tab, khi có máy online và sau mỗi lần sửa.
-    LaunchedEffect(targets.map { it.id }, meta.version) {
-        delay(800)
-        vm.syncMeta(targets.filter { !it.isLocal })
     }
     val all = every.filter { meta.get("x:${it.file.fileId}").isEmpty() }
-    val names = (targets.associate { it.id to it.name } + groups.associate { it.deviceId to it.deviceName })
+    val names = (targets.filter { !it.isLocal }.associate { it.id to it.name } + groups.associate { it.deviceId to it.deviceName })
         .let { m -> every.associate { it.file.storageDeviceId to it.deviceName } + m }
     val inside = dev != null || tag != null
 
@@ -296,7 +288,7 @@ internal fun FilesBrowser(
         }
     }) {
         AnimatedContent(dev ?: tag, label = "location",
-            transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() }) { key ->
+            transitionSpec = { (if (com.wds.storage.ui.theme.DisplayPrefs.reduceMotion) fadeIn() else slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() }) { key ->
             LazyVerticalGrid(
                 GridCells.Fixed(if (key == null || list) 1 else 3), Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp, glassTopInset() + 68.dp, 16.dp, LocalBottomBarPadding.current + 32.dp),
@@ -417,7 +409,7 @@ internal fun FilesBrowser(
                     val n = name.trim()
                     val d = dev
                     val new = if ('/' in old) old.substringBeforeLast('/') + "/" + n else n
-                    if (d != null && n.isNotEmpty() && n != "." && n != ".." && new !in meta.folders(d)) meta.renameFolder(d, old, new)
+                    if (d != null && n.isNotEmpty() && n != "." && n != ".." && new !in meta.folders(d)) meta.renameFolder(d, old, new, every.map { it.file })
                     folderRename = null
                 }) { Text(tr("Lưu")) }
             })

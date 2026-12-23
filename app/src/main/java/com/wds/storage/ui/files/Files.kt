@@ -1,5 +1,17 @@
 package com.wds.storage.ui.files
 
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.statusBarsPadding
+import kotlin.math.abs
+import com.wds.storage.ui.theme.motion
 import kotlin.math.roundToInt
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,7 +70,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +87,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
@@ -279,35 +289,6 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    private val syncLock = kotlinx.coroutines.sync.Mutex()
-
-    fun syncMeta(devices: List<DeviceEntity>) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        if (!syncLock.tryLock()) return@launch
-        try {
-            devices.forEach { d ->
-                // Máy offline hoặc dùng bản cũ thì bỏ qua, lần sau đồng bộ lại.
-                runCatching {
-                    val pages = MetaStore.pages()
-                    var i = 0
-                    var more = true
-                    while (i < pages.size || more) {
-                        val reply = c.dialer.connect(d).use { conn ->
-                            conn.send(org.json.JSONObject().put("t", "meta_sync").put("page", i)
-                                .put("items", pages.getOrNull(i) ?: org.json.JSONArray()))
-                            conn.receive()
-                        }
-                        check(reply.optString("t") == "meta_ok")
-                        MetaStore.merge(reply.optJSONArray("items"))
-                        more = reply.optBoolean("more")
-                        i++
-                    }
-                }
-            }
-        } finally {
-            syncLock.unlock()
-        }
-    }
-
     fun rename(file: FileEntity, name: String) = viewModelScope.launch {
         c.fileDao.upsert(file.copy(originalName = name))
     }
@@ -317,7 +298,6 @@ class FilesViewModel(private val c: AppContainer) : ViewModel() {
         message.value = r.exceptionOrNull()?.message
         if (r.isSuccess) {
             c.previews.evict(fileId)
-            MetaStore.put("g:$fileId", "1")
         }
     }
 
@@ -607,7 +587,7 @@ private fun SearchDock(
     val pal = rememberGlassPalette()
     val progress = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) {
-        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = if (open) 320f else 380f))
+        progress.animateTo(if (open) 1f else 0f, motion(spring(dampingRatio = if (open) 0.68f else 0.82f, stiffness = if (open) 320f else 380f)))
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(open) { if (!open) focusManager.clearFocus() }
@@ -700,7 +680,7 @@ private fun SearchDock(
 /** Đầu mỗi nhóm: huy hiệu hãng, tên máy, số tệp/dung lượng; bấm để thu gọn/mở. */
 @Composable
 private fun DeviceHeader(g: FileGroup, collapsed: Boolean, modifier: Modifier, onToggle: () -> Unit) {
-    val turn by animateFloatAsState(if (collapsed) 0f else 180f, spring(dampingRatio = 0.7f, stiffness = 400f), label = "chevron")
+    val turn by animateFloatAsState(if (collapsed) 0f else 180f, motion(spring(dampingRatio = 0.7f, stiffness = 400f)), label = "chevron")
     Row(
         modifier.fillMaxWidth().iosClickable(onClick = onToggle).padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -740,13 +720,13 @@ private fun Modifier.expandIn(index: Int, expandedAt: Long?, closing: Boolean): 
     val height = remember { Animatable(1f) }
     LaunchedEffect(closing) {
         if (closing) {
-            launch { anim.animateTo(0f, tween(COLLAPSE_MS.toInt() - 60)) }
-            height.animateTo(0f, tween(COLLAPSE_MS.toInt(), easing = FastOutSlowInEasing))
+            launch { anim.animateTo(0f, motion(tween(COLLAPSE_MS.toInt() - 60))) }
+            height.animateTo(0f, motion(tween(COLLAPSE_MS.toInt(), easing = FastOutSlowInEasing)))
         } else {
-            launch { height.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 400f)) }
+            launch { height.animateTo(1f, motion(spring(dampingRatio = 0.9f, stiffness = 400f))) }
             if (anim.value < 1f) {
                 delay(minOf(index, 6) * 35L)
-                anim.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f))
+                anim.animateTo(1f, motion(spring(dampingRatio = 0.75f, stiffness = 320f)))
             }
         }
     }
@@ -960,6 +940,40 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
     var path by remember(file.fileId) { mutableStateOf<File?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
+    // Vuốt trái/phải để chuyển tệp: nội dung bám theo ngón tay, qua ngưỡng thì đổi.
+    var dragX by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val onDrag by rememberUpdatedState<(Float) -> Unit> { d ->
+        // Ở hai đầu danh sách thì kéo nặng tay hơn.
+        val edge = (index == 0 && dragX + d > 0) || (index == files.lastIndex && dragX + d < 0)
+        dragX += if (edge) d * 0.3f else d
+    }
+    val onDragEnd by rememberUpdatedState<(Boolean) -> Unit> { commit ->
+        if (commit && dragX > threshold && index > 0) index--
+        else if (commit && dragX < -threshold && index < files.lastIndex) index++
+        dragX = 0f
+    }
+    val swipe = remember {
+        Modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragEnd = { onDragEnd(true) },
+                onDragCancel = { onDragEnd(false) },
+            ) { change, d -> change.consume(); onDrag(d) }
+        }
+    }
+
+    val context = LocalContext.current
+    val activity = remember(context) { generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() }
+    var landscape by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    val rotate = {
+        landscape = !landscape
+        activity?.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
     LaunchedEffect(file.fileId, retry) {
         error = null
         path = null
@@ -980,12 +994,12 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                 val video = p != null && vm.previews.kindOf(file) != FileCategory.IMAGE
                 // Nội dung là nguồn khúc xạ của nút kính; video tự có điều khiển riêng nên không chụp.
                 Box(Modifier.fillMaxSize().then(if (video) Modifier else Modifier.liquidGlassSource(glass, { drawRect(backdropColor) }))) {
+                Box(Modifier.fillMaxSize().graphicsLayer { translationX = dragX }.then(if (p == null) swipe else Modifier)) {
                 when {
-                    p != null && vm.previews.kindOf(file) == FileCategory.IMAGE -> ZoomableImage(p, vm)
+                    p != null && vm.previews.kindOf(file) == FileCategory.IMAGE -> ZoomableImage(p, vm, { onDrag(it) }, { onDragEnd(it) })
                     p != null -> VideoPlayer(
                         p, file.originalName, if (files.size > 1) "${index + 1}/${files.size}" else null, onClose,
-                        onPrevious = if (index > 0) ({ index-- }) else null,
-                        onNext = if (index < files.lastIndex) ({ index++ }) else null,
+                        onRotate = rotate, swipe = swipe,
                     )
                     err != null -> Column(
                         Modifier.align(Alignment.Center).padding(32.dp),
@@ -1005,48 +1019,22 @@ private fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesViewM
                     }
                 }
                 }
+                }
 
-                // A playing video brings its own glass title and transport buttons.
-                if (!video) Row(
-                    Modifier.fillMaxWidth().align(Alignment.TopStart).background(Ios.colors.mediaScrim).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = Loc.t(R.string.close), tint = Ios.colors.onMedia) }
-                    Text(
-                        file.originalName, color = Ios.colors.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
-                    )
-                    if (files.size > 1) {
-                        Text("${index + 1}/${files.size}", color = Ios.colors.onMedia, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(end = 12.dp))
-                    }
-                }
-                if (!video && files.size > 1) CompositionLocalProvider(LocalGlassState provides glass) {
-                    if (index > 0) ViewerArrow(
-                        Icons.Filled.ChevronLeft, Loc.t(R.string.previous),
-                        Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
-                    ) { index-- }
-                    if (index < files.lastIndex) ViewerArrow(
-                        Icons.Filled.ChevronRight, Loc.t(R.string.next_label),
-                        Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                    ) { index++ }
-                }
+                // A playing video draws the same bar itself, over its own glass.
+                if (!video) MediaTopBar(
+                    glass, file.originalName, if (files.size > 1) "${index + 1}/${files.size}" else null, onClose, rotate,
+                    Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
+                )
             }
         }
     }
 }
 
-/** Nút tròn Liquid Glass chuyển ảnh trước/sau. */
 @Composable
-private fun ViewerArrow(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val ink = rememberGlassPalette().ink
-    LiquidBox(modifier.size(52.dp).iosClickable(pressScale = 1.15f, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = LocalGlassInk.current ?: ink, modifier = Modifier.size(32.dp))
-    }
-}
-
-@Composable
-private fun ZoomableImage(file: File, vm: FilesViewModel) {
+private fun ZoomableImage(file: File, vm: FilesViewModel, onDrag: (Float) -> Unit, onDragEnd: (Boolean) -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
     var bmp by remember(file.path) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(file.path) { mutableStateOf(false) }
     var scale by remember(file.path) { mutableFloatStateOf(1f) }
@@ -1057,9 +1045,30 @@ private fun ZoomableImage(file: File, vm: FilesViewModel) {
     }
     Box(
         Modifier.fillMaxSize().pointerInput(file.path) {
-            detectTransformGestures { _, pan, zoom, _ ->
-                scale = (scale * zoom).coerceIn(1f, 6f)
-                offset = if (scale == 1f) Offset.Zero else offset + pan
+            // Một ngón khi chưa phóng to = vuốt chuyển tệp; hai ngón hoặc đã phóng to = thu phóng/kéo ảnh.
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var total = Offset.Zero
+                var swiping = false
+                var multi = false
+                do {
+                    val event = awaitPointerEvent()
+                    if (event.changes.count { it.pressed } > 1) {
+                        multi = true
+                        if (swiping) { swiping = false; dragEnd(false) }
+                    }
+                    val pan = event.calculatePan()
+                    if (multi || scale > 1f) {
+                        scale = (scale * event.calculateZoom()).coerceIn(1f, 6f)
+                        offset = if (scale == 1f) Offset.Zero else offset + pan
+                    } else {
+                        total += pan
+                        if (!swiping && abs(total.x) > viewConfiguration.touchSlop && abs(total.x) > abs(total.y)) swiping = true
+                        if (swiping) drag(pan.x)
+                    }
+                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                } while (event.changes.any { it.pressed })
+                if (swiping) dragEnd(true)
             }
         },
         contentAlignment = Alignment.Center,

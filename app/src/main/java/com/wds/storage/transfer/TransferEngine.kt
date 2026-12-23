@@ -843,7 +843,10 @@ class TransferEngine(
         is BlobException -> blobMessage(e.code)
         is SocketTimeoutException -> Loc.t(R.string.timed_out_waiting_for_the_device)
         is SSLHandshakeException -> Loc.t(R.string.couldn_t_authenticate_the_device_certifi)
-        is ConnectException -> Loc.t(R.string.couldn_t_connect_to_the_device)
+        is ConnectException -> Loc.t(R.string.couldn_t_connect_to_the_device) + (e.message?.let { " ($it)" } ?: "")
+        is java.io.FileNotFoundException ->
+            if (Loc.language() == "vi") "Tệp gốc không còn nữa (đã bị xoá hoặc di chuyển). Hãy huỷ và tải lên lại."
+            else "The original file is gone (deleted or moved). Cancel and upload it again."
         else -> e.message ?: e.javaClass.simpleName
     }
 

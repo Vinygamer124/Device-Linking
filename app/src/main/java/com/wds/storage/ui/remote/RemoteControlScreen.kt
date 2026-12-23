@@ -1,5 +1,6 @@
 package com.wds.storage.ui.remote
 
+import com.wds.storage.ui.theme.motion
 import com.wds.storage.ui.common.elastic
 import androidx.compose.ui.graphics.graphicsLayer
 import com.wds.storage.R
@@ -654,8 +655,8 @@ private fun Toolbar(
         val landscape = maxWidth > maxHeight
         val morph = remember { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(expanded) {
-            if (expanded) morph.animateTo(1f, androidx.compose.animation.core.spring(0.66f, 380f))
-            else morph.animateTo(0f, androidx.compose.animation.core.tween(180))
+            if (expanded) morph.animateTo(1f, motion(androidx.compose.animation.core.spring(0.66f, 380f)))
+            else morph.animateTo(0f, motion(androidx.compose.animation.core.tween(180)))
         }
         // Giữ panel trong lúc đang thu lại.
         val closing by remember { androidx.compose.runtime.derivedStateOf { morph.value > 0f } }

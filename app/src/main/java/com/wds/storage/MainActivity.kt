@@ -71,13 +71,18 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.wds.storage.ui.theme.DisplayPrefs.overrideFor(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     /** Id máy cần mở chat (từ thông báo tin nhắn); WdsApp điều hướng rồi xoá về null. */
     private val openChat = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openChat.value = intent?.getStringExtra(EXTRA_OPEN_CHAT)
+        if (savedInstanceState == null) openChat.value = intent?.getStringExtra(EXTRA_OPEN_CHAT)
         setContent { WdsTheme { WdsApp(openChat) } }
     }
 
@@ -198,7 +203,8 @@ private fun WdsApp(openChat: MutableState<String?>) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = isTab && !(current == Dest.FILES.route && com.wds.storage.ui.files.FilesChrome.hidden),
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                enter = if (com.wds.storage.ui.theme.DisplayPrefs.reduceMotion) androidx.compose.animation.fadeIn()
+                    else androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
             ) {
                 CompositionLocalProvider(LocalHazeState provides hazeState, LocalBackdrop provides backdrop, LocalGlassState provides glass) {

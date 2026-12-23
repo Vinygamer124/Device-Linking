@@ -201,6 +201,15 @@ val SfProDisplay = FontFamily(
     Font(R.font.sf_pro_display, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
 )
 
+/** Chữ đậm: đẩy mọi độ đậm lên một bậc, kể cả chỗ tự đặt fontWeight. */
+@OptIn(ExperimentalTextApi::class)
+private val SfProDisplayBold = FontFamily(
+    Font(R.font.sf_pro_display, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(560))),
+    Font(R.font.sf_pro_display, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(620))),
+    Font(R.font.sf_pro_display, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.sf_pro_display, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
+
 private fun ts(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
     fontFamily = SfProDisplay,
     fontWeight = weight,
@@ -210,22 +219,22 @@ private fun ts(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0)
 )
 
 /** Thang chữ theo Dynamic Type của iOS (Large Title 34, Title 28/22/20, Headline 17, Body 17, ... Caption 11). */
-private val IosTypography = Typography(
-    displayLarge = ts(57, 64, FontWeight.Bold, -0.4),
-    displayMedium = ts(45, 52, FontWeight.Bold, -0.3),
-    displaySmall = ts(36, 44, FontWeight.Bold, 0.3),
-    headlineLarge = ts(34, 41, FontWeight.Bold, 0.4),      // Large Title
-    headlineMedium = ts(28, 34, FontWeight.Bold, 0.4),     // Title 1
-    headlineSmall = ts(22, 28, FontWeight.Bold, 0.35),     // Title 2
-    titleLarge = ts(20, 25, FontWeight.SemiBold, 0.38),    // Title 3
-    titleMedium = ts(17, 22, FontWeight.SemiBold, -0.4),   // Headline
-    titleSmall = ts(15, 20, FontWeight.SemiBold, -0.24),   // Subhead semibold
-    bodyLarge = ts(17, 22, FontWeight.Normal, -0.4),       // Body
-    bodyMedium = ts(15, 20, FontWeight.Normal, -0.24),     // Subhead
-    bodySmall = ts(13, 18, FontWeight.Normal, -0.08),      // Footnote
-    labelLarge = ts(15, 20, FontWeight.Medium, -0.24),
-    labelMedium = ts(12, 16, FontWeight.Medium, 0.0),      // Caption 1
-    labelSmall = ts(11, 13, FontWeight.Medium, 0.06),      // Caption 2
+private fun iosTypography(family: FontFamily) = Typography(
+    displayLarge = ts(57, 64, FontWeight.Bold, -0.4).copy(fontFamily = family),
+    displayMedium = ts(45, 52, FontWeight.Bold, -0.3).copy(fontFamily = family),
+    displaySmall = ts(36, 44, FontWeight.Bold, 0.3).copy(fontFamily = family),
+    headlineLarge = ts(34, 41, FontWeight.Bold, 0.4).copy(fontFamily = family),      // Large Title
+    headlineMedium = ts(28, 34, FontWeight.Bold, 0.4).copy(fontFamily = family),     // Title 1
+    headlineSmall = ts(22, 28, FontWeight.Bold, 0.35).copy(fontFamily = family),     // Title 2
+    titleLarge = ts(20, 25, FontWeight.SemiBold, 0.38).copy(fontFamily = family),    // Title 3
+    titleMedium = ts(17, 22, FontWeight.SemiBold, -0.4).copy(fontFamily = family),   // Headline
+    titleSmall = ts(15, 20, FontWeight.SemiBold, -0.24).copy(fontFamily = family),   // Subhead semibold
+    bodyLarge = ts(17, 22, FontWeight.Normal, -0.4).copy(fontFamily = family),       // Body
+    bodyMedium = ts(15, 20, FontWeight.Normal, -0.24).copy(fontFamily = family),     // Subhead
+    bodySmall = ts(13, 18, FontWeight.Normal, -0.08).copy(fontFamily = family),      // Footnote
+    labelLarge = ts(15, 20, FontWeight.Medium, -0.24).copy(fontFamily = family),
+    labelMedium = ts(12, 16, FontWeight.Medium, 0.0).copy(fontFamily = family),      // Caption 1
+    labelSmall = ts(11, 13, FontWeight.Medium, 0.06).copy(fontFamily = family),      // Caption 2
 )
 
 private val IosShapes = Shapes(
@@ -306,6 +315,9 @@ fun WdsTheme(forceDark: Boolean? = null, content: @Composable () -> Unit) {
     }
     val ios = if (dark) DarkIos else LightIos
     remember(ctx) { GlassConfig.load(ctx) }
+    remember(ctx) { DisplayPrefs.load(ctx) }
+    val bold = DisplayPrefs.bold
+    val typography = remember(bold) { iosTypography(if (bold) SfProDisplayBold else SfProDisplay) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -323,7 +335,7 @@ fun WdsTheme(forceDark: Boolean? = null, content: @Composable () -> Unit) {
     ) {
         MaterialTheme(
             colorScheme = scheme(ios),
-            typography = IosTypography,
+            typography = typography,
             shapes = IosShapes,
         ) {
             Surface(Modifier.fillMaxSize(), color = ios.background, contentColor = ios.label, content = content)

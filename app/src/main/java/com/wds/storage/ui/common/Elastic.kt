@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.ui.theme.motion
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import androidx.compose.ui.zIndex
+import com.wds.storage.ui.theme.DisplayPrefs
 import com.wds.storage.ui.theme.Ios
 import io.github.liquidglass.LiquidGlassState
 import kotlinx.coroutines.delay
@@ -88,7 +90,7 @@ fun Modifier.elastic(
                 finger = change.position
                 val d = change.position - down.position
                 val len = d.getDistance()
-                if (stretch && len > 0f) {
+                if (stretch && len > 0f && !DisplayPrefs.reduceMotion) {
                     // Kéo càng nhanh giãn càng mạnh (tối đa gấp đôi).
                     val v = tracker.calculateVelocity()
                     val boost = 1f + (Offset(v.x, v.y).getDistance() / (1500.dp.toPx())).coerceAtMost(1f)
@@ -156,11 +158,11 @@ fun MorphMenu(
     LaunchedEffect(expanded) {
         if (expanded) {
             shown = true
-            launch { y.animateTo(1f, spring(0.62f, 520f)) }
-            x.animateTo(1f, spring(0.68f, 300f))
+            launch { y.animateTo(1f, motion(spring(0.62f, 520f))) }
+            x.animateTo(1f, motion(spring(0.68f, 300f)))
         } else if (shown) {
-            launch { x.animateTo(0f, tween(150)) }
-            y.animateTo(0f, tween(180))
+            launch { x.animateTo(0f, motion(tween(150))) }
+            y.animateTo(0f, motion(tween(180)))
             shown = false
         }
     }

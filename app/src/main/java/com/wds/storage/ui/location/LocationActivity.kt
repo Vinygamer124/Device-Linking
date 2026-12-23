@@ -79,6 +79,11 @@ import java.util.Locale
  * Phiên chỉ mở khi người dùng bấm vào đây và đóng ngay khi rời màn hình (onStop), nên máy kia không phát vị trí lúc không ai xem.
  */
 class LocationActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        com.wds.storage.ui.theme.DisplayPrefs.overrideFor(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID)

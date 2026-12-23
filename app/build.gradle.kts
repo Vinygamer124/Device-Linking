@@ -67,9 +67,9 @@ android {
         }
         release {
             signingConfigs.findByName("fixed")?.let { signingConfig = it }
-            // Bản release không còn cờ debuggable nên Compose chạy nhanh hơn hẳn bản debug (cuộn hết giật).
-            // Chưa bật R8 vì chưa có máy thật để thử các lớp dùng reflection (Room, osmdroid, Shizuku); bật lại khi đã kiểm tra.
-            isMinifyEnabled = false
+            // R8 cắt mã thừa và tối ưu, shrinkResources bỏ tài nguyên không dùng. Luật giữ lớp: proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

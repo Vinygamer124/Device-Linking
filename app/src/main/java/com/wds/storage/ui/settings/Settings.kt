@@ -25,8 +25,6 @@ import com.wds.storage.ui.common.LocalBottomBarPadding
 import com.wds.storage.ui.common.SectionLabel
 import com.wds.storage.ui.common.glassTopInset
 import com.wds.storage.ui.common.rememberGlassPalette
-import com.wds.storage.ui.theme.ThemeMode
-import com.wds.storage.ui.theme.ThemePrefs
 import com.wds.storage.ui.common.GlassAlertDialog
 import com.wds.storage.ui.common.GlassTonalButton
 import com.wds.storage.ui.common.GlassTextButton
@@ -82,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -235,7 +234,6 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
     var advanced by remember { mutableStateOf(false) }
 
     val ctx = LocalContext.current
-    val themeMode by ThemePrefs.state(ctx).collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val thresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
     val titleProgress = { (scroll.value / thresholdPx).coerceIn(0f, 1f) }
@@ -254,22 +252,14 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             // ----- Giao diện
             SectionLabel(Loc.t(R.string.appearance))
             GlassGroup {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Loc.t(R.string.appearance_system_light_dark), style = MaterialTheme.typography.bodyLarge)
-                    GlassSegmented(
-                        options = ThemeMode.entries.map { it.label },
-                        selected = themeMode.ordinal,
-                        onSelect = { ThemePrefs.set(ctx, ThemeMode.entries[it]) },
-                    )
-                }
-                GlassDivider(inset = 16.dp)
-                var glassPage by remember { mutableStateOf(false) }
+                var appearancePage by rememberSaveable { mutableStateOf(false) }
                 GlassRow(
-                    title = Loc.t(R.string.liquid_beta),
-                    subtitle = Loc.t(R.string.liquid_beta_hint),
-                    trailing = { com.wds.storage.ui.common.GlassButton(onClick = { glassPage = true }) { Text("›") } },
+                    title = Loc.t(R.string.appearance),
+                    subtitle = Loc.t(R.string.appearance_row_hint),
+                    onClick = { appearancePage = true },
+                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
                 )
-                if (glassPage) LiquidGlassPage { glassPage = false }
+                if (appearancePage) AppearancePage { appearancePage = false }
                 if (com.wds.storage.diagnostics.CrashLog.exists(ctx)) {
                     GlassDivider(inset = 16.dp)
                     GlassRow(

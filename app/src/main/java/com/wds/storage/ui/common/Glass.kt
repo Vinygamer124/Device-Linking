@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.ui.theme.motion
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.boundsInWindow
@@ -236,7 +237,7 @@ fun Modifier.iosClickable(
     val pressed by source.collectIsPressedAsState()
     val s by animateFloatAsState(
         if (pressed && enabled) pressScale else 1f,
-        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        motion(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)),
         label = "press",
     )
     this
@@ -251,7 +252,7 @@ fun Modifier.iosClickable(
 /** Widget/thẻ xuất hiện bằng fade + scale nhỏ theo spring (dampingRatio 0.7). */
 fun Modifier.popIn(): Modifier = composed {
     val a = remember { Animatable(if (GlassConfig.allowPop()) 0f else 1f) }
-    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) }
+    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, motion(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))) }
     this.graphicsLayer {
         val v = a.value
         alpha = v.coerceIn(0f, 1f)
@@ -479,9 +480,9 @@ fun WdsSwitch(
     val latestChecked by rememberUpdatedState(checked)
     val latestChange by rememberUpdatedState(onCheckedChange)
     LaunchedEffect(checked) {
-        if (dragFrac == null) pos.animateTo(if (checked) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+        if (dragFrac == null) pos.animateTo(if (checked) 1f else 0f, motion(spring(dampingRatio = 0.8f, stiffness = 500f)))
     }
-    val widenAnim by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "switchWiden")
+    val widenAnim by animateFloatAsState(if (pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "switchWiden")
     val frac = dragFrac ?: pos.value
     val trackColor = androidx.compose.ui.graphics.lerp(c.fill, p.green, frac.coerceIn(0f, 1f))
 
@@ -512,7 +513,7 @@ fun WdsSwitch(
                 scope.launch {
                     pos.snapTo(from)
                     dragFrac = null
-                    pos.animateTo(if (target) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+                    pos.animateTo(if (target) 1f else 0f, motion(spring(dampingRatio = 0.8f, stiffness = 500f)))
                 }
                 if (ok && target != latestChecked) latestChange?.invoke(target)
             }
@@ -585,10 +586,10 @@ private fun GlassNavBarContent(
     val padPx = with(density) { padDp.toPx() }
     val selectedIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val state = rememberSlideState(items.size, selectedIndex) { i -> onSelect(items[i].route) }
-    val pillScale by animateFloatAsState(if (state.pressed) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pillScale")
-    val pillBoost by animateFloatAsState(if (state.pressed) 1.6f else 1f, label = "pillBoost")
+    val pillScale by animateFloatAsState(if (state.pressed) 1.08f else 1f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "pillScale")
+    val pillBoost by animateFloatAsState(if (state.pressed) 1.6f else 1f, animationSpec = motion(spring()), label = "pillBoost")
     val labels = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val press by animateFloatAsState(if (state.pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "navBubble")
+    val press by animateFloatAsState(if (state.pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 500f)), label = "navBubble")
     Row(
         modifier
             .fillMaxWidth()
@@ -861,7 +862,7 @@ fun GlassSegmented(
     val padDp = 3.dp
     val padPx = with(density) { padDp.toPx() }
     val state = rememberSlideState(options.size, selected, onSelect)
-    val press by animateFloatAsState(if (state.pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "segBubble")
+    val press by animateFloatAsState(if (state.pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 500f)), label = "segBubble")
     Box(
         modifier
             .fillMaxWidth()

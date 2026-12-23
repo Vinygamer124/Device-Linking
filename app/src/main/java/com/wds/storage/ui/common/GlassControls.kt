@@ -1,5 +1,6 @@
 package com.wds.storage.ui.common
 
+import com.wds.storage.ui.theme.motion
 import androidx.compose.foundation.background
 import android.os.Build
 import androidx.compose.animation.core.Animatable
@@ -159,7 +160,7 @@ fun GlassSlider(
     val range by rememberUpdatedState(valueRange)
     var pressed by remember { mutableStateOf(false) }
     var widthPx by remember { mutableIntStateOf(0) }
-    val grow by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "sliderGrow")
+    val grow by animateFloatAsState(if (pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "sliderGrow")
 
     val baseColor = if (overMedia) Color(0xFF15151A) else c.card.copy(alpha = 0.82f).compositeOver(c.background)
     val trackColor = if (overMedia) Color.White.copy(alpha = 0.25f) else c.fill
