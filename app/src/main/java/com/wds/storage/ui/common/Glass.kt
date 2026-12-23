@@ -733,15 +733,14 @@ private fun LiquidNavBar(
             selectedIndex = selected,
             onSelect = { i -> onSelect(items[i].route) },
             modifier = Modifier.weight(1f)
-                .onGloballyPositioned { bounds = it.boundsInWindow() }
-                .elastic(stretch = false, lit = false),
+                .onGloballyPositioned { bounds = it.boundsInWindow() },
             style = style,
             selectedColor = p.blue,
             labelStyle = MaterialTheme.typography.labelSmall,
         )
         if (action != null) {
             LiquidBox(
-                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.15f, onClick = action.onClick),
+                Modifier.size(NAV_HEIGHT).iosClickable(pressScale = 1.06f, onClick = action.onClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(action.icon, contentDescription = action.label, tint = LocalGlassInk.current ?: p.ink, modifier = Modifier.size(26.dp))

@@ -23,6 +23,16 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.positionChanged
@@ -258,6 +268,8 @@ public fun LiquidGlassNavigationBar(
     style: LiquidGlassStyle = LiquidGlassStyle.Regular,
     selectedColor: Color = Color(0xFF64D2FF),
     labelStyle: TextStyle = TextStyle(fontSize = 11.sp),
+    /** 0..1: thân thanh vươn sang nút bên cạnh để merge. Chỉ dành cho animation, không nối với ngón tay. */
+    mergeProgress: () -> Float = { 0f },
 ) {
     require(items.isNotEmpty()) { "items must not be empty" }
     val last = items.lastIndex
@@ -269,16 +281,16 @@ public fun LiquidGlassNavigationBar(
     val press = remember { Animatable(0f) }
     var held by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val slide = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
+    val slide = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
 
     LaunchedEffect(selected, held, last) {
         if (held) return@LaunchedEffect
         // Stay swollen while travelling, then settle with a wobble. This makes a quick tap visible too.
         if (abs(position.value - selected) > 0.01f) {
-            launch { press.animateTo(1f, spring(0.6f, 700f)) }
+            launch { press.animateTo(1f, spring(0.85f, 700f)) }
             position.animateTo(selected.toFloat(), slide)
         }
-        press.animateTo(0f, spring(0.4f, 300f))
+        press.animateTo(0f, spring(0.75f, 300f))
     }
 
     Box(
@@ -297,7 +309,7 @@ public fun LiquidGlassNavigationBar(
                     held = true
                     var target = positionAt(down.position.x)
                     var cancelled = true
-                    scope.launch { press.animateTo(1f, spring(0.6f, 500f)) }
+                    scope.launch { press.animateTo(1f, spring(0.8f, 500f)) }
                     scope.launch { position.animateTo(target, slide) }
                     try {
                         while (true) {
@@ -328,10 +340,8 @@ public fun LiquidGlassNavigationBar(
         LiquidGlass(
             state = state,
             modifier = Modifier.matchParentSize().graphicsLayer {
-                // Giữ giọt ở gần nút bên phải: thân thanh vươn sang để hai mảnh kính dính thật.
-                val near = ((position.value / (items.size - 1).coerceAtLeast(1) - 0.5f) * 2f).coerceIn(0f, 1f)
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                scaleX = 1f + 0.025f * near * press.value.coerceIn(0f, 1f)
+                scaleX = 1f + 0.025f * mergeProgress().coerceIn(0f, 1f)
             },
             style = style,
             cornerRadius = LiquidGlassDefaults.Capsule,
@@ -344,9 +354,9 @@ public fun LiquidGlassNavigationBar(
             val item = (size.width - inset * 2) / items.size
             val p = press.value.coerceIn(0f, 1f)
             val stretch = (abs(position.velocity) / 8f).coerceAtMost(1f)
-            val margin = inset - 3.dp.toPx() * p
-            val w = (item * (1f + 0.08f * p + 0.3f * stretch)).coerceAtMost(size.width - margin * 2)
-            val h = size.height - margin * 2 - 6.dp.toPx() * stretch
+            val margin = inset - 13.dp.toPx() * p // giữ: nhô 8dp ra ngoài thanh
+            val w = (item * (1f + 0.18f * p + 0.08f * stretch)).coerceAtMost(size.width - margin * 2)
+            val h = size.height - margin * 2 - 1.5.dp.toPx() * stretch
             val center = inset + item * (position.value + 0.5f)
             val cx = if (rtl) size.width - center else center
             val left = (cx - w / 2).coerceIn(margin, size.width - margin - w)
@@ -371,6 +381,8 @@ public fun LiquidGlassNavigationBar(
             )
         }
 
+        val refract = remember { if (Build.VERSION.SDK_INT >= 33) DropletLens() else null }
+        val lensLayer = rememberGraphicsLayer()
         Row(
             Modifier
                 .matchParentSize()
@@ -379,14 +391,37 @@ public fun LiquidGlassNavigationBar(
                     val r = lens()
                     val path = Path().apply { addRoundRect(r) }
                     clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                    clipPath(path) {
-                        val k = 1.06f + 0.14f * press.value.coerceIn(0f, 1f)
+                    val p = press.value.coerceIn(0f, 1f)
+                    val barWidth = size.width
+                    val barHeight = size.height
+                    fun DrawScope.magnified() {
+                        val k = 1.06f + 0.14f * p
                         drawIntoCanvas { canvas ->
                             val paint = Paint().apply { colorFilter = ColorFilter.tint(selectedColor) }
-                            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
-                            scale(k, k, Offset((r.left + r.right) / 2, size.height / 2)) { this@drawWithContent.drawContent() }
+                            canvas.saveLayer(Rect(0f, 0f, barWidth, barHeight), paint)
+                            scale(k, k, Offset((r.left + r.right) / 2, barHeight / 2)) { this@drawWithContent.drawContent() }
                             canvas.restore()
                         }
+                    }
+                    if (Build.VERSION.SDK_INT >= 33 && refract != null && p > 0.01f) {
+                        val pad = 16.dp.roundToPx()
+                        lensLayer.renderEffect = refract.effect(r, pad.toFloat(), p, density)
+                        lensLayer.topLeft = IntOffset(0, -pad)
+                        lensLayer.record(size = IntSize(barWidth.roundToInt(), barHeight.roundToInt() + pad * 2)) {
+                            translate(0f, pad.toFloat()) {
+                                // Viền thanh nằm trong ảnh nguồn để mép trên/dưới của giọt bẻ cong nó.
+                                drawRoundRect(
+                                    style.contentColor.copy(alpha = 0.22f * p),
+                                    size = Size(barWidth, barHeight),
+                                    cornerRadius = CornerRadius(barHeight / 2),
+                                    style = Stroke(1.5.dp.toPx()),
+                                )
+                                magnified()
+                            }
+                        }
+                        drawLayer(lensLayer)
+                    } else {
+                        clipPath(path) { magnified() }
                     }
                 }
                 .padding(5.dp)
@@ -417,3 +452,58 @@ public fun LiquidGlassNavigationBar(
 
     }
 }
+
+/** Khúc xạ quanh TOÀN BỘ mép giọt (trên, dưới, hai bên), có tán sắc và viền sáng. Android 13+. */
+@RequiresApi(33)
+private class DropletLens {
+    private val shader = RuntimeShader(DROPLET)
+
+    fun effect(r: RoundRect, pad: Float, press: Float, density: Float): androidx.compose.ui.graphics.RenderEffect {
+        shader.setFloatUniform("center", (r.left + r.right) / 2, (r.top + r.bottom) / 2 + pad)
+        shader.setFloatUniform("halfSize", r.width / 2, r.height / 2)
+        shader.setFloatUniform("bezel", r.height * 0.28f)
+        shader.setFloatUniform("bend", 14f * density * press)
+        shader.setFloatUniform("px", density)
+        shader.setFloatUniform("press", press)
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+    }
+}
+
+private const val DROPLET = """
+uniform shader content;
+uniform float2 center;
+uniform float2 halfSize;
+uniform float bezel;
+uniform float bend;
+uniform float px;
+uniform float press;
+
+float sd(float2 p) {
+    float r = halfSize.y;
+    float2 q = abs(p) - halfSize + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;
+}
+
+half4 main(float2 xy) {
+    float2 p = xy - center;
+    float d = sd(p);
+    if (d > 0.5) return half4(0.0);
+    float2 g = float2(sd(p + float2(1.0, 0.0)) - sd(p - float2(1.0, 0.0)),
+                      sd(p + float2(0.0, 1.0)) - sd(p - float2(0.0, 1.0)));
+    float2 n = g / max(length(g), 0.0001);
+    float t = 1.0 - clamp(-d / bezel, 0.0, 1.0);
+    float shift = bend * t * t;
+    float2 q = xy - n * shift;
+    float2 fringe = n * shift * 0.18;
+    half4 c = content.eval(q);
+    half4 red = content.eval(q - fringe);
+    half4 blue = content.eval(q + fringe);
+    c = half4(red.r, c.g, blue.b, max(c.a, max(red.a, blue.a)));
+
+    float edge = 1.0 - smoothstep(0.0, 2.0 * px, -d);
+    float facing = abs(dot(n, float2(0.3, -0.954)));
+    float light = press * (edge * (0.12 + 0.45 * facing * facing) + 0.07 * t * t * t * facing);
+    c += half4(light) * (1.0 - c);
+    return c * clamp(0.5 - d, 0.0, 1.0);
+}
+"""
