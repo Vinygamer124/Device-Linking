@@ -61,6 +61,7 @@ import com.wds.storage.WdsApplication
 import com.wds.storage.location.LocationException
 import com.wds.storage.location.LocationFix
 import com.wds.storage.location.LocationSession
+import com.wds.storage.location.OfflineTiles
 import com.wds.storage.ui.theme.WdsTheme
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
@@ -163,8 +164,11 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
     var showStyles by remember { mutableStateOf(false) }
     val style = MapStyles.all[styleIdx]
 
+    // Nếu có app Offline Map, kiểu Sáng/Tối lấy ô offline trước; vùng chưa tải vẫn lấy từ mạng.
+    val offline = remember { OfflineTiles.isAvailable(ctx) }
     val map = remember {
-        MapView(ctx).apply {
+        val satellite = MapStyles.all.last().source.name()
+        MapView(ctx, OfflineTiles.tileProvider(ctx, MapStyles.all[styleIdx].source, satellite)).apply {
             setTileSource(MapStyles.all[styleIdx].source)
             setMultiTouchControls(true)
             setTilesScaledToDpi(true) // chữ trên ô bản đồ đủ lớn trên màn hình độ phân giải cao
@@ -337,7 +341,7 @@ fun LocationScreen(deviceId: String, deviceName: String, onExit: () -> Unit) {
                 }
             }
             Text(
-                style.attribution,
+                if (offline && styleIdx != MapStyles.all.lastIndex) "Offline Map · ${style.attribution}" else style.attribution,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.mapPanel(CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),

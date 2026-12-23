@@ -40,6 +40,9 @@
     <!-- Nhận biết app Shizuku đã cài chưa (Android 11+ lọc hiển thị gói). -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- ContentProvider ô bản đồ của app Offline Map. -->
+        <package android:name="app.offlinemap" />
+        <package android:name="app.offlinemap.debug" />
     </queries>
 
     <application
