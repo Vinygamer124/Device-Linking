@@ -1,5 +1,6 @@
 package com.wds.storage.location
 
+import com.wds.storage.security.OwnerAlerts
 import com.wds.storage.R
 import com.wds.storage.Loc
 import android.Manifest
@@ -58,7 +59,8 @@ class LocationHost(
     @SuppressLint("MissingPermission")
     suspend fun serve(conn: PeerConnection, viewerFp: String, viewerName: String) {
         val reason = when {
-            viewerFp !in settings.remoteAllowed.value -> "not_allowed"
+            viewerFp !in settings.locationAllowed.value -> "not_allowed"
+            !OwnerAlerts.canNotify(context, CHANNEL) -> "notifications_off"
             !sharing.value -> "not_sharing"
             !hasPermission() -> "no_permission"
             else -> null
@@ -153,7 +155,9 @@ class LocationHost(
         var lastBeat = 0L
         try {
             while (true) {
-                if (!sharing.value || fp !in settings.remoteAllowed.value || !hasPermission()) {
+                if (!sharing.value || fp !in settings.locationAllowed.value || !hasPermission() ||
+                    !OwnerAlerts.canNotify(context, CHANNEL)
+                ) {
                     conn.send(jsonOf("t" to "loc_end", "reason" to "stopped"))
                     return
                 }

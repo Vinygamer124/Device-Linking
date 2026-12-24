@@ -10,6 +10,9 @@ data class AppSettings(
     val deviceName: String,
     /** 0 = không giới hạn (dùng phần trống). */
     val quotaBytes: Long,
+    /** Tối đa mỗi máy đã ghép được lưu trên máy này; 0 = không giới hạn. */
+    val perDeviceQuotaBytes: Long,
+    val appLock: Boolean,
     val autoConnect: Boolean,
     /** Dùng ở Giai đoạn 6 để bật Foreground Service. */
     val backgroundService: Boolean,
@@ -59,6 +62,23 @@ class SettingsStore(context: Context) {
     }
 
     fun clearRemoteAllowed() = saveRemoteAllowed(emptySet())
+
+    private val _locationAllowed = MutableStateFlow(prefs.getStringSet(KEY_LOC_ALLOWED, null).orEmpty().toSet())
+
+    /** Thiết bị được xem vị trí: danh sách RIÊNG, không kéo theo từ quyền điều khiển. Mặc định rỗng. */
+    val locationAllowed: StateFlow<Set<String>> = _locationAllowed
+
+    fun setLocationAllowed(fingerprint: String, allowed: Boolean) {
+        val next = if (allowed) _locationAllowed.value + fingerprint else _locationAllowed.value - fingerprint
+        saveLocationAllowed(next)
+    }
+
+    fun clearLocationAllowed() = saveLocationAllowed(emptySet())
+
+    private fun saveLocationAllowed(next: Set<String>) {
+        prefs.edit().putStringSet(KEY_LOC_ALLOWED, HashSet(next)).apply()
+        _locationAllowed.value = next
+    }
 
     private val _remoteQuality = MutableStateFlow(prefs.getString(KEY_RC_QUALITY, "auto") ?: "auto")
 
@@ -185,6 +205,8 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString(KEY_NAME, next.deviceName)
             .putLong(KEY_QUOTA, next.quotaBytes)
+            .putLong(KEY_PEER_QUOTA, next.perDeviceQuotaBytes)
+            .putBoolean(KEY_APP_LOCK, next.appLock)
             .putBoolean(KEY_AUTO, next.autoConnect)
             .putBoolean(KEY_BG, next.backgroundService)
             .putBoolean(KEY_CONFIRM, next.confirmPairing)
@@ -200,6 +222,8 @@ class SettingsStore(context: Context) {
     private fun load() = AppSettings(
         deviceName = prefs.getString(KEY_NAME, null) ?: Build.MODEL,
         quotaBytes = prefs.getLong(KEY_QUOTA, 0L),
+        perDeviceQuotaBytes = prefs.getLong(KEY_PEER_QUOTA, 0L),
+        appLock = prefs.getBoolean(KEY_APP_LOCK, false),
         autoConnect = prefs.getBoolean(KEY_AUTO, true),
         backgroundService = prefs.getBoolean(KEY_BG, false),
         confirmPairing = prefs.getBoolean(KEY_CONFIRM, true),
@@ -247,6 +271,9 @@ class SettingsStore(context: Context) {
         const val KEY_ID = "device_id"
         const val KEY_NAME = "device_name"
         const val KEY_QUOTA = "quota_bytes"
+        const val KEY_PEER_QUOTA = "peer_quota_bytes"
+        const val KEY_APP_LOCK = "app_lock"
+        const val KEY_LOC_ALLOWED = "location_allowed"
         const val KEY_AUTO = "auto_connect"
         const val KEY_BG = "background_service"
         const val KEY_CONFIRM = "confirm_pairing"

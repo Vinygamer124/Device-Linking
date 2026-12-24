@@ -14,6 +14,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext as WdsApplication
+        // Khởi động lại máy thì ngừng chia sẻ vị trí; chủ máy phải tự bật lại.
+        app.container.locationHost.setSharing(false)
         if (app.container.settings.settings.value.backgroundService) {
             ServiceController.startService(context.applicationContext)
         }

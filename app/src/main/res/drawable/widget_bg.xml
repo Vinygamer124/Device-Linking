@@ -1,10 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nền widget kiểu Liquid Glass: bo tròn lớn, dải màu rất nhẹ từ trên xuống, viền mảnh sáng ở mép trên. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="26dp" />
-    <gradient
-        android:angle="270"
-        android:startColor="@color/widget_bg_top"
-        android:endColor="@color/widget_bg_bottom" />
-    <stroke android:width="0.75dp" android:color="@color/widget_edge_lo" />
-</shape>
+<!-- Nền widget kính lỏng: lớp kính trong mờ, ánh sáng loé ở góc trên trái, phản chiếu ở đáy và viền sáng.
+     RemoteViews không làm mờ được hình nền phía sau nên độ trong được giữ vừa đủ để chữ vẫn đọc được. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:angle="315" android:startColor="@color/widget_bg_top"
+                android:centerColor="@color/widget_bg_mid" android:endColor="@color/widget_bg_bottom" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:type="radial" android:centerX="0.15" android:centerY="0" android:gradientRadius="180dp"
+                android:startColor="@color/widget_glare" android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:angle="90" android:startColor="@color/widget_reflect"
+                android:centerColor="#00FFFFFF" android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <stroke android:width="1.5dp" android:color="@color/widget_edge_hi" />
+        </shape>
+    </item>
+    <item android:left="1.5dp" android:top="1.5dp" android:right="1.5dp" android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26.5dp" />
+            <stroke android:width="0.75dp" android:color="@color/widget_edge_lo" />
+        </shape>
+    </item>
+</layer-list>

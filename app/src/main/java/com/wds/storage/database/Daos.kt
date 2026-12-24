@@ -162,6 +162,9 @@ interface BlobDao {
     @Query("SELECT COALESCE(SUM(size), 0) FROM stored_blobs")
     suspend fun totalReserved(): Long
 
+    @Query("SELECT COALESCE(SUM(size), 0) FROM stored_blobs WHERE ownerFingerprint = :fp")
+    suspend fun reservedBy(fp: String): Long
+
     @Query("SELECT * FROM stored_blobs WHERE complete = 0")
     suspend fun incomplete(): List<StoredBlobEntity>
 
@@ -230,6 +233,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE deviceId = :deviceId")
     suspend fun clear(deviceId: String)
+
+    @Query("DELETE FROM messages")
+    suspend fun clearAll()
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun delete(id: String)

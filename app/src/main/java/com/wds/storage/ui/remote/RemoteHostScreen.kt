@@ -122,12 +122,16 @@ class RemoteHostViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setAllowed(fingerprint: String, on: Boolean) = c.settings.setRemoteAllowed(fingerprint, on)
+    val locationAllowed: StateFlow<Set<String>> = c.settings.locationAllowed
+    fun setLocationAllowed(fingerprint: String, on: Boolean) = c.settings.setLocationAllowed(fingerprint, on)
 }
 
 /** Màn hình trên máy BỊ điều khiển: bật trợ năng, bật ghi màn hình, chọn thiết bị nào được điều khiển. */
 @Composable
 fun RemoteHostScreen(onBack: () -> Unit) {
     val vm: RemoteHostViewModel = appViewModel()
+    val consentToGrant = com.wds.storage.ui.common.rememberOwnerConsent()
+    val locAllowed by vm.locationAllowed.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val devices by vm.devices.collectAsStateWithLifecycle()
     val allowed by vm.allowed.collectAsStateWithLifecycle()
@@ -320,7 +324,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             WdsSwitch(
                 checked = privOn,
                 enabled = privOn || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
-                onCheckedChange = { vm.setPriv(it) },
+                onCheckedChange = { on -> if (on) consentToGrant { vm.setPriv(true) } else vm.setPriv(false) },
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -332,7 +336,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             WdsSwitch(
                 checked = privScreenOff,
                 enabled = privScreenOff || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
-                onCheckedChange = { vm.setPrivScreenOff(it) },
+                onCheckedChange = { on -> if (on) consentToGrant { vm.setPrivScreenOff(true) } else vm.setPrivScreenOff(false) },
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -344,7 +348,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             WdsSwitch(
                 checked = privAutoCapture,
                 enabled = privAutoCapture || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
-                onCheckedChange = { vm.setPrivAutoCapture(it) },
+                onCheckedChange = { on -> if (on) consentToGrant { vm.setPrivAutoCapture(true) } else vm.setPrivAutoCapture(false) },
             )
         }
         Text(
@@ -368,7 +372,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             WdsSwitch(
                 checked = privTouchLock,
                 enabled = privTouchLock || privState == PrivState.IDLE || privState == PrivState.READY || privState == PrivState.CONNECTING,
-                onCheckedChange = { vm.setPrivTouchLock(it) },
+                onCheckedChange = { on -> if (on) consentToGrant { vm.setPrivTouchLock(true) } else vm.setPrivTouchLock(false) },
             )
         }
         if (touchIsLocked) Text(
@@ -392,7 +396,7 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                 Modifier.weight(1f),
                 color = if (tree) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            WdsSwitch(checked = tree, enabled = accessibility, onCheckedChange = { vm.setTree(it) })
+            WdsSwitch(checked = tree, enabled = accessibility, onCheckedChange = { on -> if (on) consentToGrant { vm.setTree(true) } else vm.setTree(false) })
         }
         Text(
             Loc.t(R.string.no_recording_and_no_screen_recording),
@@ -409,8 +413,10 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             )
             WdsSwitch(checked = locSharing, onCheckedChange = { on ->
                 if (!on) vm.setLocationSharing(false)
-                else if (vm.hasLocationPermission()) vm.setLocationSharing(true)
-                else askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                else consentToGrant {
+                    if (vm.hasLocationPermission()) vm.setLocationSharing(true)
+                    else askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
             })
         }
         if (locSharing && !bgLocation) {
@@ -430,6 +436,18 @@ fun RemoteHostScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        devices.forEach { d ->
+            val fp = d.fingerprint ?: return@forEach
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(Loc.t(R.string.can_view_location, d.name), Modifier.weight(1f))
+                WdsSwitch(
+                    checked = fp in locAllowed,
+                    onCheckedChange = { on ->
+                        if (on) consentToGrant { vm.setLocationAllowed(fp, true) } else vm.setLocationAllowed(fp, false)
+                    },
+                )
+            }
+        }
         locViewer?.let {
             ViewerBanner(Loc.t(R.string.location_being_viewed_by), it)
         }
@@ -447,7 +465,10 @@ fun RemoteHostScreen(onBack: () -> Unit) {
             val fp = d.fingerprint ?: return@forEach
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.name, Modifier.weight(1f))
-                WdsSwitch(checked = fp in allowed, onCheckedChange = { vm.setAllowed(fp, it) })
+                WdsSwitch(
+                    checked = fp in allowed,
+                    onCheckedChange = { on -> if (on) consentToGrant { vm.setAllowed(fp, true) } else vm.setAllowed(fp, false) },
+                )
             }
         }
         Text(

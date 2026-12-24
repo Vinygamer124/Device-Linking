@@ -823,6 +823,7 @@ class TransferEngine(
     }
 
     private fun blobMessage(code: String) = when (code) {
+        "peer_quota" -> Loc.t(R.string.peer_quota_reached)
         "no_space" -> Loc.t(R.string.the_target_device_doesn_t_have)
         "forbidden" -> Loc.t(R.string.the_storage_device_refused_the_blob)
         "hash_mismatch" -> Loc.t(R.string.sha_256_mismatch_the_data_was)

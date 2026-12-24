@@ -220,6 +220,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
     var name by remember { mutableStateOf(s.deviceName) }
     var quota by remember { mutableStateOf(if (s.quotaBytes > 0) (s.quotaBytes / GB).toString() else "") }
     LaunchedEffect(s.deviceName) { name = s.deviceName }
+    var peerQuota by remember { mutableStateOf(if (s.perDeviceQuotaBytes > 0) (s.perDeviceQuotaBytes / GB).toString() else "") }
     var confirmRemoveAll by remember { mutableStateOf(false) }
     if (confirmRemoveAll) {
         ConfirmWithPin(
@@ -318,6 +319,18 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        peerQuota,
+                        { v ->
+                            val digits = v.filter(Char::isDigit).take(6)
+                            peerQuota = digits
+                            vm.update { cur -> cur.copy(perDeviceQuotaBytes = (digits.toLongOrNull() ?: 0L) * GB) }
+                        },
+                        label = { Text(Loc.t(R.string.per_device_limit_gb)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             UnrestrictedCard(s.backgroundService) { v -> vm.update { it.copy(backgroundService = v) } }
@@ -372,6 +385,7 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     ToggleRow(Loc.t(R.string.ask_for_confirmation_when_a_device), s.confirmPairing) { v ->
                         vm.update { it.copy(confirmPairing = v) }
                     }
+                    AppLockRow(s.appLock) { v -> vm.update { it.copy(appLock = v) } }
                     PinSection()
                 }
             }
@@ -400,6 +414,25 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
             }
         }
     }
+}
+
+/** Bật hay tắt đều phải xác thực bằng khoá màn hình của máy. */
+@Composable
+private fun AppLockRow(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    var wanted by rememberSaveable { mutableStateOf(enabled) }
+    val auth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) {
+            com.wds.storage.security.AppLock.markUnlocked()
+            onChange(wanted)
+        }
+    }
+    val intent = com.wds.storage.security.AppLock.credentialIntent(ctx)
+    ToggleRow(Loc.t(R.string.app_lock), enabled, enabled = intent != null) { v ->
+        wanted = v
+        intent?.let(auth::launch)
+    }
+    if (intent == null) Text(Loc.t(R.string.app_lock_needs_screen_lock), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

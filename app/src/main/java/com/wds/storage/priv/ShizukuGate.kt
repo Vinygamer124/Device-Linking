@@ -128,6 +128,15 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     fun start() {
         if (started) return
         started = true
+        // Lối thoát cho người đang cầm máy: bấm nút nguồn là mở khoá cảm ứng.
+        app.registerReceiver(
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    if (touchLocked.value) setTouchLock(false) { _, _ -> }
+                }
+            },
+            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+        )
         Shizuku.addBinderReceivedListenerSticky(onBinder)
         Shizuku.addBinderDeadListener(onDead)
         Shizuku.addRequestPermissionResultListener(onPermission)
@@ -374,7 +383,7 @@ class ShizukuGate(private val app: Context, private val settings: SettingsStore)
     private companion object {
         const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
         const val REQ_CODE = 4242
-        const val SERVICE_VERSION = 5 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
+        const val SERVICE_VERSION = 6 // tăng khi đổi IPrivService để Shizuku dựng lại tiến trình
         const val LEASE_BEAT_MS = 5_000L
     }
 }

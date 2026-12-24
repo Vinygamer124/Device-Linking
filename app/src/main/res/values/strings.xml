@@ -280,7 +280,7 @@
     <string name="let_a_paired_device_see_this">Let a paired device see this device\'s screen and control it by touch. Three things are needed: accessibility turned on (or Shizuku touch enabled below), screen recording running, and that device being on the allowed list. You can stop at any time.</string>
     <string name="let_other_devices_control_this_device">Let other devices control this device</string>
     <string name="let_other_devices_control_this_one">Let other devices control this one</string>
-    <string name="let_the_devices_in_the_list">Let the devices in the list below see this device\'s location on a map. Locating only runs while they have the \"View location\" screen open and stops as soon as they leave; this device shows a notification while someone is viewing. The switch turns itself off when the app restarts. For stable tracking with the screen off, turn on \"unrestricted\" (background running) for the app.</string>
+    <string name="let_the_devices_in_the_list">Let the devices in the list below see this device\'s location on a map. Locating only runs while they have the \"View location\" screen open and stops as soon as they leave; this device shows a notification while someone is viewing. The switch turns itself off when the phone restarts. For stable tracking with the screen off, turn on \"unrestricted\" (background running) for the app.</string>
     <string name="light">Light</string>
     <string name="light_2">Light</string>
     <string name="list_view">List view</string>
@@ -746,4 +746,19 @@
     <string name="reduce_motion_hint">Turns off bouncing, stretching and sliding effects.</string>
     <string name="more_accessibility">More in Accessibility Settings…</string>
     <string name="only_owner_can_delete">Only the sender can delete</string>
+    <string name="per_device_limit_gb">Limit per paired device (GB, empty = unlimited)</string>
+    <string name="peer_quota_reached">This device has reached its storage limit on the target device</string>
+    <string name="app_lock">Lock app with fingerprint / screen lock</string>
+    <string name="app_lock_needs_screen_lock">Set a screen lock on this phone to use app lock</string>
+    <string name="app_locked_open_first">Device Linking is locked. Open the app to unlock.</string>
+    <string name="other_device_notifications_off">The other device has notifications turned off, so it can\'t be viewed.</string>
+    <string name="access_reminder_title">Other devices have access to this phone</string>
+    <string name="access_reminder_text">%1$s can control this phone or see its location. Open the app to review or remove access.</string>
+    <string name="consent_needs_screen_lock">Set a screen lock first. Granting access requires it.</string>
+    <string name="can_view_location">%1$s can see location</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_blue">Blue</string>
+    <string name="app_icon_dark">Dark</string>
+    <string name="app_icon_clear">Clear</string>
+    <string name="app_icon_hint">Changing the icon may remove the shortcut from your home screen; add it again from the app list.</string>
 </resources>

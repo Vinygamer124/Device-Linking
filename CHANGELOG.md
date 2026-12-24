@@ -1,6 +1,14 @@
 # Changelog
 
 ## Chưa phát hành
+- Widget màn hình chính: nền kính lỏng trong mờ, viền sáng (sáng và tối).
+- Biểu tượng mới kiểu kính lỏng; đổi giữa Xanh (mặc định), Tối và Kính trong ở Cài đặt → Giao diện.
+- Quay bằng Shizuku (Android 13+): tắt loa máy bị điều khiển không còn làm mất tiếng bên xem.
+- Chống lạm dụng: cấp quyền phải qua khoá màn hình; tắt thông báo thì không ai xem được; nhắc hằng ngày máy nào đang có quyền; bấm nút nguồn mở khoá cảm ứng.
+- Quyền xem vị trí tách khỏi quyền điều khiển (cần cấp lại). Khởi động lại máy thì tắt chia sẻ vị trí. Huỷ ghép nối xoá tin nhắn.
+- Thêm giới hạn dung lượng cho mỗi máy đã ghép (mặc định không giới hạn).
+- Thêm tuỳ chọn khoá ứng dụng bằng vân tay / khoá màn hình.
+- Bảo mật: ghép nối bằng PIN yêu cầu chủ máy nhập mã hiện trên máy xin ghép; trước đây một app giả mạo trong cùng mạng có thể tự ghép nối. Cần cập nhật cả hai máy.
 - Sửa: app thoát (tràn ngăn xếp) khi chuyển tab trên Android 13 trở lên.
 - Trình xem ảnh/video: vuốt trái phải để chuyển tệp, bỏ nút chuyển; ảnh dùng chung thanh trên kính lỏng với video.
 - Sửa: để trống PIN rồi bấm xoá làm app thoát.

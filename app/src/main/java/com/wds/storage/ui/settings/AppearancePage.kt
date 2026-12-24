@@ -7,6 +7,9 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -74,6 +77,10 @@ fun AppearancePage(onClose: () -> Unit) {
             })
         }
         Footnote(Loc.t(R.string.appearance_automatic_hint))
+
+        SectionLabel(Loc.t(R.string.app_icon))
+        GlassGroup { AppIconPicker() }
+        Footnote(Loc.t(R.string.app_icon_hint))
 
         GlassGroup {
             val o = GlassConfig.OPACITY
@@ -202,6 +209,40 @@ private fun ValueChevron(value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(value, color = Ios.colors.secondaryLabel)
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Ios.colors.tertiaryLabel)
+    }
+}
+
+@Composable
+private fun AppIconPicker() {
+    val ctx = LocalContext.current
+    var selected by remember { mutableStateOf(AppIcon.current(ctx)) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        AppIcon.entries.forEach { icon ->
+            val on = icon == selected
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).selectable(selected = on, role = Role.RadioButton) {
+                    if (!on) runCatching { AppIcon.set(ctx, icon) }.onSuccess { selected = icon }
+                }.padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Lớp adaptive icon rộng 108, launcher chỉ hiện 72 ở giữa nên phóng 1,5 lần rồi cắt.
+                Box(Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Image(painterResource(icon.background), contentDescription = null, Modifier.requiredSize(90.dp))
+                    Image(painterResource(icon.foreground), contentDescription = null, Modifier.requiredSize(90.dp))
+                }
+                Text(Loc.t(icon.label))
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape).then(
+                        if (on) Modifier.background(Ios.colors.blue)
+                        else Modifier.border(BorderStroke(1.5.dp, Ios.colors.tertiaryLabel), CircleShape),
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = Ios.colors.onAccent, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
     }
 }
 

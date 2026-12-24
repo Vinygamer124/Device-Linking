@@ -52,6 +52,8 @@ class BlobStore(
     private val dao: BlobDao,
     /** Dung lượng còn có thể giữ chỗ (đã trừ phần đã giữ). */
     private val freeBytes: suspend () -> Long,
+    /** Hạn mức cho một chủ sở hữu; <= 0 là không giới hạn. */
+    private val ownerLimit: (String) -> Long = { 0L },
 ) {
     private val mutex = Mutex()
 
@@ -68,6 +70,13 @@ class BlobStore(
     private val slots = java.util.concurrent.ConcurrentHashMap<String, Slot>()
 
     init { dir.mkdirs() }
+
+    /** Gọi trong [mutex], trước khi giữ chỗ blob mới. */
+    private suspend fun requireSpace(owner: String, size: Long) {
+        val limit = ownerLimit(owner)
+        if (limit > 0 && size > limit - dao.reservedBy(owner)) throw BlobException("peer_quota")
+        if (size > freeBytes()) throw BlobException("no_space")
+    }
 
     private fun requireId(id: String) {
         if (!ID.matches(id)) throw BlobException("bad_id")
@@ -102,7 +111,7 @@ class BlobStore(
                 if (existing.size != size) throw BlobException("size_mismatch")
                 dao.upsert(existing.copy(delegateFingerprint = delegateFp))
             } else {
-                if (size > freeBytes()) throw BlobException("no_space")
+                requireSpace(owner, size)
                 dao.upsert(
                     StoredBlobEntity(
                         id, owner, size, expectedSha256, false, System.currentTimeMillis(), claimHash, delegateFp,
@@ -125,7 +134,7 @@ class BlobStore(
                 if (existing.size != size) throw BlobException("size_mismatch")
                 existing
             } else {
-                if (size > freeBytes()) throw BlobException("no_space")
+                requireSpace(caller, size)
                 StoredBlobEntity(id, caller, size, "", false, System.currentTimeMillis(), claimHash).also { dao.upsert(it) }
             }
             if (!r.complete) slots.put(id, slot)?.abort() // thay thế bên ghi cũ (nếu có)

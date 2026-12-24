@@ -280,7 +280,7 @@
     <string name="let_a_paired_device_see_this">Cho một thiết bị đã ghép nối xem màn hình máy này và điều khiển bằng cảm ứng. Cần đủ ba thứ: trợ năng đang bật (hoặc bật cảm ứng Shizuku ở bên dưới), đang ghi màn hình, và thiết bị đó nằm trong danh sách được phép. Bạn dừng được bất cứ lúc nào.</string>
     <string name="let_other_devices_control_this_device">Cho thiết bị khác điều khiển máy này</string>
     <string name="let_other_devices_control_this_one">Cho thiết bị khác điều khiển</string>
-    <string name="let_the_devices_in_the_list">Cho thiết bị trong danh sách bên dưới xem vị trí máy này trên bản đồ. Định vị chỉ chạy lúc họ đang mở màn hình \"Xem vị trí\" và tắt ngay khi họ thoát; máy hiện thông báo trong lúc có người xem. Công tắc tự tắt khi khởi động lại app. Muốn theo dõi ổn định khi tắt màn hình, nên bật \"không hạn chế\" (chạy nền) cho app.</string>
+    <string name="let_the_devices_in_the_list">Cho thiết bị trong danh sách bên dưới xem vị trí máy này trên bản đồ. Định vị chỉ chạy lúc họ đang mở màn hình \"Xem vị trí\" và tắt ngay khi họ thoát; máy hiện thông báo trong lúc có người xem. Công tắc tự tắt khi khởi động lại điện thoại. Muốn theo dõi ổn định khi tắt màn hình, nên bật \"không hạn chế\" (chạy nền) cho app.</string>
     <string name="light">Nhẹ</string>
     <string name="light_2">Sáng</string>
     <string name="list_view">Xem dạng danh sách</string>
@@ -746,4 +746,19 @@
     <string name="reduce_motion_hint">Tắt các hiệu ứng nảy, co giãn và trượt.</string>
     <string name="more_accessibility">Thêm trong cài đặt Trợ năng…</string>
     <string name="only_owner_can_delete">Chỉ máy gửi được xoá</string>
+    <string name="per_device_limit_gb">Giới hạn mỗi máy đã ghép (GB, trống = không giới hạn)</string>
+    <string name="peer_quota_reached">Máy này đã đạt giới hạn lưu trữ trên máy đích</string>
+    <string name="app_lock">Khoá ứng dụng bằng vân tay / khoá màn hình</string>
+    <string name="app_lock_needs_screen_lock">Hãy đặt khoá màn hình cho điện thoại để dùng khoá ứng dụng</string>
+    <string name="app_locked_open_first">Device Linking đang khoá. Mở ứng dụng để mở khoá.</string>
+    <string name="other_device_notifications_off">Máy kia đang tắt thông báo nên không thể xem.</string>
+    <string name="access_reminder_title">Máy khác đang có quyền với điện thoại này</string>
+    <string name="access_reminder_text">%1$s có thể điều khiển hoặc xem vị trí máy này. Mở ứng dụng để xem lại hoặc thu hồi quyền.</string>
+    <string name="consent_needs_screen_lock">Hãy đặt khoá màn hình trước. Cấp quyền cần xác thực.</string>
+    <string name="can_view_location">%1$s được xem vị trí</string>
+    <string name="app_icon">Biểu tượng ứng dụng</string>
+    <string name="app_icon_blue">Xanh</string>
+    <string name="app_icon_dark">Tối</string>
+    <string name="app_icon_clear">Kính trong</string>
+    <string name="app_icon_hint">Đổi biểu tượng có thể làm lối tắt trên màn hình chính biến mất; hãy thêm lại từ danh sách ứng dụng.</string>
 </resources>

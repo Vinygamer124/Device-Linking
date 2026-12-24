@@ -289,6 +289,7 @@ class RemoteControlViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private fun describeDenied(code: String): String = when (code) {
+        "notifications_off" -> Loc.t(R.string.other_device_notifications_off)
         "not_allowed" -> Loc.t(R.string.the_other_device_hasn_t_allowed_4)
         "not_sharing" -> Loc.t(R.string.the_other_device_hasn_t_turned_2)
         "no_accessibility" -> Loc.t(R.string.the_other_device_hasn_t_enabled_3)

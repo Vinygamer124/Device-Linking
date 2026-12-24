@@ -1,5 +1,6 @@
 package com.wds.storage.remote
 
+import com.wds.storage.security.OwnerAlerts
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -105,6 +106,7 @@ class RemoteControlHost(
         val auto = existing == null && priv.mirrorService() != null
         val reason = when {
             controllerFp !in settings.remoteAllowed.value -> "not_allowed"
+            !OwnerAlerts.canNotify(appCtx) -> "notifications_off"
             existing == null && !auto -> "not_sharing"
             svc == null && priv.input() == null -> "no_accessibility"
             else -> null
@@ -209,6 +211,7 @@ class RemoteControlHost(
         val svc = RemoteAccessibilityService.instance
         val reason = when {
             controllerFp !in settings.remoteAllowed.value -> "not_allowed"
+            !OwnerAlerts.canNotify(appCtx) -> "notifications_off"
             !treeSharing.value -> "tree_off"
             svc == null -> "no_accessibility"
             else -> null
@@ -250,7 +253,7 @@ class RemoteControlHost(
         var lastSentAt = SystemClock.uptimeMillis()
         try {
             while (true) {
-                if (!treeSharing.value || fp !in settings.remoteAllowed.value || RemoteAccessibilityService.instance == null) {
+                if (!treeSharing.value || fp !in settings.remoteAllowed.value || RemoteAccessibilityService.instance == null || !OwnerAlerts.canNotify(appCtx)) {
                     sendPacket(conn, Rc.PKT_END, "capture_stopped")
                     return
                 }
@@ -731,6 +734,7 @@ class RemoteControlHost(
     suspend fun setScreenFromPeer(fp: String, off: Boolean): JSONObject {
         fun deny(reason: String) = jsonOf("t" to "screen_state", "ok" to false, "reason" to reason)
         if (fp !in settings.remoteAllowed.value) return deny("not_allowed")
+        if (!OwnerAlerts.canNotify(appCtx)) return deny("notifications_off")
         if (off) {
             val a11y = RemoteAccessibilityService.instance
             if (ScreenLockAdmin.isActive(appCtx)) {

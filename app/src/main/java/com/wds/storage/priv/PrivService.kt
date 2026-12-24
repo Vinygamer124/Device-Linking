@@ -219,13 +219,16 @@ class PrivService : IPrivService.Stub() {
         if (sink == null) return 15
         synchronized(audioLock) {
             stopAudioLocked()
-            val rec = createSubmixRecord()
+            // Ưu tiên bắt luồng phát của ứng dụng: không phụ thuộc âm lượng máy. REMOTE_SUBMIX chỉ là đường lùi,
+            // vì âm lượng máy bằng 0 thì bên xem cũng mất tiếng.
+            val rec = createPolicyRecord() ?: createSubmixRecord()
             if (rec == null) {
                 runCatching { sink.close() }
                 return 13
             }
             if (rec.state != android.media.AudioRecord.STATE_INITIALIZED) {
                 runCatching { rec.release() }
+                unregisterAudioPolicy()
                 runCatching { sink.close() }
                 return 14
             }
@@ -264,9 +267,88 @@ class PrivService : IPrivService.Stub() {
             runCatching { r.release() }
         }
         audioRec = null
+        unregisterAudioPolicy()
         runCatching { audioOut?.close() }
         audioOut = null
         audioThread = null
+    }
+
+    private var audioPolicy: Any? = null
+
+    /**
+     * Android 13+: bắt âm thanh bằng AudioPolicy (cách của scrcpy `--audio-source=playback --audio-dup`, Apache-2.0).
+     * Lấy từ luồng phát TRƯỚC âm lượng máy nên tắt loa máy này bên xem vẫn nghe; LOOP_BACK_RENDER để loa vẫn phát bình thường.
+     * Toàn API ẩn nên gọi bằng reflection; lỗi (kể cả máy cũ hơn) thì trả null để dùng REMOTE_SUBMIX.
+     */
+    @android.annotation.SuppressLint("PrivateApi")
+    private fun createPolicyRecord(): android.media.AudioRecord? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        return try {
+            val int = Int::class.javaPrimitiveType
+            val ruleCls = Class.forName("android.media.audiopolicy.AudioMixingRule")
+            val ruleBuilderCls = Class.forName("android.media.audiopolicy.AudioMixingRule\$Builder")
+            val ruleBuilder = ruleBuilderCls.getConstructor().newInstance()
+            ruleBuilderCls.getMethod("setTargetMixRole", int)
+                .invoke(ruleBuilder, ruleCls.getField("MIX_ROLE_PLAYERS").getInt(null))
+            val matchUsage = ruleCls.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
+            val addRule = ruleBuilderCls.getMethod("addMixRule", int, Any::class.java)
+            for (usage in intArrayOf(
+                android.media.AudioAttributes.USAGE_MEDIA,
+                android.media.AudioAttributes.USAGE_GAME,
+                android.media.AudioAttributes.USAGE_UNKNOWN,
+                android.media.AudioAttributes.USAGE_ALARM,
+                android.media.AudioAttributes.USAGE_NOTIFICATION,
+                android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+                android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT,
+                android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY,
+                android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+                android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION,
+                android.media.AudioAttributes.USAGE_ASSISTANT,
+            )) {
+                val attrs = android.media.AudioAttributes.Builder().setUsage(usage).build()
+                addRule.invoke(ruleBuilder, matchUsage, attrs)
+            }
+            val rule = ruleBuilderCls.getMethod("build").invoke(ruleBuilder)
+
+            val mixCls = Class.forName("android.media.audiopolicy.AudioMix")
+            val mixBuilderCls = Class.forName("android.media.audiopolicy.AudioMix\$Builder")
+            val mixBuilder = mixBuilderCls.getConstructor(ruleCls).newInstance(rule)
+            val fmt = android.media.AudioFormat.Builder()
+                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(AUDIO_RATE)
+                .setChannelMask(android.media.AudioFormat.CHANNEL_IN_STEREO)
+                .build()
+            mixBuilderCls.getMethod("setFormat", android.media.AudioFormat::class.java).invoke(mixBuilder, fmt)
+            mixBuilderCls.getMethod("setRouteFlags", int).invoke(mixBuilder, ROUTE_FLAG_LOOP_BACK_RENDER)
+            val mix = mixBuilderCls.getMethod("build").invoke(mixBuilder)
+
+            val policyCls = Class.forName("android.media.audiopolicy.AudioPolicy")
+            val policyBuilderCls = Class.forName("android.media.audiopolicy.AudioPolicy\$Builder")
+            val policyBuilder = policyBuilderCls.getConstructor(Context::class.java).newInstance(ShellContext())
+            policyBuilderCls.getMethod("addMix", mixCls).invoke(policyBuilder, mix)
+            val policy = policyBuilderCls.getMethod("build").invoke(policyBuilder)
+
+            val register = android.media.AudioManager::class.java.getDeclaredMethod("registerAudioPolicyStatic", policyCls)
+                .apply { isAccessible = true }
+            if (register.invoke(null, policy) != 0) return null
+            audioPolicy = policy
+            policyCls.getMethod("createAudioRecordSink", mixCls).invoke(policy, mix) as android.media.AudioRecord
+        } catch (t: Throwable) {
+            android.util.Log.w("PrivService", "audio policy capture unavailable", t)
+            unregisterAudioPolicy() // đăng ký rồi mà tạo AudioRecord lỗi thì phải gỡ, kẻo loa bị ảnh hưởng
+            null
+        }
+    }
+
+    private fun unregisterAudioPolicy() {
+        val policy = audioPolicy ?: return
+        audioPolicy = null
+        runCatching {
+            android.media.AudioManager::class.java
+                .getDeclaredMethod("unregisterAudioPolicyAsyncStatic", policy.javaClass)
+                .apply { isAccessible = true }
+                .invoke(null, policy)
+        }
     }
 
     /**
@@ -738,6 +820,7 @@ class PrivService : IPrivService.Stub() {
         const val LEASE_MS = 15_000L
         const val TOUCH_LEASE_MS = 20_000L
         const val MIRROR_LEASE_MS = 15_000L
+        const val ROUTE_FLAG_LOOP_BACK_RENDER = 3 // AudioMix: RENDER | LOOP_BACK (ẩn)
         const val REMOTE_SUBMIX = 8 // MediaRecorder.AudioSource.REMOTE_SUBMIX (ẩn)
         const val AUDIO_RATE = 48_000
         const val AUDIO_CHUNK = 4096

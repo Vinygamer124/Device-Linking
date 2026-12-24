@@ -1,9 +1,9 @@
 package com.wds.storage.security
 
-import android.util.Base64
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -37,8 +37,8 @@ object Crypto {
 
     fun equal(a: ByteArray, b: ByteArray): Boolean = MessageDigest.isEqual(a, b)
 
-    fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP or Base64.URL_SAFE)
-    fun unb64(s: String): ByteArray = Base64.decode(s, Base64.NO_WRAP or Base64.URL_SAFE)
+    fun b64(b: ByteArray): String = Base64.getUrlEncoder().encodeToString(b)
+    fun unb64(s: String): ByteArray = Base64.getUrlDecoder().decode(s)
 
     /** Cam kết của bên chủ (host) trong giao thức PIN: khóa Na trước khi biết Nb. */
     fun pinCommit(na: ByteArray, fpHost: String, fpClient: String): ByteArray =
@@ -47,6 +47,13 @@ object Crypto {
     /** Mã 6 chữ số hiển thị trên máy chủ và do người dùng nhập vào máy kia. */
     fun pinCode(fpHost: String, fpClient: String, na: ByteArray, nb: ByteArray): String {
         val h = sha256(str("WDS-SAS"), str(fpHost), str(fpClient), na, nb)
+        val v = ByteBuffer.wrap(h).int.toLong() and 0xFFFFFFFFL
+        return "%06d".format(v % 1_000_000L)
+    }
+
+    /** Mã 6 chữ số chiều ngược: hiển thị trên máy xin ghép, chủ máy nhập vào máy chủ. */
+    fun pinReverseCode(fpHost: String, fpClient: String, na: ByteArray, nb: ByteArray): String {
+        val h = sha256(str("WDS-SAS-REV"), str(fpHost), str(fpClient), na, nb)
         val v = ByteBuffer.wrap(h).int.toLong() and 0xFFFFFFFFL
         return "%06d".format(v % 1_000_000L)
     }

@@ -46,7 +46,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
             .add(Root.COLUMN_SUMMARY, Loc.t(R.string.files_on_paired_devices))
             .add(Root.COLUMN_DOCUMENT_ID, DOC_ROOT)
             .add(Root.COLUMN_MIME_TYPES, "*/*")
-            .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+            .add(Root.COLUMN_ICON, R.mipmap.ic_launcher_blue)
         return c
     }
 
@@ -71,6 +71,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
     }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
+        if (com.wds.storage.security.AppLock.isLocked(context!!)) throw FileNotFoundException(Loc.t(R.string.app_locked_open_first))
         val c = MatrixCursor(projection ?: DEFAULT_DOC_PROJECTION)
         val stored = runBlocking(Dispatchers.IO) { container.fileDao.stored() }
         when {
@@ -91,6 +92,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
     }
 
     override fun querySearchDocuments(rootId: String, query: String, projection: Array<out String>?): Cursor {
+        if (com.wds.storage.security.AppLock.isLocked(context!!)) throw FileNotFoundException(Loc.t(R.string.app_locked_open_first))
         val c = MatrixCursor(projection ?: DEFAULT_DOC_PROJECTION)
         // FileDao.search dùng LIKE ... ESCAPE '\': thoát các ký tự đặc biệt để người dùng gõ % hay _ vẫn tìm đúng chữ đó.
         val q = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -109,6 +111,7 @@ class WdsDocumentsProvider : DocumentsProvider() {
     }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
+        if (com.wds.storage.security.AppLock.isLocked(context!!)) throw FileNotFoundException(Loc.t(R.string.app_locked_open_first))
         // Chỉ đọc: kho tệp là của chủ máy, app khác không được sửa hay ghi đè.
         if (mode.any { it == 'w' || it == 'a' }) throw SecurityException(Loc.t(R.string.the_device_linking_file_store_is))
         if (!documentId.startsWith(FILE_PREFIX)) throw FileNotFoundException(Loc.t(R.string.this_is_a_folder))

@@ -79,6 +79,7 @@ sealed interface ClientState {
     data object Idle : ClientState
     data class Working(val text: String) : ClientState
     data class NeedCode(val deviceName: String) : ClientState
+    data class ShowCode(val deviceName: String, val code: String) : ClientState
     data class Done(val deviceName: String) : ClientState
     data class Error(val text: String) : ClientState
 }
@@ -102,6 +103,8 @@ class PairViewModel(c: AppContainer) : ViewModel() {
     fun stopHosting() = pairing.stopHosting()
     fun respondConfirm(accept: Boolean) = pairing.respondConfirm(accept)
 
+    fun submitPeerCode(code: String?) = pairing.submitPeerCode(code)
+
     fun onScanned(text: String) {
         viewModelScope.launch {
             client.value = ClientState.Working(Loc.t(R.string.pairing))
@@ -117,12 +120,16 @@ class PairViewModel(c: AppContainer) : ViewModel() {
     fun pairPin(dev: DiscoveredDevice) {
         viewModelScope.launch {
             client.value = ClientState.Working(Loc.t(R.string.connecting_to, dev.name))
-            val r = pairing.pairWithPin(dev.host, dev.port, dev.id, dev.endpointId) {
-                val d = CompletableDeferred<String?>()
-                codeDeferred = d
-                client.value = ClientState.NeedCode(dev.name)
-                d.await()
-            }
+            val r = pairing.pairWithPin(
+                dev.host, dev.port, dev.id, dev.endpointId,
+                askCode = {
+                    val d = CompletableDeferred<String?>()
+                    codeDeferred = d
+                    client.value = ClientState.NeedCode(dev.name)
+                    d.await()
+                },
+                showCode = { client.value = ClientState.ShowCode(dev.name, it) },
+            )
             codeDeferred = null
             client.value = r.fold(
                 { ClientState.Done(it) },
@@ -202,6 +209,24 @@ fun PairScreen(onBack: () -> Unit) {
             confirmButton = { GlassTextButton(onClick = { vm.respondConfirm(true) }) { Text(Loc.t(R.string.accept)) } },
             dismissButton = { GlassTextButton(onClick = { vm.respondConfirm(false) }) { Text(Loc.t(R.string.decline)) } },
         )
+        is HostState.PinVerify -> {
+            var code by remember { mutableStateOf("") }
+            GlassAlertDialog(
+                onDismissRequest = {},
+                title = { Text(Loc.t(R.string.enter_the_code_shown_on, h.peerName)) },
+                text = {
+                    OutlinedTextField(
+                        code, { code = it.filter(Char::isDigit).take(6) },
+                        singleLine = true, label = { Text(Loc.t(R.string.s_6_digit_code)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
+                },
+                confirmButton = {
+                    GlassTextButton(onClick = { vm.submitPeerCode(code) }, enabled = code.length == 6) { Text(Loc.t(R.string.confirm)) }
+                },
+                dismissButton = { GlassTextButton(onClick = { vm.submitPeerCode(null) }) { Text(Loc.t(R.string.cancel_2)) } },
+            )
+        }
         else -> Unit
     }
 }
@@ -280,7 +305,7 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
                         }
                         GlassTonalButton(
                             onClick = { vm.pairPin(d) },
-                            enabled = client !is ClientState.Working && client !is ClientState.NeedCode,
+                            enabled = client !is ClientState.Working && client !is ClientState.NeedCode && client !is ClientState.ShowCode,
                         ) { Text(Loc.t(R.string.pair)) }
                     }
                 }
@@ -313,6 +338,10 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
 private fun ClientStatus(s: ClientState) {
     when (s) {
         is ClientState.Working -> Text(s.text)
+        is ClientState.ShowCode -> {
+            Text(Loc.t(R.string.enter_this_code_on, s.deviceName))
+            Text(s.code, style = MaterialTheme.typography.displayMedium)
+        }
         is ClientState.Done -> Text(Loc.t(R.string.paired_with, s.deviceName), style = MaterialTheme.typography.titleMedium)
         is ClientState.Error -> Text(s.text, color = MaterialTheme.colorScheme.error)
         else -> Unit

@@ -26,6 +26,7 @@ class DeviceRepository(
     private val storage: LocalStorage,
     private val settings: SettingsStore,
     private val dialer: PeerDialer,
+    private val messageDao: com.wds.storage.database.MessageDao,
 ) {
     val devices: Flow<List<DeviceEntity>> = deviceDao.observeAll()
 
@@ -192,6 +193,7 @@ class DeviceRepository(
                             null
                         }
                         r.optString("t") == "screen_state" -> when (r.optString("reason")) {
+                            "notifications_off" -> Loc.t(R.string.other_device_notifications_off)
                             "not_allowed" -> Loc.t(R.string.the_other_device_hasn_t_allowed)
                             "no_accessibility" -> Loc.t(R.string.the_other_device_hasn_t_enabled)
                             "not_enabled" -> Loc.t(R.string.the_other_device_hasn_t_enabled_2)
@@ -214,12 +216,18 @@ class DeviceRepository(
     /** Xóa khỏi danh sách; từ lúc này máy này không còn phục vụ yêu cầu từ chứng chỉ đó. */
     suspend fun remove(id: String) {
         // Gỡ ghép nối cũng thu hồi quyền điều khiển từ xa của thiết bị đó.
-        deviceDao.get(id)?.fingerprint?.let { settings.setRemoteAllowed(it, false) }
+        deviceDao.get(id)?.fingerprint?.let {
+            settings.setRemoteAllowed(it, false)
+            settings.setLocationAllowed(it, false)
+        }
+        messageDao.clear(id)
         deviceDao.delete(id)
     }
 
     suspend fun removeAllRemote() {
         settings.clearRemoteAllowed()
+        settings.clearLocationAllowed()
+        messageDao.clearAll()
         deviceDao.deleteAllRemote()
     }
 

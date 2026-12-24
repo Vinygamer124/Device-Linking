@@ -26,9 +26,11 @@ val signingStoreFile: File? =
 
 android {
     // PrivService (Shizuku) dùng reflection có chủ đích; lintVital của bản release coi đó là lỗi chặn build.
+    // Lỗi lint đã có từ trước nằm trong baseline; chỉ lỗi mới mới làm hỏng `lintDebug`.
     lint {
         checkReleaseBuilds = false
-        abortOnError = false
+        abortOnError = true
+        baseline = file("lint-baseline.xml")
     }
 
     namespace = "com.wds.storage"
@@ -130,6 +132,7 @@ dependencies {
 
     // Chỉ cho kiểm thử, không vào APK.
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // org.json của Android chỉ là stub trong unit test
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

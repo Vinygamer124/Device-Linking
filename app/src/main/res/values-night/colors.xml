@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Widget màn hình chính (kính tối) -->
-    <color name="widget_bg_top">#F22C2C2E</color>
-    <color name="widget_bg_bottom">#E61C1C1E</color>
-    <color name="widget_edge_hi">#40FFFFFF</color>
-    <color name="widget_edge_lo">#14FFFFFF</color>
-    <color name="widget_row">#1AFFFFFF</color>
+    <color name="widget_bg_top">#B3343C55</color>
+    <color name="widget_bg_mid">#8C141826</color>
+    <color name="widget_bg_bottom">#A61C2038</color>
+    <color name="widget_glare">#33FFFFFF</color>
+    <color name="widget_reflect">#1F8FB4FF</color>
+    <color name="widget_edge_hi">#66FFFFFF</color>
+    <color name="widget_edge_lo">#26000000</color>
+    <color name="widget_row_top">#2EFFFFFF</color>
+    <color name="widget_row">#14FFFFFF</color>
+    <color name="widget_row_edge">#33FFFFFF</color>
     <color name="widget_text">#FFFFFFFF</color>
-    <color name="widget_text2">#FFAEAEB2</color>
+    <color name="widget_text2">#FFD1D1D8</color>
     <color name="widget_online">#FF30D158</color>
     <color name="widget_offline">#FF8E8E93</color>
 </resources>

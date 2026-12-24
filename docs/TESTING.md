@@ -3,22 +3,13 @@
 ## 1. Automated suites
 | Suite | Run | Actually run? |
 |---|---|---|
-| Rendezvous server: end-to-end functionality (9 groups) and security/load (8 groups) | `cd rendezvous-server && npm test` | **Yes**, in the authoring environment, all PASS |
-| AES-GCM container (round-trip, modified/swapped/extra chunks, wrong key, resume), STUN parser, rendezvous config | `./gradlew testDebugUnitTest` | Not yet (Kotlin wasn't compiled there) |
+| Unit tests: AES-GCM container, PIN pairing, BlobStore quota and permissions, and others | `gradle testDebugUnitTest` | Runs in CI before every release |
 | On-device BlobStore (real Room): permissions, hashing, path traversal, resume, writer replacement, delegation, claim, deep verify | `./gradlew connectedDebugAndroidTest` (one phone connected) | Not yet |
 | Attacker on the LAN | `scripts/rogue-peer.py <ip> <port>` | Only the mechanism was self-tested against a fake server (`--selftest`); not yet run against a phone |
 
-There are no automated tests yet for: TransferEngine, PairingManager, NAT hole punching, the UI, and Room migrations 1→5 (the
+There are no automated tests yet for: TransferEngine, QR pairing, NAT hole punching, the UI, and Room migrations 1→5 (the
 schema isn't exported). The last two are checked by hand (below). Database migration: install the Phase 4 build → upload a few
 files → install this build over it → every file remains and each has exactly one copy on the "Location" screen.
-
-### Real measurements so far (server, loopback, authoring environment)
-- Fuzzing with 120 junk packets before authentication plus 13 abnormal messages after authentication: no crash (after fixing
-  bug 1 in SECURITY.md; **before the fix it crashed immediately**).
-- 20 concurrent relay sessions × 4 MiB: every hash matched; no leaked sessions or ghost online devices after closing; if one
-  side dropped mid-way, the session closed for both.
-- About 35–40 MiB/s total on loopback, but this figure is dominated by the test machine (two TLS layers in one Node process),
-  so it is a lower bound for the harness, **not** the server's capacity. Measure real capacity with two external machines.
 
 ## 2. Performance (on real phones)
 Tool: Settings → Performance diagnostics: (a) the device's encryption/hashing ceiling; (b) network throughput to a paired
@@ -56,9 +47,9 @@ Network chaos: `scripts/chaos-network.sh <serial> 15` while transferring a 1–4
 | S8 | Rotate the screen, minimize the app, change language during a transfer | the transfer is not interrupted |
 | S9 | Android 8, 10, 13, 14, 15, one phone each | background running, notifications, permissions and transfers all work |
 | S10 | Doze: screen off 30 minutes, not charging, Run in background on | A still sees B online and transfers continue. If not: record the brand/version and use the battery-optimization exemption list |
-| S11 | Rendezvous down for 5 minutes during a relayed transfer | "Waiting to reconnect", resumes by itself when the server returns |
+| S11 | Relay unreachable for 5 minutes during a relayed transfer | "Waiting to reconnect", resumes by itself when it returns |
 
-Useful diagnostics: `adb logcat -s TransferEngine PeerServer ConnectionSupervisor RendezvousClient`,
+Useful diagnostics: `adb logcat -s TransferEngine PeerServer ConnectionSupervisor`,
 `adb shell dumpsys batterystats --charged com.wds.storage`, `adb shell dumpsys meminfo com.wds.storage`.
 
 ## 4. Reporting rules

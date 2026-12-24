@@ -22,13 +22,22 @@ object Frames {
  * Kết nối Iroh (QUIC) đã xác thực khóa công khai của đối tác. Khung tin: [4 byte độ dài][JSON UTF-8].
  * Cùng giao thức khung với bản TLS cũ nên mọi tầng trên (ghép nối, truyền blob, điều khiển từ xa) không đổi.
  */
+/** Phần của kết nối mà ghép nối cần; tách ra để test được không cần Iroh. */
+interface PairChannel : Closeable {
+    val peerFingerprint: String
+    val remoteAddress: String?
+    fun send(msg: JSONObject)
+    fun receive(): JSONObject
+    fun setTimeout(ms: Int)
+}
+
 class PeerConnection(
     private val link: IrohLink,
     /** true: không có đường LAN/USB trực tiếp (đục NAT hoặc relay). */
     val remote: Boolean = false,
-) : Closeable {
+) : PairChannel {
     /** EndpointId của đối tác (do Iroh xác thực), dùng làm "dấu vân tay" trong toàn app. */
-    val peerFingerprint: String get() = link.peerId
+    override val peerFingerprint: String get() = link.peerId
 
     /** true nếu có đường IP trực tiếp (không phải relay). */
     val hasIpPath: Boolean get() = link.ipPath
@@ -38,15 +47,15 @@ class PeerConnection(
     private val output = DataOutputStream(BufferedOutputStream(link.output, Frames.SIZE + 16))
 
     /** Địa chỉ IP của đối tác không còn lộ ra (QUIC đa đường); host được học từ NSD/USB/QR. */
-    val remoteAddress: String? get() = null
+    override val remoteAddress: String? get() = null
 
-    fun setTimeout(ms: Int) { link.timeoutMs = if (ms <= 0) 0 else ms }
+    override fun setTimeout(ms: Int) { link.timeoutMs = if (ms <= 0) 0 else ms }
 
     /** QUIC tự điều khiển luồng; giữ hàm để không đổi nơi gọi. */
     @Suppress("UNUSED_PARAMETER")
     fun setSendBuffer(bytes: Int) {}
 
-    fun send(msg: JSONObject) {
+    override fun send(msg: JSONObject) {
         val bytes = msg.toString().toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_MESSAGE) { Loc.t(R.string.message_too_large) }
         output.writeInt(bytes.size)
@@ -54,7 +63,7 @@ class PeerConnection(
         output.flush()
     }
 
-    fun receive(): JSONObject {
+    override fun receive(): JSONObject {
         val n = input.readInt()
         if (n !in 1..MAX_MESSAGE) throw IOException(Loc.t(R.string.invalid_message_length, n))
         val buf = ByteArray(n)

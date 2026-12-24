@@ -51,7 +51,11 @@ in the system's per-app language settings. All user-visible text lives in `app/s
 - Storage: `storage/` (AES-GCM container, blob store, key vault, key backup), `transfer/` (transfer engine, blob endpoint,
   replication), `docs/WdsDocumentsProvider` (file picker), `remote/` (screen capture, H.264 encode/decode, audio,
   accessibility touch injection), `priv/` (optional Shizuku layer), `update/` (GitHub update check).
-- `rendezvous-server/` is **no longer used** (it belonged to the pre-Iroh network layer) and can be deleted.
+
+## Contributing
+
+Make changes on a branch and open a pull request. `.github/workflows/test.yml` runs the unit tests and lint on every pull
+request; merging to `main` builds and publishes a release, and stops if the unit tests fail.
 
 ## Build
 

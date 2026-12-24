@@ -76,7 +76,7 @@ class AppContainer(private val app: Application) {
     val locationClient = LocationClient(dialer, db.deviceDao())
     /** Kiểm tra bản mới trên GitHub Releases (kho lấy từ BuildConfig.UPDATE_REPO; trống = tắt). */
     val updates = com.wds.storage.update.UpdateChecker(app, BuildConfig.UPDATE_REPO)
-    val deviceRepository = DeviceRepository(db.deviceDao(), db.blobDao(), localStorage, settings, dialer)
+    val deviceRepository = DeviceRepository(db.deviceDao(), db.blobDao(), localStorage, settings, dialer, db.messageDao())
     init {
         deviceRepository.batteryReader = {
             // Broadcast "sticky": không cần đăng ký receiver, đọc được giá trị mới nhất ngay.
@@ -92,7 +92,10 @@ class AppContainer(private val app: Application) {
     val fileDao get() = db.fileDao()
     val transferDao get() = db.transferDao()
 
-    val blobStore = BlobStore(localStorage.blobDir(), db.blobDao()) { deviceRepository.localStatus().second }
+    val blobStore = BlobStore(
+        localStorage.blobDir(), db.blobDao(), { deviceRepository.localStatus().second },
+        ownerLimit = { if (it == identity.fingerprint) 0L else settings.settings.value.perDeviceQuotaBytes },
+    )
 
     val vault = KeyVault()
     val codecs = CodecFactory(vault)
@@ -105,7 +108,10 @@ class AppContainer(private val app: Application) {
     val previews = com.wds.storage.ui.files.PreviewStore(app, transferEngine)
 
     val pairing: PairingManager by lazy {
-        PairingManager(identity, deviceRepository, peerClient, dialer, settings) { server.port }
+        PairingManager(
+            com.wds.storage.device.AppPairingEnv(identity, deviceRepository, settings),
+            com.wds.storage.device.AppPairingConnector(peerClient, dialer),
+        ) { server.port }
     }
     private val pushService = PushService(blobStore, dialer, db.deviceDao())
     private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat) }
@@ -129,6 +135,14 @@ class AppContainer(private val app: Application) {
             deviceRepository.ownPort = port
             discovery.register(port, settings.settings.value.deviceName)
             discovery.startDiscovery()
+            appScope.launch {
+                while (true) {
+                    val granted = settings.remoteAllowed.value + settings.locationAllowed.value
+                    val names = granted.mapNotNull { deviceRepository.nameOf(it) }
+                    com.wds.storage.security.OwnerAlerts.remindIfDue(app, names)
+                    kotlinx.coroutines.delay(60L * 60 * 1000)
+                }
+            }
             blobStore.cleanupStale(STALE_BLOB_MS)
             serviceController.start()
             usb.start()
@@ -176,6 +190,7 @@ class WdsApplication : Application() {
         Loc.init(this)
         Loc.syncSystem()
         container = AppContainer(this)
+        com.wds.storage.security.AppLock.install(this) { container.settings.settings.value.appLock }
         // Giữ bản ghi thiết bị cục bộ luôn khớp với cài đặt (tên, quota).
         container.appScope.launch {
             container.settings.settings.collect { container.deviceRepository.refreshLocal() }
