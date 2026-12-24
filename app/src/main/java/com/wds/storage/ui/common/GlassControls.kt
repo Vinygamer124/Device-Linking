@@ -1,6 +1,8 @@
 package com.wds.storage.ui.common
 
 import com.wds.storage.ui.theme.motion
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.background
 import android.os.Build
 import androidx.compose.animation.core.Animatable
@@ -203,13 +205,23 @@ fun GlassSlider(
                         change(range.start + f * (range.endInclusive - range.start))
                     }
                     pressed = true
-                    set(down.position.x)
-                    drag(down.id) { ch ->
-                        set(ch.position.x)
-                        ch.consume()
+                    // Chỉ giành cử chỉ khi kéo NGANG; vuốt dọc để trang cuộn và không đổi giá trị.
+                    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() }
+                    if (start != null) {
+                        set(start.position.x)
+                        horizontalDrag(start.id) { ch ->
+                            set(ch.position.x)
+                            ch.consume()
+                        }
+                        finished?.invoke()
+                    } else {
+                        val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (up != null && !up.pressed && !up.isConsumed) { // chạm nhẹ
+                            set(up.position.x)
+                            finished?.invoke()
+                        }
                     }
                     pressed = false
-                    finished?.invoke()
                 }
             },
         contentAlignment = androidx.compose.ui.Alignment.CenterStart,

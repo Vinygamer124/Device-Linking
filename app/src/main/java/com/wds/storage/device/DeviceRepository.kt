@@ -218,6 +218,7 @@ class DeviceRepository(
         // Gỡ ghép nối cũng thu hồi quyền điều khiển từ xa của thiết bị đó.
         deviceDao.get(id)?.fingerprint?.let {
             settings.setRemoteAllowed(it, false)
+            settings.setFsAllowed(it, false)
             settings.setLocationAllowed(it, false)
         }
         messageDao.clear(id)

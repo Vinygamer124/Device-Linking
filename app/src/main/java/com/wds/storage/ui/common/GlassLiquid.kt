@@ -14,7 +14,15 @@ import androidx.compose.ui.graphics.Color
 import com.wds.storage.ui.theme.Ios
 
 object GlassConfig {
-    val LIQUID_BETA = true
+    /** Người dùng tắt hẳn Liquid Glass để đỡ giật: chỉ còn làm mờ đơn giản, đàn hồi giữ nguyên. */
+    var ENABLED by mutableStateOf(true)
+        private set
+    val LIQUID_BETA: Boolean get() = ENABLED
+
+    fun setEnabled(ctx: Context, on: Boolean) {
+        ENABLED = on
+        ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).edit().putBoolean("glass_enabled", on).apply()
+    }
     val LIVE_BLUR = false
 
     /** Tiết kiệm hiệu năng: kính chụp nền thưa hơn. */
@@ -58,6 +66,7 @@ object GlassConfig {
     }
 
     fun load(ctx: Context) {
+        ENABLED = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getBoolean("glass_enabled", true)
         OPACITY = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE).getFloat("glass_opacity", 0.25f)
         val p = ctx.getSharedPreferences("wds_theme", Context.MODE_PRIVATE)
         setPerf(ctx, p.getBoolean("glass_saver", SAVER), p.getBoolean("glass_adapt", true))

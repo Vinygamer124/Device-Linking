@@ -56,6 +56,17 @@ class SettingsStore(context: Context) {
     /** Dấu vân tay chứng chỉ của các thiết bị được phép điều khiển máy này từ xa. Mặc định rỗng. */
     val remoteAllowed: StateFlow<Set<String>> = _remoteAllowed
 
+    private val _fsAllowed = MutableStateFlow(prefs.getStringSet("fs_allowed_fps", null).orEmpty().toSet())
+
+    /** Thiết bị được phép xem/sửa bộ nhớ trong của máy này. Mặc định không ai. */
+    val fsAllowed: StateFlow<Set<String>> get() = _fsAllowed
+
+    fun setFsAllowed(fingerprint: String, allowed: Boolean) {
+        val next = if (allowed) _fsAllowed.value + fingerprint else _fsAllowed.value - fingerprint
+        prefs.edit().putStringSet("fs_allowed_fps", HashSet(next)).apply()
+        _fsAllowed.value = next
+    }
+
     fun setRemoteAllowed(fingerprint: String, allowed: Boolean) {
         val next = if (allowed) _remoteAllowed.value + fingerprint else _remoteAllowed.value - fingerprint
         saveRemoteAllowed(next)

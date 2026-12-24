@@ -13,10 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -40,8 +38,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wds.storage.Loc
 import com.wds.storage.R
@@ -84,7 +80,7 @@ fun AppearancePage(onClose: () -> Unit) {
 
         GlassGroup {
             val o = GlassConfig.OPACITY
-            val value = Loc.t(
+            val value = if (!GlassConfig.ENABLED) (if (Loc.language() == "vi") "Tắt" else "Off") else Loc.t(
                 if (o < 0.2f) R.string.glass_value_clear else if (o <= 0.4f) R.string.glass_value_default else R.string.glass_value_tinted,
             )
             GlassRow(title = Loc.t(R.string.liquid_beta), onClick = { glassPage = true }, trailing = { ValueChevron(value) })
@@ -183,19 +179,13 @@ private fun TextSizePage(onClose: () -> Unit) {
 
 @Composable
 private fun FullPage(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassButton(onClick = onClose) { Text("‹") }
-                Spacer(Modifier.width(16.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge)
-            }
-            content()
+    FullScreenPage(onClose, spacing = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassButton(onClick = onClose) { Text("‹") }
+            Spacer(Modifier.width(16.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge)
         }
+        content()
     }
 }
 

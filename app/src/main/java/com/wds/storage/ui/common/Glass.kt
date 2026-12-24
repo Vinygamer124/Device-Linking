@@ -274,6 +274,13 @@ fun Modifier.liquidGlass(
 ): Modifier = composed {
     val c = Ios.colors
     val backdrop = LocalBackdrop.current
+    val haze = LocalHazeState.current
+    // Liquid Glass tắt: làm mờ thường (Haze). Đàn hồi do elastic() lo nên không đổi.
+    if (!GlassConfig.LIQUID_BETA && haze != null) return@composed this
+        .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
+        .clip(shape)
+        .hazeChild(haze) { blurRadius = 24.dp; backgroundColor = c.background }
+        .background(c.cardElevated.copy(alpha = 0.60f))
     // Android 13+: RuntimeShader (GlassLens). Thấp hơn: cùng công thức, tính bằng CPU.
     if (GlassConfig.LIVE_BLUR && backdrop != null) {
         @Suppress("NAME_SHADOWING")

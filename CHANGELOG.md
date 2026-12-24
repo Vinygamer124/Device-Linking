@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.6.2
+**Tiếng Việt**
+
+*Truyền tệp giữa hai máy (giao thức riêng của Device Linking)*
+- Tab Tệp có mục Bộ nhớ trong: xem máy này và máy đã ghép. Mỗi máy phải tự bật quyền cho máy kia (mặc định tắt).
+- Sao chép, di chuyển, dán giữa hai máy; đổi tên, xoá, tạo thư mục.
+- Ảnh thu nhỏ, tìm kiếm, mở tệp trực tiếp, chọn nhiều mục.
+- Chép chạy nền, có thông báo tiến độ; hàng đợi được lưu để chép tiếp khi app chạy lại.
+
+*Quyền*
+- Trang Cài đặt → Cấp quyền: xem quyền nào còn thiếu và cấp từng quyền.
+
+*Giao diện*
+- Thêm công tắc tắt hẳn Liquid Glass (làm mờ thường, giữ hiệu ứng đàn hồi) cho máy bị giật.
+
+*Lưu ý*
+- Cần cập nhật cả hai máy.
+
+**English**
+
+*File transfer between phones (Device Linking's own protocol)*
+- Internal Storage in the Files tab: browse this phone and paired phones. Each phone must allow the other (off by default).
+- Copy, move and paste across phones; rename, delete, new folder.
+- Thumbnails, search, open files, multi-select.
+- Background transfers with progress notification; the queue is saved and resumes when the app runs again.
+
+*Permissions*
+- New Settings → Permissions page showing what is missing, with one tap to grant each.
+
+*Interface*
+- New switch to turn Liquid Glass off completely (plain blur, same elastic motion) on laggy phones.
+
+*Note*
+- Update both phones.
+
 ## 1.6.0
 **Tiếng Việt**
 

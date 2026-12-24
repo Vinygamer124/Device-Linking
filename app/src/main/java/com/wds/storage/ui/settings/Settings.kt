@@ -250,6 +250,20 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
         ) {
             GlassLargeTitle(Loc.t(R.string.settings))
 
+            GlassGroup {
+                var permissions by rememberSaveable { mutableStateOf(false) }
+                val missing = remember(permissions) { appPermissions(ctx).count { !it.granted } }
+                val vi = Loc.language() == "vi"
+                GlassRow(
+                    title = if (vi) "Cấp quyền" else "Permissions",
+                    subtitle = if (missing == 0) (if (vi) "Đã cấp đầy đủ" else "All granted")
+                    else (if (vi) "Còn thiếu $missing quyền" else "$missing missing"),
+                    onClick = { permissions = true },
+                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
+                )
+                if (permissions) PermissionsPage { permissions = false }
+            }
+
             // ----- Giao diện
             SectionLabel(Loc.t(R.string.appearance))
             GlassGroup {

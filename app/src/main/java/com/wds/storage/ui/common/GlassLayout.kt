@@ -265,7 +265,7 @@ fun GlassScreen(
     // dùng được cả từ thân màn hình.
     CompositionLocalProvider(LocalMenuGlass provides glass, LocalMenuBackdrop provides backdrop) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(state) else Modifier)
+            Box(Modifier.fillMaxSize().then(if (!GlassConfig.LIQUID_BETA || (Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR)) Modifier.haze(state) else Modifier)
                 .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
                 .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass, paintBg) else Modifier)) { body() }
             CompositionLocalProvider(LocalHazeState provides state, LocalBackdrop provides backdrop, LocalGlassState provides glass) { overlay() }

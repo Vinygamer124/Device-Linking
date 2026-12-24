@@ -68,7 +68,14 @@ object DisplayPrefs {
         val system = base.resources.configuration
         return Configuration().apply {
             fontScale = system.fontScale * textScale
-            if (zoomed) densityDpi = (system.densityDpi * ZOOM_LARGE).roundToInt()
+            if (zoomed) {
+                densityDpi = (system.densityDpi * ZOOM_LARGE).roundToInt()
+                // dp to hơn thì màn hình chứa ít dp hơn. Không chia lại thì hộp thoại rộng/cao quá màn hình.
+                val scale = system.densityDpi.toFloat() / densityDpi
+                screenWidthDp = (system.screenWidthDp * scale).toInt()
+                screenHeightDp = (system.screenHeightDp * scale).toInt()
+                smallestScreenWidthDp = (system.smallestScreenWidthDp * scale).toInt()
+            }
         }
     }
 }

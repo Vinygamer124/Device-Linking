@@ -1,11 +1,12 @@
 package com.wds.storage.ui.settings
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,8 +18,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wds.storage.Loc
 import com.wds.storage.R
 import com.wds.storage.ui.common.*
@@ -29,17 +28,21 @@ import io.github.liquidglass.rememberLiquidGlassState
 fun LiquidGlassPage(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val glass = rememberLiquidGlassState()
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+    FullScreenPage(onClose, spacing = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlassButton(onClick = onClose) { Text("‹") }
                 Spacer(Modifier.width(16.dp))
                 Text("Liquid Glass", style = MaterialTheme.typography.titleLarge)
             }
+            val on = GlassConfig.ENABLED
+            GlassGroup {
+                GlassRow(title = "Liquid Glass",
+                    subtitle = if (Loc.language() == "vi") "Tắt để máy đỡ giật" else "Turn off to reduce lag",
+                    trailing = { WdsSwitch(checked = on, onCheckedChange = { GlassConfig.setEnabled(ctx, it) }) })
+            }
+            // Khi tắt: phần còn lại xám đi và một lớp phủ chặn mọi thao tác chạm.
+            Box {
+            Column(Modifier.alpha(if (on) 1f else 0.35f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp))) {
                 Image(
                     painterResource(R.drawable.glass_preview), contentDescription = null,
@@ -80,6 +83,9 @@ fun LiquidGlassPage(onClose: () -> Unit) {
                 GlassDivider(inset = 16.dp)
                 GlassButton(onClick = { GlassConfig.setAdvanced(ctx, 16f, 0.5f, 1f, 0.5f) }) { Text(Loc.t(R.string.glass_reset)) }
             }
-        }
+            }
+            if (!on) Box(Modifier.matchParentSize().clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null) {})
+            }
     }
 }

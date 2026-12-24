@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -83,6 +84,11 @@ internal fun FilesBrowser(
     val names = (targets.filter { !it.isLocal }.associate { it.id to it.name } + groups.associate { it.deviceId to it.deviceName })
         .let { m -> every.associate { it.file.storageDeviceId to it.deviceName } + m }
     val inside = dev != null || tag != null
+    var fsDevice by rememberSaveable { mutableStateOf<String?>(null) }
+    fsDevice?.let { id ->
+        FsBrowser(id) { fsDevice = null }
+        return
+    }
 
     fun back() {
         selected = null
@@ -308,6 +314,7 @@ internal fun FilesBrowser(
                             }
                         }
                     }
+                    full { FsLocations { fsDevice = it } }
                     full { Text(tr("Thẻ"), style = MaterialTheme.typography.titleLarge) }
                     full {
                         GlassCard(Modifier.fillMaxWidth()) {
@@ -468,7 +475,7 @@ internal fun FilesBrowser(
 }
 
 @Composable
-private fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, info: String,
+internal fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, info: String,
                  tint: Color = Color(0xFF007AFF), onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().iosClickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = tint)
@@ -480,7 +487,7 @@ private fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, name: St
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(list: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, info: String,
+internal fun Entry(list: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, info: String,
                   tint: Color, onLong: () -> Unit = {}, thumb: androidx.compose.ui.graphics.ImageBitmap? = null, on: Boolean = false, onClick: () -> Unit) {
     val m = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp)
     if (list) Row(m, verticalAlignment = Alignment.CenterVertically) {

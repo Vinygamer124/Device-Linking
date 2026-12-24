@@ -114,7 +114,7 @@ class AppContainer(private val app: Application) {
         ) { server.port }
     }
     private val pushService = PushService(blobStore, dialer, db.deviceDao())
-    private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat) }
+    private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat, com.wds.storage.fs.FsHost(app, settings)) }
     val server: PeerServer by lazy { PeerServer(iroh, appScope) { requestHandler.handle(it) } }
     val usb: UsbDiscovery by lazy { UsbDiscovery(appScope, settings.deviceId, db.deviceDao(), deviceRepository) { server.port } }
 
@@ -205,6 +205,7 @@ class WdsApplication : Application() {
         container.hostMute.restoreIfPending() // lần trước bị giết khi đang tắt loa từ xa thì trả âm lượng
         container.start()
         container.privGate.start()
+        com.wds.storage.fs.FsQueue.kick(this) // chép tiếp việc còn dở
     }
 }
 

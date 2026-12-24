@@ -31,6 +31,7 @@ class PeerRequestHandler(
     private val remote: RemoteControlHost,
     private val location: LocationHost,
     private val chat: ChatManager,
+    private val files: com.wds.storage.fs.FsHost,
 ) {
     suspend fun handle(conn: PeerConnection) {
         var msg = conn.receive()
@@ -75,6 +76,7 @@ class PeerRequestHandler(
                 )
                 repo.onInbound(owner, conn.remoteAddress, msg.optInt("port", 0))
             }
+            "fs_list", "fs_get", "fs_put", "fs_mkdir", "fs_delete", "fs_rename", "fs_search", "fs_thumb" -> files.serve(conn, owner, msg)
             "blob_stat" -> {
                 val s = blobs.stat(owner, msg.getString("blobId"))
                 conn.send(

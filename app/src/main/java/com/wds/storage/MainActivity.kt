@@ -82,9 +82,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        createdLayout = resources.configuration.let { it.orientation to it.screenLayout }
         if (savedInstanceState == null) openChat.value = intent?.getStringExtra(EXTRA_OPEN_CHAT)
         setContent { WdsTheme { WdsApp(openChat) } }
     }
+
+    /** Khi phóng to, kích thước dp bị ghi đè cố định nên xoay/gập máy phải tạo lại màn hình. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val layout = newConfig.orientation to newConfig.screenLayout
+        if (com.wds.storage.ui.theme.DisplayPrefs.zoomed && layout != createdLayout) recreate()
+    }
+
+    private var createdLayout: Pair<Int, Int>? = null
 
     override fun onStart() {
         super.onStart()
@@ -165,7 +175,7 @@ private fun WdsApp(openChat: MutableState<String?>) {
         Box(Modifier.fillMaxSize()) {
             // Nội dung chạy xuyên dưới tab bar nổi: không đệm Scaffold, mỗi danh sách tự đệm cuối bằng LocalBottomBarPadding.
             Box(
-                Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR) Modifier.haze(hazeState) else Modifier)
+                Modifier.fillMaxSize().then(if (!GlassConfig.LIQUID_BETA || (android.os.Build.VERSION.SDK_INT >= 33 && GlassConfig.LIVE_BLUR)) Modifier.haze(hazeState) else Modifier)
                     .then(if (GlassConfig.LIVE_BLUR) Modifier.backdropSource(backdrop) else Modifier)
                     .then(if (GlassConfig.LIQUID_BETA) Modifier.liquidGlassSource(glass, paintBg) else Modifier),
             ) {
