@@ -1,26 +1,51 @@
 # Changelog
 
-## Chưa phát hành
-- Widget màn hình chính: nền kính lỏng trong mờ, viền sáng (sáng và tối).
+## 1.6.0
+**Tiếng Việt**
+
+*Giao diện*
 - Biểu tượng mới kiểu kính lỏng; đổi giữa Xanh (mặc định), Tối và Kính trong ở Cài đặt → Giao diện.
-- Quay bằng Shizuku (Android 13+): tắt loa máy bị điều khiển không còn làm mất tiếng bên xem.
-- Chống lạm dụng: cấp quyền phải qua khoá màn hình; tắt thông báo thì không ai xem được; nhắc hằng ngày máy nào đang có quyền; bấm nút nguồn mở khoá cảm ứng.
-- Quyền xem vị trí tách khỏi quyền điều khiển (cần cấp lại). Khởi động lại máy thì tắt chia sẻ vị trí. Huỷ ghép nối xoá tin nhắn.
-- Thêm giới hạn dung lượng cho mỗi máy đã ghép (mặc định không giới hạn).
-- Thêm tuỳ chọn khoá ứng dụng bằng vân tay / khoá màn hình.
-- Bảo mật: ghép nối bằng PIN yêu cầu chủ máy nhập mã hiện trên máy xin ghép; trước đây một app giả mạo trong cùng mạng có thể tự ghép nối. Cần cập nhật cả hai máy.
-- Sửa: app thoát (tràn ngăn xếp) khi chuyển tab trên Android 13 trở lên.
+- Widget màn hình chính có nền kính lỏng trong mờ, viền sáng (sáng và tối).
+- Trang Giao diện mới: Sáng/Tối/Tự động, Liquid Glass, cỡ chữ, chữ đậm, thu phóng màn hình, giảm chuyển động.
 - Trình xem ảnh/video: vuốt trái phải để chuyển tệp, bỏ nút chuyển; ảnh dùng chung thanh trên kính lỏng với video.
-- Sửa: để trống PIN rồi bấm xoá làm app thoát.
-- Bật R8 và shrinkResources cho bản release.
-- Bảo mật: mục Dữ liệu không còn cho xoá dữ liệu của máy đang ghép nối; chỉ xoá được sau khi huỷ ghép nối.
-- Bảo mật: bỏ đồng bộ danh sách tệp giữa các máy. Máy đã ghép nối không còn xem, đổi tên hay xoá được mục tệp của máy khác.
-- Cài đặt > Giao diện: trang mới gồm Sáng/Tối/Tự động, Liquid Glass, Cỡ chữ, Chữ đậm, Thu phóng màn hình, Giảm chuyển động.
-- Tệp: thêm hiệu ứng đóng nhóm thiết bị.
-- Tệp: nút tìm kiếm chảy dài thành ô nhập; nút tải lên đổi mượt thành X.
-- Kính lỏng liên kết được tối đa 3 mảnh lân cận cùng lúc.
-- Ô chọn (giao diện, ngôn ngữ): giọt nước nằm trong rãnh, không còn hình chữ nhật khi kéo ra mép.
-- Giao diện sáng: giọt nước thanh tab và ô chọn có nền và viền rõ.
+- Tệp: hiệu ứng đóng nhóm thiết bị; nút tìm kiếm chảy dài thành ô nhập; nút tải lên đổi mượt thành X.
+- Kính lỏng liên kết tối đa 3 mảnh lân cận; sửa giọt nước ở ô chọn và thanh tab trong giao diện sáng.
+
+*Bảo mật và quyền riêng tư*
+- Ghép nối bằng PIN yêu cầu chủ máy nhập mã hiện trên máy xin ghép, chặn app giả mạo trong cùng mạng tự ghép. Cần cập nhật cả hai máy.
+- Cấp quyền phải qua khoá màn hình; tắt thông báo thì không ai xem được; nhắc hằng ngày máy nào đang có quyền; bấm nút nguồn để mở khoá cảm ứng.
+- Quyền xem vị trí tách khỏi quyền điều khiển (cần cấp lại). Khởi động lại máy thì tắt chia sẻ vị trí. Huỷ ghép nối xoá tin nhắn.
+- Thêm khoá ứng dụng bằng vân tay / khoá màn hình.
+- Thêm giới hạn dung lượng cho mỗi máy đã ghép (mặc định không giới hạn).
+- Không còn đồng bộ danh sách tệp giữa các máy; mục Dữ liệu chỉ xoá được dữ liệu của máy đã huỷ ghép nối.
+
+*Sửa lỗi*
+- Quay bằng Shizuku (Android 13+): tắt loa máy bị điều khiển không còn làm mất tiếng bên xem.
+- Sửa app thoát khi chuyển tab trên Android 13 trở lên, và khi để trống PIN rồi bấm xoá.
+- Bản release bật R8 và lược tài nguyên thừa.
+
+**English**
+
+*Interface*
+- New liquid glass app icon; switch between Blue (default), Dark and Clear in Settings → Appearance.
+- Home screen widgets now have a translucent glass background with a bright rim (light and dark).
+- New Appearance page: Light/Dark/Automatic, Liquid Glass, text size, bold text, display zoom, reduce motion.
+- Photo/video viewer: swipe left or right to change files; photos share the glass top bar with videos.
+- Files: collapsing animation for device groups; the search button stretches into a field; the upload button morphs into an X.
+- Liquid glass can link up to 3 nearby pieces; fixed the droplet in selectors and the tab bar in light mode.
+
+*Security and privacy*
+- PIN pairing now asks the owner to type the code shown on the requesting device, so a fake app on the same network cannot pair itself. Update both devices.
+- Granting access requires the screen lock; nobody can view while notifications are off; a daily reminder lists devices with access; the power button releases the touch lock.
+- Location access is separate from control access (grant it again). Location sharing turns off after a reboot. Unpairing deletes messages.
+- New app lock with fingerprint / screen lock.
+- New storage limit per paired device (unlimited by default).
+- File lists are no longer synced between devices; the Data screen only deletes data of unpaired devices.
+
+*Fixes*
+- Shizuku screen sharing (Android 13+): muting the shared device no longer silences the viewer.
+- Fixed crashes when switching tabs on Android 13+ and when deleting with an empty PIN.
+- Release builds use R8 and resource shrinking.
 
 ## 1.5.1
 - Bỏ cổ giọt nước giả và nút "Liên kết giọt nước"; thêm tuỳ chọn nâng cao.
