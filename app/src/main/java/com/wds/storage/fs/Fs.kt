@@ -183,21 +183,80 @@ fun PeerConnection.sendStream(src: InputStream, progress: (Long) -> Unit = {}) {
     sendEnd()
 }
 
-/** Bộ nhớ trong của máy đã ghép nối; mỗi thao tác dùng một kết nối riêng. */
-class RemoteFs(private val dialer: PeerDialer, private val device: DeviceEntity) : Fs {
-    private fun PeerConnection.expectOk() {
-        val r = receive()
-        if (r.getString("t") != "fs_ok") throw IOException(r.optString("reason", "error"))
+/** Lỗi do máy kia trả về (không phải lỗi đường truyền) nên không thử lại. */
+private class FsRemoteError(reason: String) : IOException(reason)
+
+/** Kết nối đang rảnh, giữ lại để thao tác sau không phải bắt tay lại. */
+private object FsPool {
+    private const val IDLE_MS = 15_000L
+    private const val PER_DEVICE = 3
+    private val idle = HashMap<String, ArrayDeque<Pair<PeerConnection, Long>>>()
+
+    @Synchronized fun take(id: String): PeerConnection? {
+        val q = idle[id] ?: return null
+        while (q.isNotEmpty()) {
+            val (c, at) = q.removeLast()
+            if (System.nanoTime() / 1_000_000 - at < IDLE_MS) return c
+            c.close()
+        }
+        return null
     }
 
-    private suspend fun <T> call(msg: JSONObject, block: suspend (PeerConnection) -> T): T =
-        dialer.connect(device).use { c ->
-            c.setTimeout(120_000)
-            c.send(msg)
-            c.expectOk()
-            block(c)
-        }
+    @Synchronized fun give(id: String, c: PeerConnection) {
+        val q = idle.getOrPut(id) { ArrayDeque() }
+        q.addLast(c to System.nanoTime() / 1_000_000)
+        while (q.size > PER_DEVICE) q.removeFirst().first.close()
+    }
+}
 
+/** Bộ nhớ trong của máy đã ghép nối; giao thức fs_* chạy nhiều yêu cầu trên cùng một kết nối. */
+class RemoteFs(
+    private val dialer: PeerDialer,
+    private val device: DeviceEntity,
+    /** Đọc lại địa chỉ mới nhất (IP có thể đổi trong lúc đang duyệt). */
+    private val latest: suspend () -> DeviceEntity? = { null },
+) : Fs {
+    private fun PeerConnection.expectOk() {
+        val r = receive()
+        if (r.getString("t") != "fs_ok") throw FsRemoteError(r.optString("reason", "error"))
+    }
+
+    private suspend fun dial(): PeerConnection = try {
+        dialer.connect(latest() ?: device)
+    } catch (e: java.net.ConnectException) {
+        kotlinx.coroutines.delay(400)
+        dialer.connect(latest() ?: device)
+    }
+
+    /** reuse = false cho thao tác ghi: không gửi lệnh sửa qua kết nối có thể đã chết. */
+    private suspend fun <T> call(msg: JSONObject, reuse: Boolean = true, block: suspend (PeerConnection) -> T): T {
+        var pooled = if (reuse) FsPool.take(device.id) else null
+        var retried = false
+        while (true) {
+            val c = pooled ?: dial()
+            var started = false
+            var ok = false
+            try {
+                c.setTimeout(if (pooled != null) 5_000 else 30_000)
+                c.send(msg)
+                c.expectOk()
+                started = true
+                c.setTimeout(120_000)
+                val result = block(c)
+                ok = true
+                return result
+            } catch (e: FsRemoteError) {
+                throw e
+            } catch (e: IOException) {
+                // Kết nối cũ đã đứt: mở kết nối mới và gửi lại, chỉ khi chưa nhận dữ liệu.
+                if (!reuse || started || retried) throw e
+                retried = true
+                pooled = null
+            } finally {
+                if (ok) FsPool.give(device.id, c) else c.close()
+            }
+        }
+    }
     private fun parse(c: PeerConnection): List<FsEntry> {
         val a = JSONArray(FrameStream(c).readBytes().toString(Charsets.UTF_8))
         return List(a.length()) { i ->
@@ -215,16 +274,19 @@ class RemoteFs(private val dialer: PeerDialer, private val device: DeviceEntity)
     override suspend fun thumb(path: String): ByteArray? =
         call(jsonOf("t" to "fs_thumb", "path" to path)) { FrameStream(it).readBytes().takeIf { b -> b.isNotEmpty() } }
 
-    override suspend fun mkdir(path: String) = call(jsonOf("t" to "fs_mkdir", "path" to path)) { }
-    override suspend fun delete(path: String) = call(jsonOf("t" to "fs_delete", "path" to path)) { }
+    override suspend fun mkdir(path: String) = call(jsonOf("t" to "fs_mkdir", "path" to path), reuse = false) { }
+    override suspend fun delete(path: String) = call(jsonOf("t" to "fs_delete", "path" to path), reuse = false) { }
     override suspend fun rename(from: String, to: String) =
-        call(jsonOf("t" to "fs_rename", "path" to from, "to" to to)) { }
+        call(jsonOf("t" to "fs_rename", "path" to from, "to" to to), reuse = false) { }
 
     override suspend fun read(path: String, block: suspend (InputStream) -> Unit) =
-        call(jsonOf("t" to "fs_get", "path" to path)) { block(FrameStream(it)) }
+        call(jsonOf("t" to "fs_get", "path" to path), reuse = false) {
+            it.setTimeout(15_000)
+            block(FrameStream(it))
+        }
 
     override suspend fun write(path: String, src: InputStream, progress: (Long) -> Unit) =
-        call(jsonOf("t" to "fs_put", "path" to path)) { c ->
+        call(jsonOf("t" to "fs_put", "path" to path), reuse = false) { c ->
             c.sendStream(src, progress)
             c.expectOk()
         }

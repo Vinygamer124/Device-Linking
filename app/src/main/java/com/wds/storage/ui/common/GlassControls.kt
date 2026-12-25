@@ -164,7 +164,7 @@ fun GlassSlider(
     var widthPx by remember { mutableIntStateOf(0) }
     val grow by animateFloatAsState(if (pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "sliderGrow")
 
-    val baseColor = if (overMedia) Color(0xFF15151A) else c.card.copy(alpha = 0.82f).compositeOver(c.background)
+    val baseColor = if (overMedia) Color.Transparent else c.card.copy(alpha = 0.82f).compositeOver(c.background)
     val trackColor = if (overMedia) Color.White.copy(alpha = 0.25f) else c.fill
     val active = p.blue
     val thumbW = 38.dp

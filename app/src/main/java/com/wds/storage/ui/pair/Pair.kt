@@ -294,7 +294,7 @@ private fun PinTab(vm: PairViewModel, client: ClientState) {
             Loc.t(R.string.on_the_other_device_open_pair),
         )
         if (nearby.isEmpty()) {
-            EmptyState(Loc.t(R.string.no_devices_found_nearby_check_that))
+            if (client !is ClientState.ShowCode && client !is ClientState.NeedCode && client !is ClientState.Working) EmptyState(Loc.t(R.string.no_devices_found_nearby_check_that))
         } else {
             nearby.forEach { d ->
                 GlassCard(Modifier.fillMaxWidth()) {

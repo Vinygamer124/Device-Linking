@@ -36,7 +36,7 @@ fun LiquidBox(
     overChildren: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val modifier = modifier.elastic(overChildren = overChildren)
+    val modifier = modifier.elastic(overChildren = overChildren, lit = GlassConfig.LIQUID_BETA)
     val state = LocalGlassState.current
     if (GlassConfig.LIQUID_BETA && state != null) {
         val c = Ios.colors

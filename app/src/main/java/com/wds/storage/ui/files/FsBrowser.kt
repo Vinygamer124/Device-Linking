@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -34,6 +35,8 @@ private fun s(vi: String, en: String) = if (Loc.language() == "vi") vi else en
 private class Clip(val device: String, val items: List<Pair<String, FsEntry>>, val move: Boolean)
 private var clipboard by mutableStateOf<Clip?>(null)
 private val thumbs = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(150)
+/** Danh sách thư mục đã xem: vào lại hiện ngay, sau đó tự làm mới ngầm. */
+private val listings = android.util.LruCache<String, List<FsEntry>>(200)
 private val thumbGate = kotlinx.coroutines.sync.Semaphore(3)
 
 /** Các dòng "Bộ nhớ trong" trong tab Tệp, kèm công tắc cho phép máy đã ghép xem máy này. */
@@ -95,6 +98,8 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
+    var percent by remember { mutableStateOf(0) }
+    var openJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val access = rememberStorageRequest()
 
@@ -107,17 +112,47 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
     fun open(e: FsEntry) {
         val f = fs ?: return
         val full = join(path, e.name)
+        openJob?.cancel()
         opening = e.name
-        scope.launch {
+        percent = 0
+        error = null
+        openJob = scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
                     if (f is LocalFs) f.fileOf(full) else {
                         val dir = java.io.File(app.cacheDir, "fs_open/$deviceId/${full.hashCode()}-${e.time}-${e.size}").apply { mkdirs() }
                         val out = java.io.File(dir, e.name.substringAfterLast('/'))
                         if (out.length() != e.size || !out.exists()) {
-                            val part = java.io.File(dir, "tmp.part")
-                            f.read(full) { input -> part.outputStream().use { input.copyTo(it) } }
-                            part.renameTo(out)
+                            // Mỗi lần tải dùng tệp tạm riêng; đứt giữa chừng thì tự tải lại.
+                            val part = java.io.File.createTempFile("dl-", ".part", dir)
+                            try {
+                                var attempt = 0
+                                while (true) {
+                                    try {
+                                        f.read(full) { input ->
+                                            part.outputStream().use { output ->
+                                                val buf = ByteArray(64 * 1024)
+                                                var total = 0L
+                                                while (true) {
+                                                    ensureActive()
+                                                    val n = input.read(buf)
+                                                    if (n < 0) break
+                                                    output.write(buf, 0, n)
+                                                    total += n
+                                                    percent = (total * 100 / maxOf(1L, e.size)).toInt().coerceAtMost(100)
+                                                }
+                                            }
+                                        }
+                                        break
+                                    } catch (io: java.io.IOException) {
+                                        if (++attempt >= 3) throw io
+                                        delay(500)
+                                    }
+                                }
+                                if (!part.renameTo(out)) throw java.io.IOException("write_failed")
+                            } finally {
+                                part.delete()
+                            }
                         }
                         out
                     }
@@ -140,7 +175,7 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
     LaunchedEffect(deviceId) {
         FsQueue.kick(app)
         if (deviceId.isEmpty()) fs = LocalFs(app)
-        else app.container.db.deviceDao().get(deviceId)?.let { device = it; fs = RemoteFs(app.container.dialer, it) }
+        else app.container.db.deviceDao().get(deviceId)?.let { device = it; fs = RemoteFs(app.container.dialer, it) { app.container.db.deviceDao().get(deviceId) } }
     }
     // Đọc lại khi vừa quay về từ màn hình cấp quyền.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -153,16 +188,19 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
     LaunchedEffect(fs, path, query, refresh, FsQueue.changes) {
         val f = fs ?: return@LaunchedEffect
         val key = "$path\n$query"
-        if (shownPath != key) { entries = null; shownPath = key }
+        val cacheKey = "$deviceId\n$key"
+        if (shownPath != key) { entries = listings.get(cacheKey); shownPath = key }
         if (query.isNotBlank()) delay(500)
         error = null
         try {
             entries = withContext(Dispatchers.IO) { if (query.isBlank()) f.list(path) else f.search(path, query.trim()) }
                 .sortedWith(compareBy<FsEntry> { !it.dir }.thenBy { it.name.lowercase() })
+                .also { listings.put(cacheKey, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            entries = null
+            // Mất mạng tạm thời thì giữ danh sách cũ; bị thu quyền thì xoá.
+            if (e.message == "not_allowed") { listings.evictAll(); entries = null }
             error = fsError(e)
         }
     }
@@ -193,6 +231,23 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
                     }
                 }
             })
+        LiquidBox(
+            Modifier.align(Alignment.TopCenter).padding(start = 16.dp, end = 16.dp, top = glassTopInset() + 6.dp).fillMaxWidth().height(48.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, null)
+                Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                    if (query.isEmpty()) Text(s("Tìm kiếm", "Search"), color = Color.Gray)
+                    androidx.compose.foundation.text.BasicTextField(
+                        query, { query = it; selected = null }, Modifier.fillMaxWidth(), singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = LocalContentColor.current),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF007AFF)),
+                    )
+                }
+                if (query.isNotEmpty()) Icon(Icons.Filled.Close, s("Xoá chữ", "Clear"), Modifier.clickable { query = "" })
+            }
+        }
         val picked = entries.orEmpty().filter { selected?.contains(it.name) == true }
         fun take(move: Boolean) {
             clipboard = Clip(deviceId, picked.map { join(path, it.name) to it }, move)
@@ -212,15 +267,17 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
     }) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, glassTopInset() + 16.dp, 16.dp, LocalBottomBarPadding.current + 32.dp),
+            contentPadding = PaddingValues(16.dp, glassTopInset() + 68.dp, 16.dp, LocalBottomBarPadding.current + 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            item {
-                OutlinedTextField(query, { query = it; selected = null }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text(s("Tìm kiếm", "Search")) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Close, null) } })
+            opening?.let { name ->
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(s("Đang mở ", "Opening ") + name + " · $percent%", Modifier.weight(1f))
+                        TextButton({ openJob?.cancel(); opening = null }) { Text(s("Huỷ", "Cancel")) }
+                    }
+                }
             }
-            (opening?.let { s("Đang mở ", "Opening ") + it + "…" })?.let { item { Text(it) } }
             if (FsQueue.status != null || FsQueue.pending > 0) item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text((FsQueue.status ?: s("Đang chờ", "Waiting")) + " (${FsQueue.pending})", Modifier.weight(1f))
@@ -234,8 +291,11 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
                     if (deviceId.isEmpty() && !hasStorageAccess(ctx)) TextButton({ access() }) { Text(s("Cấp quyền", "Grant access")) }
                 }
             }
-            if (entries == null && error == null) item { Text(s("Đang tải…", "Loading…")) }
-            if (entries?.isEmpty() == true) item { Text(s("Thư mục này đang trống.", "This folder is empty."), color = Color.Gray) }
+            if (entries == null && error == null) item { FsPlaceholder(s("Đang tải…", "Loading…"), "") }
+            if (entries?.isEmpty() == true) item {
+                if (query.isBlank()) FsPlaceholder(s("Không có mục nào", "No Items"), s("Thư mục này đang trống.", "This folder is empty."))
+                else FsPlaceholder(s("Không có kết quả", "No Results"), s("Không tìm thấy gì. Hãy thử từ khoá khác.", "There were no results. Try a new search."))
+            }
             items(entries.orEmpty(), key = { it.name }) { e ->
                 var actions by remember { mutableStateOf(false) }
                 val full = join(path, e.name)
@@ -323,5 +383,13 @@ internal fun FsBrowser(deviceId: String, onExit: () -> Unit) {
                     deleting = null
                 }) { Text(s("Xoá", "Delete")) }
             })
+    }
+}
+
+@Composable
+private fun FsPlaceholder(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 180.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (detail.isNotEmpty()) Text(detail, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

@@ -1,5 +1,6 @@
 package com.wds.storage.ui.settings
 
+import androidx.compose.ui.draw.drawBehind
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -114,8 +115,9 @@ fun PermissionsPage(onClose: () -> Unit) {
             GlassTitleBar(title = s("Cấp quyền", "Permissions"), progress = { 1f },
                 leading = { GlassIconButton(Icons.Filled.ChevronLeft, s("Quay lại", "Back"), onClick = onClose) })
         }) {
+            val pageColor = MaterialTheme.colorScheme.background
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                Modifier.fillMaxSize().drawBehind { drawRect(pageColor) }.verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = glassTopInset() + 16.dp, bottom = 32.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

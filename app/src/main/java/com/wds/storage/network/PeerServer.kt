@@ -40,6 +40,8 @@ class PeerServer(
             PeerConnection(link, remote = !link.ipPath).use { handler(it) }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: java.io.EOFException) {
+            // Máy kia đóng kết nối bình thường: không báo "Lỗi máy chủ".
         } catch (e: Exception) {
             Log.w(TAG, Loc.t(R.string.connection_closed, e.javaClass.simpleName, e.message))
             NetDiag.last.value = "${e.javaClass.simpleName}: ${e.message}"

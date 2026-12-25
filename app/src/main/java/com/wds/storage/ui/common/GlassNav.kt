@@ -161,7 +161,7 @@ private fun GlassNavBarContent(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            .elastic(stretch = false)
+            .elastic(stretch = false, lit = false)
             .drawBehind {
                 if (action == null || state.segW <= 0f) return@drawBehind
                 // càng kéo giọt về gần nút, cầu nối càng dày

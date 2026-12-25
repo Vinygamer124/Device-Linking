@@ -55,7 +55,7 @@ class PeerRequestHandler(
             }
             msg = try {
                 conn.receive()
-            } catch (e: EOFException) {
+            } catch (e: java.io.IOException) {
                 return
             }
         }
