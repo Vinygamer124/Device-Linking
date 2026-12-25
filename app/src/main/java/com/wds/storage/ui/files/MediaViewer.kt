@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import com.wds.storage.ui.common.GlassConfig
 import com.wds.storage.ui.common.GlassFab
 import com.wds.storage.ui.common.GlassIconButton
 import com.wds.storage.ui.common.GlassLargeTitle
@@ -234,7 +235,7 @@ internal fun MediaViewer(files: List<FileEntity>, startIndex: Int, vm: FilesView
                 val err = error
                 val video = p != null && vm.previews.kindOf(file) != FileCategory.IMAGE
                 // Nội dung là nguồn khúc xạ của nút kính; video tự có điều khiển riêng nên không chụp.
-                Box(Modifier.fillMaxSize().then(if (video) Modifier else Modifier.liquidGlassSource(glass, { drawRect(backdropColor) }))) {
+                Box(Modifier.fillMaxSize().then(if (video || !GlassConfig.LIQUID_BETA) Modifier else Modifier.liquidGlassSource(glass, { drawRect(backdropColor) }))) {
                 Box(Modifier.fillMaxSize().graphicsLayer { translationX = dragX }.then(if (p == null) swipe else Modifier)) {
                 when {
                     p != null && vm.previews.kindOf(file) == FileCategory.IMAGE -> ZoomableImage(p, vm, { onDrag(it) }, { onDragEnd(it) })

@@ -153,9 +153,8 @@ private fun GlassNavBarContent(
     val padPx = with(density) { padDp.toPx() }
     val selectedIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val state = rememberSlideState(items.size, selectedIndex) { i -> onSelect(items[i].route) }
-    val pillScale by animateFloatAsState(if (state.pressed) 1.08f else 1f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "pillScale")
+    val pillScale by animateFloatAsState(if (state.pressed) 1.15f else 1f, motion(spring(dampingRatio = 0.7f, stiffness = 600f)), label = "pillScale")
     val pillBoost by animateFloatAsState(if (state.pressed) 1.6f else 1f, animationSpec = motion(spring()), label = "pillBoost")
-    val labels = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val press by animateFloatAsState(if (state.pressed) 1f else 0f, motion(spring(dampingRatio = 0.7f, stiffness = 500f)), label = "navBubble")
     Row(
         modifier
@@ -187,14 +186,15 @@ private fun GlassNavBarContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }.glassBubble(labels, { state.x }, { state.segW }, { press }, padPx, c.cardElevated, p.blue)) {
-        LiquidBox(
+        Box(Modifier.weight(1f).graphicsLayer { val k = 1f + 0.035f * press; scaleX = k; scaleY = k }) {
+        Box(
             Modifier
                 .fillMaxWidth()
                 .height(NAV_HEIGHT)
                 .onSizeChanged { state.segW = ((it.width - 2 * padPx) / items.size).coerceAtLeast(0f) }
-                .slideSelect(state, padPx),
-            inner = Modifier.padding(padDp),
+                .liquidGlass(CircleShape)
+                .slideSelect(state, padPx)
+                .padding(padDp),
         ) {
             if (state.segW > 0f) {
                 Box(
@@ -209,15 +209,12 @@ private fun GlassNavBarContent(
             }
             val visual = state.visualIndex
             Row(
-                Modifier.fillMaxSize().drawWithContent {
-                    recordSafe(labels) { this@drawWithContent.drawContent() }
-                    drawLayer(labels)
-                },
+                Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEachIndexed { i, it0 ->
                     val active = i == visual
-                    val fg by animateColorAsState(if (active && !state.pressed) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
+                    val fg by animateColorAsState(if (active) p.blue else p.ink, spring(stiffness = 700f), label = "tabFg")
                     val scale by animateFloatAsState(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "tabScale")
                     Column(
                         Modifier.weight(1f).fillMaxHeight(),

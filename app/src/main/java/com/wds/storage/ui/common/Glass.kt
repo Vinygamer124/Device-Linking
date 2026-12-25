@@ -280,7 +280,12 @@ fun Modifier.liquidGlass(
         .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
         .clip(shape)
         .hazeChild(haze) { blurRadius = 24.dp; backgroundColor = c.background }
-        .background(c.cardElevated.copy(alpha = 0.60f))
+        .background(c.cardElevated.copy(alpha = if (Build.VERSION.SDK_INT >= 32) 0.60f else 0.95f))
+    // Không có nguồn làm mờ (thân màn hình): nền phẳng, không viền phản quang kiểu kính.
+    if (!GlassConfig.LIQUID_BETA) return@composed this
+        .shadow(shadowElevation, shape, clip = false, ambientColor = c.shadow.copy(alpha = 0.14f), spotColor = c.shadow.copy(alpha = 0.22f))
+        .clip(shape)
+        .background(if (tint != Color.Unspecified) tint else c.cardElevated.copy(alpha = 0.96f))
     // Android 13+: RuntimeShader (GlassLens). Thấp hơn: cùng công thức, tính bằng CPU.
     if (GlassConfig.LIVE_BLUR && backdrop != null) {
         @Suppress("NAME_SHADOWING")

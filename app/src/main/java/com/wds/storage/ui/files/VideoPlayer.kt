@@ -198,7 +198,7 @@ internal fun VideoPlayer(
                 texture = null
             },
         )
-        Box(
+        if (GlassConfig.LIQUID_BETA) Box(
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { origin = it.positionInWindow() }
@@ -241,8 +241,9 @@ internal fun VideoPlayer(
                     )
                 }
                 // Not elastic: dragging here scrubs the video.
-                LiquidGlass(
+                GlassLabel(
                     state = glass,
+                    elastic = false,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp),
                     style = LiquidGlassStyle.Clear,
                 ) {
