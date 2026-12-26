@@ -1,5 +1,6 @@
 package com.wds.storage.ui.settings
 
+import com.wds.storage.ui.common.PushDialog
 import androidx.compose.ui.draw.drawBehind
 import android.Manifest
 import android.annotation.SuppressLint
@@ -110,10 +111,10 @@ fun PermissionsPage(onClose: () -> Unit) {
     }
     val list = remember(tick) { appPermissions(ctx) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    PushDialog(onClose) { close ->
         GlassScreen(overlay = {
             GlassTitleBar(title = s("Cấp quyền", "Permissions"), progress = { 1f },
-                leading = { GlassIconButton(Icons.Filled.ChevronLeft, s("Quay lại", "Back"), onClick = onClose) })
+                leading = { GlassIconButton(Icons.Filled.ChevronLeft, s("Quay lại", "Back"), onClick = close) })
         }) {
             val pageColor = MaterialTheme.colorScheme.background
             Column(

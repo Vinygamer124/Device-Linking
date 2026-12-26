@@ -260,11 +260,13 @@ fun WdsSwitch(
     val p = rememberGlassPalette()
     val c = Ios.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val trackW = 51.dp
-    val trackH = 31.dp
+    // Kiểu iOS 26: rãnh dài, viên trượt hình viên thuốc.
+    val trackW = 64.dp
+    val trackH = 28.dp
     val pad = 2.dp
     val thumbD = trackH - pad * 2
-    val travel = with(density) { (trackW - pad * 2 - thumbD).toPx() }
+    val thumbW = 39.dp
+    val travel = with(density) { (trackW - pad * 2 - thumbW).toPx() }
     val widen = with(density) { 5.dp.toPx() }
     val scope = rememberCoroutineScope()
     val pos = remember { Animatable(if (checked) 1f else 0f) }
@@ -328,7 +330,7 @@ fun WdsSwitch(
             g, pressed, trackColor,
             Modifier
                 .offset { androidx.compose.ui.unit.IntOffset((with(density) { pad.toPx() } + travel * frac - widen * widenAnim * frac).toInt(), with(density) { pad.toPx() }.toInt()) }
-                .width(thumbD + 5.dp * widenAnim)
+                .width(thumbW + 5.dp * widenAnim)
                 .height(thumbD),
         )
     }

@@ -1,5 +1,23 @@
 package com.wds.storage.ui.settings
 
+import com.wds.storage.ui.common.PushDialog
+import androidx.compose.material.icons.filled.Tune
+import com.wds.storage.ui.common.GlassIconButton
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Smartphone
 import com.wds.storage.ui.common.GlassConfig
 import android.content.ContextWrapper
 import android.app.Activity
@@ -232,8 +250,6 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
         )
     }
 
-    var advanced by remember { mutableStateOf(false) }
-
     val ctx = LocalContext.current
     val scroll = rememberScrollState()
     val thresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -246,51 +262,71 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, top = glassTopInset(), bottom = LocalBottomBarPadding.current + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             GlassLargeTitle(Loc.t(R.string.settings))
 
-            GlassGroup {
-                var permissions by rememberSaveable { mutableStateOf(false) }
-                val missing = remember(permissions) { appPermissions(ctx).count { !it.granted } }
-                val vi = Loc.language() == "vi"
+            val vi = Loc.language() == "vi"
+            var page by rememberSaveable { mutableStateOf("") }
+            val close = { page = "" }
+
+            @Composable
+            fun Item(key: String, title: String, icon: ImageVector, tint: Color, value: String? = null, onClick: () -> Unit = { page = key }) {
                 GlassRow(
-                    title = if (vi) "Cấp quyền" else "Permissions",
-                    subtitle = if (missing == 0) (if (vi) "Đã cấp đầy đủ" else "All granted")
-                    else (if (vi) "Còn thiếu $missing quyền" else "$missing missing"),
-                    onClick = { permissions = true },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
+                    title = title, icon = icon, iconTint = tint, onClick = onClick,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (value != null) Text(value, style = MaterialTheme.typography.bodyLarge, color = pal.inkSoft, maxLines = 1)
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary)
+                        }
+                    },
                 )
-                if (permissions) PermissionsPage { permissions = false }
             }
 
-            // ----- Giao diện
-            SectionLabel(Loc.t(R.string.appearance))
+            // Thẻ đầu trang, giống thẻ "Tài khoản Apple".
             GlassGroup {
-                var appearancePage by rememberSaveable { mutableStateOf(false) }
                 GlassRow(
-                    title = Loc.t(R.string.appearance),
-                    subtitle = Loc.t(R.string.appearance_row_hint),
-                    onClick = { appearancePage = true },
+                    title = s.deviceName,
+                    subtitle = Loc.t(R.string.this_device_2),
+                    icon = Icons.Filled.Smartphone,
+                    iconTint = pal.blue,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    onClick = { page = "device" },
                     trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
                 )
-                if (appearancePage) AppearancePage { appearancePage = false }
+            }
+            GlassGroup {
+                Item("permissions", if (vi) "Cấp quyền" else "Permissions", Icons.Filled.Lock, pal.blue)
+                GlassDivider()
+                Item("appearance", Loc.t(R.string.appearance), Icons.Filled.Palette, pal.indigo)
+                GlassDivider()
+                Item("language", Loc.t(R.string.language), Icons.Filled.Language, pal.blue, if (vi) "Tiếng Việt" else "English")
+            }
+            GlassGroup {
+                Item("remote", Loc.t(R.string.remote_control), Icons.Filled.Cast, pal.indigo, onClick = onOpenRemoteHost)
+                GlassDivider()
+                Item("data", Loc.t(R.string.data), Icons.Filled.Storage, pal.orange, onClick = onOpenData)
+                GlassDivider()
+                Item("network", Loc.t(R.string.network), Icons.Filled.Wifi, pal.blue)
+                GlassDivider()
+                Item("security", Loc.t(R.string.security), Icons.Filled.Security, pal.orange)
+            }
+            GlassGroup {
+                Item("updates", Loc.t(R.string.updates), Icons.Filled.SystemUpdate, pal.indigo)
+                GlassDivider()
+                Item("advanced", Loc.t(R.string.advanced_settings), Icons.Filled.Tune, pal.inkSoft)
                 if (com.wds.storage.diagnostics.CrashLog.exists(ctx)) {
-                    GlassDivider(inset = 16.dp)
-                    GlassRow(
-                        title = Loc.t(R.string.crash_log),
-                        subtitle = Loc.t(R.string.crash_log_hint),
-                        trailing = {
-                            com.wds.storage.ui.common.GlassButton(onClick = { com.wds.storage.diagnostics.CrashLog.share(ctx) }) {
-                                Text(Loc.t(R.string.crash_log_share))
-                            }
-                        },
-                    )
+                    GlassDivider()
+                    Item("crash", Loc.t(R.string.crash_log), Icons.Filled.BugReport, pal.orange) {
+                        com.wds.storage.diagnostics.CrashLog.share(ctx)
+                    }
                 }
             }
 
-            // ----- Language
-            SectionLabel(Loc.t(R.string.language))
+            when (page) {
+                "permissions" -> PermissionsPage(close)
+                "appearance" -> AppearancePage(close)
+                "language" -> SettingsSubPage(Loc.t(R.string.language), close) {
             GlassGroup {
                 var langIdx by remember { mutableStateOf(Loc.LANGUAGES.indexOf(Loc.language())) }
                 val langScope = rememberCoroutineScope()
@@ -312,8 +348,8 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
             }
 
-            // ----- Cơ bản
-            SectionLabel(Loc.t(R.string.this_device_2))
+                }
+                "device" -> SettingsSubPage(Loc.t(R.string.this_device_2), close) {
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
@@ -347,33 +383,9 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     )
                 }
             }
-            UnrestrictedCard(s.backgroundService) { v -> vm.update { it.copy(backgroundService = v) } }
-            GlassGroup {
-                GlassRow(
-                    title = Loc.t(R.string.remote_control),
-                    subtitle = Loc.t(R.string.let_other_devices_control_this_device),
-                    icon = Icons.Filled.Cast,
-                    iconTint = pal.indigo,
-                    onClick = onOpenRemoteHost,
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
-                )
-                GlassDivider()
-                GlassRow(
-                    title = Loc.t(R.string.data),
-                    subtitle = Loc.t(R.string.cache_data_from_other_devices),
-                    icon = Icons.Filled.Storage,
-                    iconTint = pal.orange,
-                    onClick = onOpenData,
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = pal.inkTertiary) },
-                )
-            }
-
-            // ----- Cập nhật
-            SectionLabel(Loc.t(R.string.updates))
-            GlassGroup { Column(Modifier.padding(16.dp)) { UpdateSection(vm) } }
-
-            // ----- Mạng
-            SectionLabel(Loc.t(R.string.network))
+                    UnrestrictedCard(s.backgroundService) { v -> vm.update { it.copy(backgroundService = v) } }
+                }
+                "network" -> SettingsSubPage(Loc.t(R.string.network), close) {
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ToggleRow(Loc.t(R.string.transfer_files_over_mobile_data), !s.wifiOnly) { v -> vm.update { it.copy(wifiOnly = !v) } }
@@ -392,8 +404,8 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
             }
 
-            // ----- Bảo mật
-            SectionLabel(Loc.t(R.string.security))
+                }
+                "security" -> SettingsSubPage(Loc.t(R.string.security), close) {
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ToggleRow(Loc.t(R.string.ask_for_confirmation_when_a_device), s.confirmPairing) { v ->
@@ -403,13 +415,12 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     PinSection()
                 }
             }
-            GlassGroup { Column(Modifier.padding(16.dp)) { KeyBackupSection(vm, s.lastBackupAt) } }
-
-            // ----- Nâng cao (thu gọn mặc định)
-            GlassTextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (advanced) Loc.t(R.string.hide_advanced_settings) else Loc.t(R.string.advanced_settings))
-            }
-            if (advanced) {
+                    GlassGroup { Column(Modifier.padding(16.dp)) { KeyBackupSection(vm, s.lastBackupAt) } }
+                }
+                "updates" -> SettingsSubPage(Loc.t(R.string.updates), close) {
+                    GlassGroup { Column(Modifier.padding(16.dp)) { UpdateSection(vm) } }
+                }
+                "advanced" -> SettingsSubPage(Loc.t(R.string.advanced_settings), close) {
                 GlassGroup {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ToggleRow(Loc.t(R.string.auto_reconnect), s.autoConnect) { v -> vm.update { it.copy(autoConnect = v) } }
@@ -425,7 +436,26 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { RendezvousSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { DiagnosticsSection(vm) } }
+                }
             }
+        }
+    }
+}
+
+/** Trang con của Cài đặt: thanh tiêu đề có nút quay lại, nội dung cuộn. */
+@Composable
+private fun SettingsSubPage(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    PushDialog(onClose) { close ->
+        GlassScreen(overlay = {
+            GlassTitleBar(title = title, progress = { 1f },
+                leading = { GlassIconButton(Icons.Filled.ChevronLeft, title, onClick = close) })
+        }) {
+            val pageColor = MaterialTheme.colorScheme.background
+            Column(
+                Modifier.fillMaxSize().drawBehind { drawRect(pageColor) }.verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = glassTopInset() + 16.dp, bottom = 32.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) { content() }
         }
     }
 }

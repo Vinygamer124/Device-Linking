@@ -28,9 +28,9 @@ import io.github.liquidglass.rememberLiquidGlassState
 fun LiquidGlassPage(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val glass = rememberLiquidGlassState()
-    FullScreenPage(onClose, spacing = 16.dp) {
+    FullScreenPage(onClose, spacing = 16.dp) { close ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassButton(onClick = onClose) { Text("‹") }
+                GlassButton(onClick = close) { Text("‹") }
                 Spacer(Modifier.width(16.dp))
                 Text("Liquid Glass", style = MaterialTheme.typography.titleLarge)
             }

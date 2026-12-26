@@ -298,6 +298,38 @@ fun Color.ensureContrast(bg: Color, min: Float = 4.5f): Color {
     return c
 }
 
+private fun lerpIos(a: IosColors, b: IosColors, t: Float) = IosColors(
+    dark = t > 0.5f,
+    background = androidx.compose.ui.graphics.lerp(a.background, b.background, t),
+    card = androidx.compose.ui.graphics.lerp(a.card, b.card, t),
+    cardElevated = androidx.compose.ui.graphics.lerp(a.cardElevated, b.cardElevated, t),
+    fill = androidx.compose.ui.graphics.lerp(a.fill, b.fill, t),
+    separator = androidx.compose.ui.graphics.lerp(a.separator, b.separator, t),
+    label = androidx.compose.ui.graphics.lerp(a.label, b.label, t),
+    secondaryLabel = androidx.compose.ui.graphics.lerp(a.secondaryLabel, b.secondaryLabel, t),
+    tertiaryLabel = androidx.compose.ui.graphics.lerp(a.tertiaryLabel, b.tertiaryLabel, t),
+    blue = androidx.compose.ui.graphics.lerp(a.blue, b.blue, t),
+    green = androidx.compose.ui.graphics.lerp(a.green, b.green, t),
+    orange = androidx.compose.ui.graphics.lerp(a.orange, b.orange, t),
+    red = androidx.compose.ui.graphics.lerp(a.red, b.red, t),
+    purple = androidx.compose.ui.graphics.lerp(a.purple, b.purple, t),
+    teal = androidx.compose.ui.graphics.lerp(a.teal, b.teal, t),
+    pink = androidx.compose.ui.graphics.lerp(a.pink, b.pink, t),
+    indigo = androidx.compose.ui.graphics.lerp(a.indigo, b.indigo, t),
+    yellow = androidx.compose.ui.graphics.lerp(a.yellow, b.yellow, t),
+    onAccent = androidx.compose.ui.graphics.lerp(a.onAccent, b.onAccent, t),
+    glassTint = androidx.compose.ui.graphics.lerp(a.glassTint, b.glassTint, t),
+    glassFallback = androidx.compose.ui.graphics.lerp(a.glassFallback, b.glassFallback, t),
+    glassSelected = androidx.compose.ui.graphics.lerp(a.glassSelected, b.glassSelected, t),
+    glassEdgeHi = androidx.compose.ui.graphics.lerp(a.glassEdgeHi, b.glassEdgeHi, t),
+    glassEdgeLo = androidx.compose.ui.graphics.lerp(a.glassEdgeLo, b.glassEdgeLo, t),
+    shadow = androidx.compose.ui.graphics.lerp(a.shadow, b.shadow, t),
+    onMedia = androidx.compose.ui.graphics.lerp(a.onMedia, b.onMedia, t),
+    mediaScrim = androidx.compose.ui.graphics.lerp(a.mediaScrim, b.mediaScrim, t),
+    mediaBackdrop = androidx.compose.ui.graphics.lerp(a.mediaBackdrop, b.mediaBackdrop, t),
+    segmentThumb = androidx.compose.ui.graphics.lerp(a.segmentThumb, b.segmentThumb, t),
+)
+
 /**
  * [forceDark] chỉ dùng cho @Preview; bình thường theo lựa chọn trong Cài đặt (Hệ thống / Sáng / Tối).
  * Gốc của cây là một Surface đặt contentColor = label, nên Text/Icon không ghi màu sẽ không còn rơi về
@@ -309,11 +341,18 @@ fun WdsTheme(forceDark: Boolean? = null, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val mode = if (forceDark == null) ThemePrefs.state(ctx).collectAsState().value else ThemeMode.SYSTEM
     val dark = forceDark ?: when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM -> rememberAutoDark()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val ios = if (dark) DarkIos else LightIos
+    // Chuyển sáng/tối: pha màu dần thay vì đổi phụt một cái.
+    val t by androidx.compose.animation.core.animateFloatAsState(
+        if (dark) 1f else 0f,
+        if (DisplayPrefs.reduceMotion) androidx.compose.animation.core.snap()
+        else androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "theme",
+    )
+    val ios = when (t) { 0f -> LightIos; 1f -> DarkIos; else -> lerpIos(LightIos, DarkIos, t) }
     remember(ctx) { GlassConfig.load(ctx) }
     remember(ctx) { DisplayPrefs.load(ctx) }
     val bold = DisplayPrefs.bold

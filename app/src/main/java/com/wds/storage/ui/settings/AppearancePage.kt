@@ -57,6 +57,7 @@ fun AppearancePage(onClose: () -> Unit) {
     val dark = Ios.colors.dark
     var glassPage by rememberSaveable { mutableStateOf(false) }
     var textPage by rememberSaveable { mutableStateOf(false) }
+    var schedulePage by rememberSaveable { mutableStateOf(false) }
 
     FullPage(Loc.t(R.string.appearance), onClose) {
         SectionLabel(Loc.t(R.string.appearance))
@@ -71,6 +72,17 @@ fun AppearancePage(onClose: () -> Unit) {
                     ThemePrefs.set(ctx, if (auto) ThemeMode.SYSTEM else if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
                 })
             })
+            // Bật "Tự động" thì bung thêm hàng Tùy chọn như iOS.
+            androidx.compose.animation.AnimatedVisibility(visible = mode == ThemeMode.SYSTEM) {
+                Column {
+                    GlassDivider(inset = 16.dp)
+                    GlassRow(
+                        title = if (Loc.language() == "vi") "Tùy chọn" else "Options",
+                        onClick = { schedulePage = true },
+                        trailing = { ValueChevron(autoLabel(Loc.language() == "vi")) },
+                    )
+                }
+            }
         }
         Footnote(Loc.t(R.string.appearance_automatic_hint))
 
@@ -131,6 +143,7 @@ fun AppearancePage(onClose: () -> Unit) {
 
     // Menu Liquid Glass hiện có, giữ nguyên.
     if (glassPage) LiquidGlassPage { glassPage = false }
+    if (schedulePage) SchedulePage { schedulePage = false }
     if (textPage) TextSizePage { textPage = false }
 }
 
@@ -179,9 +192,9 @@ private fun TextSizePage(onClose: () -> Unit) {
 
 @Composable
 private fun FullPage(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    FullScreenPage(onClose, spacing = 12.dp) {
+    FullScreenPage(onClose, spacing = 12.dp) { close ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassButton(onClick = onClose) { Text("‹") }
+            GlassButton(onClick = close) { Text("‹") }
             Spacer(Modifier.width(16.dp))
             Text(title, style = MaterialTheme.typography.titleLarge)
         }
