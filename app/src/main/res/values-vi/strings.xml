@@ -810,4 +810,18 @@
     <string name="rp_devices">Thiết bị đang kết nối: %1$s</string>
     <string name="cl_new">Có gì mới ở bản mới</string>
     <string name="cl_current">Thay đổi ở phiên bản hiện tại</string>
+    <string name="uf_title">Gửi tệp qua cáp</string>
+    <string name="uf_help">Không cần mạng hay chia sẻ Internet. Gửi từ máy đang hiện tên máy kia; bấm đồng ý các hộp thoại trên cả hai máy.</string>
+    <string name="uf_pick">Chọn tệp để gửi</string>
+    <string name="uf_connecting">Đang kết nối…</string>
+    <string name="uf_waiting">Đang chờ tệp…</string>
+    <string name="uf_sending">Đang gửi %1$d%%</string>
+    <string name="uf_receiving">Đang nhận %1$d%%</string>
+    <string name="uf_sent">✅ Đã gửi %1$s</string>
+    <string name="uf_received">✅ Đã lưu vào Tải xuống: %1$s</string>
+    <string name="uf_no_device">Không thấy máy kia trên cáp. Hãy gửi từ máy còn lại hoặc đảo đầu cáp.</string>
+    <string name="uf_denied">Chưa được cấp quyền USB.</string>
+    <string name="uf_unsupported">Máy kia không chuyển sang chế độ phụ kiện.</string>
+    <string name="uf_broken">Truyền bị ngắt. Rút cáp, cắm lại rồi thử lại.</string>
+    <string name="uf_no_size">Không đọc được dung lượng tệp.</string>
 </resources>

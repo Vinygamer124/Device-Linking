@@ -64,6 +64,9 @@ fun UsbGuidePage(onClose: () -> Unit) {
                 GlassButton(onClick = { openTether(ctx) }) { Text(Loc.t(R.string.usbg_tether)) }
             }
         }
+        GlassButton(onClick = { ctx.startActivity(Intent(ctx, com.wds.storage.UsbFileActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+            Text(Loc.t(R.string.uf_title))
+        }
         check?.let { c ->
             GlassGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

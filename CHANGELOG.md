@@ -5,6 +5,7 @@
 
 *USB*
 - Trang Hướng dẫn và kiểm tra USB; dò máy kia qua cáp tốt hơn.
+- Gửi tệp thẳng qua cáp, không cần mạng.
 - Device Linking xuất hiện trong bảng chọn ứng dụng khi cắm thiết bị USB.
 
 *Hotspot và phát lại Wi-Fi*
@@ -19,6 +20,7 @@
 
 *USB*
 - USB guide and check page; better discovery over cable.
+- Send files directly over the cable, no network needed.
 - Device Linking appears in the USB app chooser.
 
 *Hotspot and Wi-Fi repeater*

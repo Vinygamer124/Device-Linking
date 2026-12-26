@@ -810,4 +810,18 @@
     <string name="rp_devices">Connected devices: %1$s</string>
     <string name="cl_new">New in the new version</string>
     <string name="cl_current">Changes in this version</string>
+    <string name="uf_title">Send files over the cable</string>
+    <string name="uf_help">No network or tethering needed. Send from the phone that shows the other phone name; accept the prompts on both.</string>
+    <string name="uf_pick">Choose a file to send</string>
+    <string name="uf_connecting">Connecting…</string>
+    <string name="uf_waiting">Waiting for a file…</string>
+    <string name="uf_sending">Sending %1$d%%</string>
+    <string name="uf_receiving">Receiving %1$d%%</string>
+    <string name="uf_sent">✅ Sent %1$s</string>
+    <string name="uf_received">✅ Saved to Downloads: %1$s</string>
+    <string name="uf_no_device">No phone on the cable. Send from the other phone or swap the cable ends.</string>
+    <string name="uf_denied">USB permission was not granted.</string>
+    <string name="uf_unsupported">The other phone did not switch to accessory mode.</string>
+    <string name="uf_broken">Transfer stopped. Unplug, plug in again and retry.</string>
+    <string name="uf_no_size">Cannot read the file size.</string>
 </resources>
