@@ -761,4 +761,22 @@
     <string name="app_icon_dark">Tối</string>
     <string name="app_icon_clear">Kính trong</string>
     <string name="app_icon_hint">Đổi biểu tượng có thể làm lối tắt trên màn hình chính biến mất; hãy thêm lại từ danh sách ứng dụng.</string>
+    <string name="usbg_open">Hướng dẫn và kiểm tra</string>
+    <string name="usbg_title">Kết nối USB</string>
+    <string name="usbg_why">Chỉ cắm cáp thì máy chỉ sạc hoặc hiện tên máy kia. App cần có mạng qua dây: bật Chia sẻ Internet qua USB trên MỘT máy.</string>
+    <string name="usbg_s1">1. Dùng cáp truyền dữ liệu (C sang C, hoặc đầu OTG).</string>
+    <string name="usbg_s2">2. Trên máy KHÔNG hiện tên máy kia, mở Chia sẻ Internet và bật Chia sẻ qua USB. Nếu nút bị mờ, đảo hai đầu cáp hoặc đổi vai trò trong thông báo USB.</string>
+    <string name="usbg_s3">3. Mở app trên cả hai máy và ghép nối. Nếu vẫn không được, tắt Wi-Fi trên cả hai.</string>
+    <string name="usbg_tether">Mở cài đặt chia sẻ Internet</string>
+    <string name="usbg_check">Kiểm tra trực tiếp</string>
+    <string name="usbg_cable">Đã nhận cáp</string>
+    <string name="usbg_net">Mạng qua cáp</string>
+    <string name="usbg_peer">Máy kia phản hồi</string>
+    <string name="usbg_paired">Đã ghép nối</string>
+    <string name="usbg_next_cable">Cần làm: kiểm tra cáp hoặc đầu chuyển.</string>
+    <string name="usbg_next_net">Cần làm: bật chia sẻ qua USB (bước 2).</string>
+    <string name="usbg_next_peer">Cần làm: mở app ở máy kia, tắt Wi-Fi.</string>
+    <string name="usbg_next_pair">Cần làm: ghép nối hai máy.</string>
+    <string name="usbg_ok">Liên kết USB đã sẵn sàng.</string>
+    <string name="usbg_close">Đóng</string>
 </resources>

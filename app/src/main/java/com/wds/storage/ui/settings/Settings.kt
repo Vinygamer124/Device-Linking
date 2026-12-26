@@ -764,6 +764,8 @@ private fun BluetoothSection(vm: SettingsViewModel) {
 @Composable
 private fun UsbSection() {
     var links by remember { mutableStateOf(emptyList<UsbLink.Iface>()) }
+    var guide by remember { mutableStateOf(false) }
+    if (guide) UsbGuidePage { guide = false }
     LaunchedEffect(Unit) {
         while (true) {
             links = withContext(Dispatchers.IO) { UsbLink.interfaces() }
@@ -781,6 +783,7 @@ private fun UsbSection() {
             else Loc.t(R.string.usb_link_active) + links.joinToString { "${it.name} ${it.address}" },
             style = MaterialTheme.typography.bodySmall,
         )
+        GlassTextButton(onClick = { guide = true }) { Text(Loc.t(R.string.usbg_open)) }
     }
 }
 

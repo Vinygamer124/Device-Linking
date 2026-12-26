@@ -87,6 +87,12 @@ class UsbDiscovery(
     /** Máy này vừa nhận beacon từ thiết bị đó qua USB (trong vài giây qua). */
     fun hasLink(id: String): Boolean = System.currentTimeMillis() - (seen[id] ?: 0L) < FRESH_MS
 
+    /** Lần cuối nghe được máy kia qua cáp (kể cả máy chưa ghép nối), dùng cho trang kiểm tra. */
+    @Volatile var lastHeard = 0L
+        private set
+    @Volatile var lastHeardPaired = false
+        private set
+
     fun start() {
         scope.launch(Dispatchers.IO) { listen() }
         scope.launch(Dispatchers.IO) { announce() }
@@ -129,7 +135,15 @@ class UsbDiscovery(
                             continue
                         }
                         val host = p.address?.hostAddress ?: continue
-                        handle(String(p.data, 0, p.length, Charsets.UTF_8), host)
+                        val text = String(p.data, 0, p.length, Charsets.UTF_8)
+                        // Trả lời thẳng (unicast): nhiều máy chỉ phát broadcast được một chiều qua cáp.
+                        // Gói trả lời dùng nhãn WDS1R để không ai trả lời lại lần nữa.
+                        val port = serverPort()
+                        if (text.startsWith("WDS1;") && !text.startsWith("WDS1;$selfId;") && port != 0 && UsbLink.isUsbAddress(host)) {
+                            val r = "WDS1R;$selfId;$port".toByteArray(Charsets.UTF_8)
+                            runCatching { s.send(DatagramPacket(r, r.size, p.address, PORT)) }
+                        }
+                        handle(text, host)
                     }
                 }
             } catch (e: CancellationException) {
@@ -143,13 +157,15 @@ class UsbDiscovery(
 
     private suspend fun handle(msg: String, host: String) {
         val parts = msg.split(';')
-        if (parts.size != 3 || parts[0] != "WDS1") return
+        if (parts.size != 3 || (parts[0] != "WDS1" && parts[0] != "WDS1R")) return
         val id = parts[1]
         val port = parts[2].toIntOrNull() ?: return
         if (id == selfId || port !in 1..65535) return
         if (!UsbLink.isUsbAddress(host)) return
-        val d = deviceDao.get(id) ?: return
-        if (d.isLocal || d.fingerprint == null) return
+        val d = deviceDao.get(id)
+        lastHeard = System.currentTimeMillis()
+        lastHeardPaired = d != null && !d.isLocal && d.fingerprint != null
+        if (d == null || d.isLocal || d.fingerprint == null) return
         val now = System.currentTimeMillis()
         seen[id] = now
         val changed = d.host != host || d.port != port
