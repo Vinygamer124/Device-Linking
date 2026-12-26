@@ -801,4 +801,11 @@
     <string name="rp_stop">Stop</string>
     <string name="rp_info">Wi-Fi: %1$s\nPassword: %2$s\nProxy host: %3$s\nProxy port: %4$s</string>
     <string name="rp_failed">Could not start. Turn on Wi-Fi and Location and turn off hotspots.</string>
+    <string name="rp_name">Network name</string>
+    <string name="rp_pass">Password (8+, empty = random)</string>
+    <string name="rp_band">Band: %1$s</string>
+    <string name="rp_max">Max devices using Internet: %1$s</string>
+    <string name="rp_idle">Auto off when idle (minutes): %1$s</string>
+    <string name="rp_proxy_hint">The QR only joins Wi-Fi. “No Internet” stays until you set the manual proxy above on that device.</string>
+    <string name="rp_devices">Connected devices: %1$s</string>
 </resources>

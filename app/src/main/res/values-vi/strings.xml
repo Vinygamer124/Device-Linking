@@ -801,4 +801,11 @@
     <string name="rp_stop">Tắt</string>
     <string name="rp_info">Wi-Fi: %1$s\nMật khẩu: %2$s\nMáy chủ proxy: %3$s\nCổng proxy: %4$s</string>
     <string name="rp_failed">Không bật được. Hãy bật Wi-Fi, Vị trí và tắt các hotspot.</string>
+    <string name="rp_name">Tên mạng</string>
+    <string name="rp_pass">Mật khẩu (từ 8 ký tự, trống = ngẫu nhiên)</string>
+    <string name="rp_band">Băng tần: %1$s</string>
+    <string name="rp_max">Số máy được dùng Internet: %1$s</string>
+    <string name="rp_idle">Tự tắt khi không ai dùng (phút): %1$s</string>
+    <string name="rp_proxy_hint">QR chỉ giúp vào Wi-Fi. Máy kia còn báo không có Internet cho tới khi đặt proxy thủ công như trên.</string>
+    <string name="rp_devices">Thiết bị đang kết nối: %1$s</string>
 </resources>
