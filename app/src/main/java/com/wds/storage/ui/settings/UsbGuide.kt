@@ -31,7 +31,7 @@ private fun readUsb(ctx: Context): UsbCheck {
     // Máy đóng vai "thiết bị": đọc broadcast USB_STATE. Máy đóng vai "chủ" (hiện tên máy kia): đọc deviceList.
     val state = ctx.registerReceiver(null, IntentFilter("android.hardware.usb.action.USB_STATE"))
     val dev = (ctx.getSystemService(Context.USB_SERVICE) as? UsbManager)?.deviceList?.values?.firstOrNull()
-    val usb = (ctx.applicationContext as WdsApplication).usb
+    val usb = (ctx.applicationContext as WdsApplication).container.usb
     val net = UsbLink.interfaces().joinToString { "${it.name} ${it.address}" }
     val heard = System.currentTimeMillis() - usb.lastHeard < 10_000
     val cable = state?.getBooleanExtra("connected", false) == true || dev != null || net.isNotEmpty()

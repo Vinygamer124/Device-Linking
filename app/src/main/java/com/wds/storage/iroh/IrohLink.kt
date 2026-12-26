@@ -24,14 +24,19 @@ class IrohLink(
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
-            return IrohNative.nativeRead(stream, b, off, minOf(len, MAX_READ), timeoutMs)
+            val n = IrohNative.nativeRead(stream, b, off, minOf(len, MAX_READ), timeoutMs)
+            if (n > 0) PeerUsage.add(peerId, down = n.toLong(), up = 0)
+            return n
         }
     }
 
     val output: OutputStream = object : OutputStream() {
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
         override fun write(b: ByteArray, off: Int, len: Int) {
-            if (len > 0) IrohNative.nativeWrite(stream, b, off, len)
+            if (len > 0) {
+                IrohNative.nativeWrite(stream, b, off, len)
+                PeerUsage.add(peerId, down = 0, up = len.toLong())
+            }
         }
     }
 

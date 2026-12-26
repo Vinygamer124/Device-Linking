@@ -431,6 +431,8 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     }
                 }
                 GlassGroup { Column(Modifier.padding(16.dp)) { TransferSection(s.autoDeleteSource) { v -> vm.update { it.copy(autoDeleteSource = v) } } } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { HotspotSection() } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { RepeaterSection() } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { UsbSection() } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { BackupLinksSection(vm) } }
                 GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
@@ -581,7 +583,7 @@ private fun PassphraseDialog(title: String, confirmTwice: Boolean, onDismiss: ()
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         WdsSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled)

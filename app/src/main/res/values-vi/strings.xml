@@ -779,4 +779,26 @@
     <string name="usbg_next_pair">Cần làm: ghép nối hai máy.</string>
     <string name="usbg_ok">Liên kết USB đã sẵn sàng.</string>
     <string name="usbg_close">Đóng</string>
+    <string name="hs_title">Phát Wi-Fi (hotspot)</string>
+    <string name="hs_desc">Không có Wi-Fi: một máy tự phát mạng nội bộ để hai máy dùng được mọi tính năng. Mạng này không có Internet.</string>
+    <string name="hs_start">Bật hotspot</string>
+    <string name="hs_stop">Tắt hotspot</string>
+    <string name="hs_join">Quét mã để vào</string>
+    <string name="hs_open">Cho máy chưa cài Device Linking kết nối</string>
+    <string name="hs_app_only">Dùng Device Linking trên máy kia để quét mã này.</string>
+    <string name="hs_internet">Cần Internet: mở hotspot hệ thống</string>
+    <string name="hs_failed">Không được. Hãy bật Vị trí, cấp quyền và tắt hotspot hệ thống.</string>
+    <string name="hs_joined">Đã vào hotspot.</string>
+    <string name="hs_leave">Rời hotspot</string>
+    <string name="hs_old">Vào bằng mã cần Android 10 trở lên.</string>
+    <string name="hs_peers">Máy đang dùng Device Linking</string>
+    <string name="hs_none">Chưa có máy nào trong 1 phút qua.</string>
+    <string name="hs_usage">↓ nhận %1$s · ↑ gửi %2$s</string>
+    <string name="hs_note">Chỉ đếm dữ liệu qua app từ lúc mở app; chưa gồm hình màn hình truyền qua đường phụ.</string>
+    <string name="rp_title">Phát lại Wi-Fi (repeater)</string>
+    <string name="rp_desc">Máy này đang vào Wi-Fi rồi chia lại cho máy khác. Cần Android 10+. Máy kia phải đặt proxy thủ công.</string>
+    <string name="rp_start">Bật phát lại</string>
+    <string name="rp_stop">Tắt</string>
+    <string name="rp_info">Wi-Fi: %1$s\nMật khẩu: %2$s\nMáy chủ proxy: %3$s\nCổng proxy: %4$s</string>
+    <string name="rp_failed">Không bật được. Hãy bật Wi-Fi, Vị trí và tắt các hotspot.</string>
 </resources>

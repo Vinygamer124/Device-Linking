@@ -779,4 +779,26 @@
     <string name="usbg_next_pair">Next: pair the two phones.</string>
     <string name="usbg_ok">USB link is ready.</string>
     <string name="usbg_close">Close</string>
+    <string name="hs_title">Wi-Fi hotspot</string>
+    <string name="hs_desc">No Wi-Fi around: one phone creates a local Wi-Fi so both can use every feature. It has no Internet.</string>
+    <string name="hs_start">Start hotspot</string>
+    <string name="hs_stop">Stop hotspot</string>
+    <string name="hs_join">Scan to join</string>
+    <string name="hs_open">Allow phones without Device Linking</string>
+    <string name="hs_app_only">Scan this with Device Linking on the other phone.</string>
+    <string name="hs_internet">Need Internet: open system hotspot</string>
+    <string name="hs_failed">Failed. Turn on Location, allow the permission, and turn off the system hotspot.</string>
+    <string name="hs_joined">Joined the hotspot.</string>
+    <string name="hs_leave">Leave hotspot</string>
+    <string name="hs_old">Joining by code needs Android 10 or newer.</string>
+    <string name="hs_peers">Devices using Device Linking</string>
+    <string name="hs_none">No device in the last minute.</string>
+    <string name="hs_usage">↓ %1$s received · ↑ %2$s sent</string>
+    <string name="hs_note">Counts app data since the app opened; screen streaming over side links is not included.</string>
+    <string name="rp_title">Wi-Fi repeater</string>
+    <string name="rp_desc">Connect this phone to Wi-Fi, then share it. Android 10+. Other devices must set a manual proxy.</string>
+    <string name="rp_start">Start repeater</string>
+    <string name="rp_stop">Stop</string>
+    <string name="rp_info">Wi-Fi: %1$s\nPassword: %2$s\nProxy host: %3$s\nProxy port: %4$s</string>
+    <string name="rp_failed">Could not start. Turn on Wi-Fi and Location and turn off hotspots.</string>
 </resources>
