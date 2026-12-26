@@ -5,7 +5,6 @@ import com.wds.storage.Loc
 import com.wds.storage.database.DeviceEntity
 import com.wds.storage.network.PeerClient
 import com.wds.storage.network.PeerConnection
-import com.wds.storage.network.UsbLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -13,11 +12,11 @@ import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
 
-enum class Route { LAN, USB, DIRECT, RELAY }
+enum class Route { LAN, DIRECT, RELAY }
 
 /**
  * Cách duy nhất để app mở kết nối tới một thiết bị đã ghép nối. Một lần gọi Iroh gom mọi đường:
- * địa chỉ LAN/USB đã biết (nếu có), tra địa chỉ theo EndpointId, đục NAT, rồi relay dự phòng.
+ * địa chỉ LAN đã biết (nếu có), tra địa chỉ theo EndpointId, đục NAT, rồi relay dự phòng.
  * Mọi lỗi "không tới được" là ConnectException để hàng đợi truyền hiểu là đáng chờ.
  */
 class PeerDialer(
@@ -51,7 +50,6 @@ class PeerDialer(
     private fun classify(host: String?, c: PeerConnection): Route {
         if (!c.hasIpPath) return Route.RELAY
         if (host == null) return Route.DIRECT
-        if (UsbLink.isUsbAddress(host)) return Route.USB
         val a = runCatching { InetAddress.getByName(host) }.getOrNull() as? Inet4Address
         return if (a != null && (a.isSiteLocalAddress || a.isLinkLocalAddress)) Route.LAN else Route.DIRECT
     }

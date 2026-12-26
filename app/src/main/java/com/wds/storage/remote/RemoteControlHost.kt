@@ -229,6 +229,7 @@ class RemoteControlHost(
             conn.send(jsonOf("t" to "rc_ok", "w" to w, "h" to h, "mode" to "tree"))
             conn.setTimeout(Rc.HOST_READ_TIMEOUT_MS)
             activeController.value = controllerName
+            svc.watchTree(true)
             coroutineScope {
                 val writer = launch(Dispatchers.IO) { treeWriteLoop(conn, svc, controllerFp) }
                 try {
@@ -241,6 +242,7 @@ class RemoteControlHost(
         } catch (e: IOException) {
             // Bên điều khiển đóng kết nối, rớt mạng hoặc quá hạn: phiên kết thúc bình thường.
         } finally {
+            runCatching { svc.watchTree(false) }
             cancelInput()
             activeController.value = null
             busy.set(false)
@@ -269,7 +271,9 @@ class RemoteControlHost(
                     lastSentAt = now
                 }
                 val base = if (now - lastInputAt < 800L) 120L else 350L
-                delay(maxOf(base, (now - t0) * 2))
+                // Giao diện đổi là đọc ngay; không có sự kiện thì vẫn dò định kỳ. Nghỉ tối thiểu để không làm nặng app kia.
+                delay(maxOf(50L, now - t0))
+                withTimeoutOrNull(base) { svc.treeChanged.receive() }
             }
         } catch (e: IOException) {
             // Socket đã đóng.

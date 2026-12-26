@@ -312,7 +312,21 @@ class RemoteAccessibilityService : AccessibilityService() {
         main.post { injector?.reset() }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Báo "giao diện vừa đổi" cho chế độ khung dây; gộp nhiều sự kiện dồn dập thành một. */
+    val treeChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    /** Chỉ nhận thêm sự kiện đổi nội dung/cuộn/chữ khi có phiên khung dây, để bình thường không tốn pin. */
+    fun watchTree(on: Boolean) {
+        val info = serviceInfo ?: return
+        val extra = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        info.eventTypes = if (on) info.eventTypes or extra else info.eventTypes and extra.inv()
+        serviceInfo = info
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        treeChanged.trySend(Unit)
+    }
 
     override fun onInterrupt() = Unit
 

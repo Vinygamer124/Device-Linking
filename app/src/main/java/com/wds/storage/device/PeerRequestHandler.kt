@@ -32,6 +32,7 @@ class PeerRequestHandler(
     private val location: LocationHost,
     private val chat: ChatManager,
     private val files: com.wds.storage.fs.FsHost,
+    private val ring: (from: String) -> Boolean,
 ) {
     suspend fun handle(conn: PeerConnection) {
         var msg = conn.receive()
@@ -101,6 +102,7 @@ class PeerRequestHandler(
             "blob_verify" -> {
                 conn.send(jsonOf("t" to "verify", "ok" to blobs.verify(owner, msg.getString("blobId"))))
             }
+            "ring" -> conn.send(jsonOf("t" to if (ring(repo.nameOf(owner) ?: Loc.t(R.string.another_device))) "ring_ok" else "ring_off"))
             "speed_test" -> handleSpeedTest(conn, msg)
             "screen_set" -> conn.send(remote.setScreenFromPeer(owner, msg.optBoolean("off")))
             "rc_open" -> remote.serve(conn, owner, repo.nameOf(owner) ?: Loc.t(R.string.another_device), msg.optString("mode", "video"), msg.optBoolean("bt", false))

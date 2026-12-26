@@ -7,7 +7,6 @@ import com.wds.storage.database.DeviceEntity
 import com.wds.storage.database.BlobDao
 import com.wds.storage.discovery.DiscoveredDevice
 import com.wds.storage.rendezvous.PeerDialer
-import com.wds.storage.network.UsbLink
 import com.wds.storage.network.jsonOf
 import com.wds.storage.storage.LocalStorage
 import kotlinx.coroutines.CancellationException
@@ -162,8 +161,7 @@ class DeviceRepository(
     suspend fun onInbound(fingerprint: String, host: String?, port: Int) {
         try {
             val d = deviceDao.getByFingerprint(fingerprint) ?: return
-            val keepUsb = d.host?.let { UsbLink.isUsbAddress(it) } == true && host != null && !UsbLink.isUsbAddress(host)
-            if (host != null && port in 1..65535 && !keepUsb && (d.host != host || d.port != port)) {
+            if (host != null && port in 1..65535 && (d.host != host || d.port != port)) {
                 deviceDao.updateEndpoint(d.id, host, port)
             }
             if (!d.isOnline && d.id !in probing) refreshStatus(d.id)
@@ -200,6 +198,27 @@ class DeviceRepository(
                             "no_shizuku" -> Loc.t(R.string.shizuku_isn_t_running_on_the)
                             else -> Loc.t(R.string.the_other_device_can_t_change)
                         }
+                        else -> Loc.t(R.string.the_other_device_hasn_t_updated)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Loc.t(R.string.couldn_t_connect_to_the_other)
+        }
+    }
+
+    /** Làm máy [id] reo chuông. Trả null nếu xong, hoặc lời giải thích ngắn. */
+    suspend fun ring(id: String): String? {
+        val d = deviceDao.get(id) ?: return Loc.t(R.string.this_device_wasn_t_found)
+        return try {
+            dialer.connect(d).use { conn ->
+                withContext(Dispatchers.IO) {
+                    conn.send(jsonOf("t" to "ring"))
+                    when (conn.receive().optString("t")) {
+                        "ring_ok" -> Loc.t(R.string.ring_sent)
+                        "ring_off" -> Loc.t(R.string.other_device_notifications_off)
                         else -> Loc.t(R.string.the_other_device_hasn_t_updated)
                     }
                 }

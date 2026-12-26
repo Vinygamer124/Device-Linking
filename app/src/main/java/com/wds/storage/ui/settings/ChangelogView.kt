@@ -29,7 +29,7 @@ private fun clean(text: String, vietnamese: Boolean): String {
 @Composable
 fun ChangelogView(newNotes: String?, installed: String) {
     val ctx = LocalContext.current
-    val vietnamese = Loc.t(R.string.usbg_close) == "Đóng"
+    val vietnamese = Loc.t(R.string.cl_lang) == "vi"
     val own = remember(installed) {
         runCatching { section(ctx.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }, installed) }.getOrDefault("")
     }

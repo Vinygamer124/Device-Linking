@@ -68,7 +68,6 @@ import com.wds.storage.ui.common.ConfirmWithPin
 import com.wds.storage.ui.common.UnrestrictedCard
 import com.wds.storage.ui.common.PinSetupDialog
 import com.wds.storage.ui.common.rememberPinLock
-import com.wds.storage.network.UsbLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -157,7 +156,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
             com.wds.storage.rendezvous.Route.LAN -> "LAN"
             com.wds.storage.rendezvous.Route.DIRECT -> Loc.t(R.string.nat_hole_punching)
             com.wds.storage.rendezvous.Route.RELAY -> "relay"
-            com.wds.storage.rendezvous.Route.USB -> "USB"
             null -> "?"
         }
         Loc.t(R.string.speed_line, d.name, route, r.upMiBps, r.downMiBps)
@@ -404,6 +402,12 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                 }
             }
 
+                GlassGroup { Column(Modifier.padding(16.dp)) { HotspotSection() } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { RepeaterSection() } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { BackupLinksSection(vm) } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { RendezvousSection(vm) } }
+                GlassGroup { Column(Modifier.padding(16.dp)) { DiagnosticsSection(vm) } }
                 }
                 "security" -> SettingsSubPage(Loc.t(R.string.security), close) {
             GlassGroup {
@@ -431,13 +435,6 @@ fun SettingsScreen(onOpenData: () -> Unit = {}, onOpenRemoteHost: () -> Unit = {
                     }
                 }
                 GlassGroup { Column(Modifier.padding(16.dp)) { TransferSection(s.autoDeleteSource) { v -> vm.update { it.copy(autoDeleteSource = v) } } } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { HotspotSection() } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { RepeaterSection() } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { UsbSection() } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { BackupLinksSection(vm) } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { BluetoothSection(vm) } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { RendezvousSection(vm) } }
-                GlassGroup { Column(Modifier.padding(16.dp)) { DiagnosticsSection(vm) } }
                 }
             }
         }
@@ -619,7 +616,6 @@ private fun RendezvousSection(vm: SettingsViewModel) {
                     Route.LAN -> Loc.t(R.string.same_lan_direct)
                     Route.DIRECT -> Loc.t(R.string.direct_over_the_internet_nat_hole)
                     Route.RELAY -> Loc.t(R.string.via_relay_slower_uses_server_bandwidth)
-                    Route.USB -> Loc.t(R.string.via_usb_cable_fastest_and_most)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -763,32 +759,6 @@ private fun BluetoothSection(vm: SettingsViewModel) {
         GlassTextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
             Text(Loc.t(R.string.open_bluetooth_settings))
         }
-    }
-}
-
-@Composable
-private fun UsbSection() {
-    var links by remember { mutableStateOf(emptyList<UsbLink.Iface>()) }
-    var guide by remember { mutableStateOf(false) }
-    if (guide) UsbGuidePage { guide = false }
-    LaunchedEffect(Unit) {
-        while (true) {
-            links = withContext(Dispatchers.IO) { UsbLink.interfaces() }
-            delay(2_000)
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(Loc.t(R.string.connect_over_usb_cable), style = MaterialTheme.typography.titleMedium)
-        Text(
-            Loc.t(R.string.connect_the_two_devices_with_a),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            if (links.isEmpty()) Loc.t(R.string.no_usb_link_found_yet)
-            else Loc.t(R.string.usb_link_active) + links.joinToString { "${it.name} ${it.address}" },
-            style = MaterialTheme.typography.bodySmall,
-        )
-        GlassTextButton(onClick = { guide = true }) { Text(Loc.t(R.string.usbg_open)) }
     }
 }
 

@@ -1,7 +1,6 @@
 package com.wds.storage.bt
 
 import com.wds.storage.device.SettingsStore
-import com.wds.storage.network.UsbLink
 import com.wds.storage.network.jsonOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -132,10 +131,9 @@ class TcpAssist(private val settings: SettingsStore) {
             outp.flush()
             val clientNonce = ByteArray(NONCE)
             DataInputStream(inp).readFully(clientNonce)
-            val usb = UsbLink.isUsbAddress(local.hostAddress ?: "")
             val ch = SecureChannel(
                 inp, outp, BtFrameCodec.deriveLinkKey(sessionKey, hostNonce, clientNonce), true,
-                { sock.close() }, if (usb) SecureChannel.KIND_USB else SecureChannel.KIND_LAN, if (usb) 0 else 1, true,
+                { sock.close() }, SecureChannel.KIND_LAN, 1, true,
             )
             ch.id = "ip-" + local.hostAddress
             if (ch.receiveJson()?.optString("t") != "bt_hello") throw IOException("bad hello")
@@ -162,10 +160,9 @@ class TcpAssist(private val settings: SettingsStore) {
             val clientNonce = ByteArray(NONCE).also { SecureRandom().nextBytes(it) }
             outp.write(clientNonce)
             outp.flush()
-            val usb = UsbLink.isUsbAddress(ip)
             val ch = SecureChannel(
                 inp, outp, BtFrameCodec.deriveLinkKey(sessionKey, hostNonce, clientNonce), false,
-                { sock.close() }, if (usb) SecureChannel.KIND_USB else SecureChannel.KIND_LAN, if (usb) 0 else 1, true,
+                { sock.close() }, SecureChannel.KIND_LAN, 1, true,
             )
             ch.sendJson(jsonOf("t" to "bt_hello"))
             if (ch.receiveJson()?.optString("t") != "bt_ok") throw IOException("bad reply")

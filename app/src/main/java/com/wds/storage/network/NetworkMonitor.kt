@@ -16,7 +16,7 @@ data class NetworkState(val connected: Boolean, val transport: String, val cellu
 class NetworkMonitor(context: Context) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
 
-    /** Đang chỉ có dữ liệu di động (không Wi-Fi/Ethernet). Mạng USB không tính là di động. */
+    /** Đang chỉ có dữ liệu di động (không Wi-Fi/Ethernet). */
     fun isCellularNow(): Boolean {
         if (HotspotLink.active) return false
         val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
@@ -30,8 +30,6 @@ class NetworkMonitor(context: Context) {
             val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
             return when {
                 HotspotLink.active -> NetworkState(true, "Hotspot")
-                // Chỉ có liên kết USB (không Wi-Fi/di động) vẫn tính là có mạng để truyền tệp.
-                caps == null && UsbLink.interfaces().isNotEmpty() -> NetworkState(true, "USB")
                 caps == null -> NetworkState(false, Loc.t(R.string.no_network))
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkState(true, "Wi-Fi")
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkState(true, "Ethernet")

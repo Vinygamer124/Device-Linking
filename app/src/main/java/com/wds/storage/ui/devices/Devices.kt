@@ -146,6 +146,8 @@ class DevicesViewModel(private val c: AppContainer) : ViewModel() {
     val dismissedTag: StateFlow<String?> = c.updates.dismissedTag
     fun dismissUpdate(info: com.wds.storage.update.UpdateInfo) = c.updates.dismiss(info)
 
+    fun ring(id: String) = viewModelScope.launch { message.value = repo.ring(id) }
+
     fun setScreen(id: String, off: Boolean) = viewModelScope.launch {
         screenBusy.value += id
         val err = repo.setScreen(id, off)
@@ -298,6 +300,7 @@ fun DevicesScreen(
                         screen = screens[d.id],
                         screenBusy = d.id in screenBusy,
                         onScreen = { off -> vm.setScreen(d.id, off) },
+                        onRing = { vm.ring(d.id) },
                     )
                 }
             }
@@ -320,6 +323,7 @@ private fun DeviceCard(
     screen: com.wds.storage.device.ScreenInfo?,
     screenBusy: Boolean,
     onScreen: (off: Boolean) -> Unit,
+    onRing: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val brand = remember(d.name, d.isLocal) { brandOf(d.name, d.isLocal) }
@@ -358,6 +362,10 @@ private fun DeviceCard(
                                 DropdownMenuItem(
                                     text = { Text(Loc.t(R.string.refresh)) }, enabled = !checking,
                                     onClick = { menu = false; onConnect() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(Loc.t(R.string.ring_find)) },
+                                    onClick = { menu = false; onRing() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(Loc.t(R.string.disconnect)) },

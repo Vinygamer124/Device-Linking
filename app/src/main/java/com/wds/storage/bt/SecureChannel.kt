@@ -97,7 +97,6 @@ open class SecureChannel(
     companion object {
         const val KIND_BT = "bt"
         const val KIND_LAN = "lan"
-        const val KIND_USB = "usb"
         private const val MAX_PLAIN = 128 * 1024
     }
 }

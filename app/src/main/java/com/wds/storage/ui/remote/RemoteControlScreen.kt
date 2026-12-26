@@ -818,6 +818,5 @@ private fun ToolTile(t: Tool, height: Dp, modifier: Modifier = Modifier) {
 /** Display name of a side-link kind as reported in `link:on:<kind>` / `path:<kind>:<epoch>` notes. */
 private fun linkLabel(kind: String): String = when (kind) {
     "bt" -> "Bluetooth"
-    "usb" -> "USB"
     else -> "LAN"
 }

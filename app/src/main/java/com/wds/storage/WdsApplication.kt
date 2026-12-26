@@ -40,7 +40,6 @@ import com.wds.storage.ui.remote.RemoteHostViewModel
 import com.wds.storage.ui.settings.SettingsViewModel
 import com.wds.storage.ui.settings.DataViewModel
 import com.wds.storage.security.PinLock
-import com.wds.storage.network.UsbDiscovery
 import com.wds.storage.ui.transfer.TransferViewModel
 import com.wds.storage.widget.WdsWidgets
 import kotlinx.coroutines.CoroutineScope
@@ -114,9 +113,8 @@ class AppContainer(private val app: Application) {
         ) { server.port }
     }
     private val pushService = PushService(blobStore, dialer, db.deviceDao())
-    private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat, com.wds.storage.fs.FsHost(app, settings)) }
+    private val requestHandler by lazy { PeerRequestHandler(deviceRepository, pairing, blobStore, pushService, remoteHost, locationHost, chat, com.wds.storage.fs.FsHost(app, settings)) { com.wds.storage.device.Ringer.start(app, it) } }
     val server: PeerServer by lazy { PeerServer(iroh, appScope) { requestHandler.handle(it) } }
-    val usb: UsbDiscovery by lazy { UsbDiscovery(appScope, settings.deviceId, db.deviceDao(), deviceRepository) { server.port } }
 
     val serviceController = ServiceController(app, appScope, settings, db.transferDao())
     val supervisor: ConnectionSupervisor by lazy {
@@ -145,7 +143,6 @@ class AppContainer(private val app: Application) {
             }
             blobStore.cleanupStale(STALE_BLOB_MS)
             serviceController.start()
-            usb.start()
             supervisor.start()
             launch {
                 delay(UPDATE_FIRST_DELAY_MS) // để app dựng xong và có mạng rồi mới hỏi GitHub
@@ -159,8 +156,7 @@ class AppContainer(private val app: Application) {
                 transferEngine.recover()
             }
             discovery.devices.collect { found ->
-                // Thiết bị đang nối qua USB thì giữ địa chỉ USB, không để NSD (Wi-Fi) ghi đè.
-                deviceRepository.onDiscovered(found.filter { !usb.hasLink(it.id) }, settings.settings.value.autoConnect)
+                deviceRepository.onDiscovered(found, settings.settings.value.autoConnect)
             }
         }
     }
