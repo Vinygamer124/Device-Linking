@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "WirelessDistributedStorage"
 include(":app")
+include(":iosui")
