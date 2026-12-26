@@ -2,20 +2,36 @@
 
 Yêu cầu: minSdk 26, compileSdk 35, Kotlin 2.0.20, Compose.
 
-## 1. Build và cài
-GitHub → Actions → **Build AAR** → Run workflow → tải `iosui-aar`, chép vào `app/libs/`.
-File .aar không kéo theo thư viện phụ thuộc, phải khai báo:
+## 1. Cài (tự cập nhật)
+APK build thành công trên `main` → Build AAR tự chạy → đẩy `com.wds:iosui:1.0.N` lên GitHub Packages.
 
+App dùng thư viện, `settings.gradle.kts` (thay `CHU/REPO` bằng repo Device Linking):
 ```kotlin
-implementation(files("libs/iosui-release.aar"))
-implementation(platform("androidx.compose:compose-bom:2024.09.00"))
-implementation("androidx.compose.ui:ui")
-implementation("androidx.compose.material3:material3")
-implementation("androidx.compose.material:material-icons-extended")
-implementation("androidx.core:core-ktx:1.13.1")
-implementation("androidx.activity:activity-compose:1.9.2")
-implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-implementation("dev.chrisbanes.haze:haze:1.1.1")
+dependencyResolutionManagement {
+    repositories {
+        google(); mavenCentral()
+        maven {
+            url = uri("https://maven.pkg.github.com/CHU/REPO")
+            credentials {
+                username = System.getenv("GPR_USER")
+                password = System.getenv("GPR_TOKEN")
+            }
+        }
+    }
+}
+```
+`app/build.gradle.kts`:
+```kotlin
+dependencies { implementation("com.wds:iosui:1.+") }
+configurations.all { resolutionStrategy.cacheDynamicVersionsFor(0, "seconds") }
+```
+Thư viện phụ thuộc được kéo theo tự động.
+
+GitHub Packages luôn cần token: tạo Personal Access Token (classic) quyền `read:packages`, lưu vào secret `GPR_TOKEN` của repo app, rồi truyền vào bước build:
+```yaml
+env:
+  GPR_USER: ${{ github.repository_owner }}
+  GPR_TOKEN: ${{ secrets.GPR_TOKEN }}
 ```
 
 ## 2. Khởi tạo
