@@ -16,6 +16,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.wds.storage.Loc
 import com.wds.storage.R
+import com.wds.storage.WdsApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.FileInputStream
@@ -35,6 +36,8 @@ object UsbFile {
     private val ACCESSORY_PIDS = 0x2D00..0x2D01
 
     val status = MutableStateFlow("")
+    @Volatile var relay: CableRelay? = null
+        private set
     @Volatile var busy = false
         private set
     @Volatile private var receiving = false
@@ -61,8 +64,8 @@ object UsbFile {
     }
 
     /** Đưa máy kia sang chế độ phụ kiện (nếu chưa) rồi trả về thiết bị mới. */
-    private fun accessoryDevice(ctx: Context, m: UsbManager): UsbDevice {
-        m.deviceList.values.firstOrNull(::isAccessory)?.let { return it }
+    private fun accessoryDevice(ctx: Context, m: UsbManager, restart: Boolean): UsbDevice {
+        if (!restart) m.deviceList.values.firstOrNull(::isAccessory)?.let { return it }
         val d = m.deviceList.values.firstOrNull() ?: error(Loc.t(R.string.uf_no_device))
         allow(ctx, m, d)
         val c = m.openDevice(d) ?: error(Loc.t(R.string.uf_no_device))
@@ -77,11 +80,60 @@ object UsbFile {
         } finally {
             c.close()
         }
+        Thread.sleep(1_500) // đợi máy kia ngắt rồi nối lại
         repeat(40) {
             Thread.sleep(500)
             m.deviceList.values.firstOrNull(::isAccessory)?.let { return it }
         }
         error(Loc.t(R.string.uf_unsupported))
+    }
+
+    private fun newRelay(ctx: Context, read: (ByteArray) -> Unit, write: (ByteArray) -> Unit): CableRelay {
+        val app = (ctx.applicationContext as WdsApplication).container
+        return CableRelay(app.settings.deviceId, { app.server.port }, read, write) { id, port ->
+            app.usb.onCable(id, port)
+            say(R.string.uf_linked)
+        }
+    }
+
+    /** Máy chủ (thấy tên máy kia): nối toàn bộ app qua cáp cho tới khi rút dây. */
+    fun connect(context: Context) {
+        if (busy) return
+        busy = true
+        val ctx = context.applicationContext
+        thread {
+            try {
+                val m = ctx.getSystemService(UsbManager::class.java)
+                say(R.string.uf_connecting)
+                val d = accessoryDevice(ctx, m, false)
+                allow(ctx, m, d)
+                val intf = d.getInterface(0)
+                val ends = (0 until intf.endpointCount).map(intf::getEndpoint)
+                val out = ends.first { it.direction == UsbConstants.USB_DIR_OUT }
+                val inp = ends.first { it.direction == UsbConstants.USB_DIR_IN }
+                val c = m.openDevice(d) ?: error(Loc.t(R.string.uf_no_device))
+                try {
+                    check(c.claimInterface(intf, true))
+                    val r = newRelay(ctx, { buf ->
+                        // Hết giờ chờ trả -1: thử lại chừng nào máy kia còn cắm.
+                        var idle = 0
+                        while (c.bulkTransfer(inp, buf, CHUNK, 1_000) != CHUNK) {
+                            check(++idle < 30 && m.deviceList.containsKey(d.deviceName)) { Loc.t(R.string.uf_broken) }
+                        }
+                    }, { b -> check(c.bulkTransfer(out, b, CHUNK, 60_000) == CHUNK) { Loc.t(R.string.uf_broken) } })
+                    relay = r
+                    r.run()
+                } finally {
+                    relay = null
+                    c.releaseInterface(intf)
+                    c.close()
+                }
+            } catch (e: Exception) {
+                status.value = e.message ?: e.javaClass.simpleName
+            } finally {
+                busy = false
+            }
+        }
     }
 
     fun send(context: Context, uri: Uri) {
@@ -99,9 +151,11 @@ object UsbFile {
                     }
                 }
                 require(size >= 0) { Loc.t(R.string.uf_no_size) }
-                say(R.string.uf_connecting)
                 val m = ctx.getSystemService(UsbManager::class.java)
-                val d = accessoryDevice(ctx, m)
+                // Lần 1 dùng kết nối sẵn có; lỗi thì khởi động lại chế độ phụ kiện và gửi lại từ đầu.
+                fun attempt(restart: Boolean) {
+                say(R.string.uf_connecting)
+                val d = accessoryDevice(ctx, m, restart)
                 allow(ctx, m, d)
                 val intf = d.getInterface(0)
                 val ends = (0 until intf.endpointCount).map(intf::getEndpoint)
@@ -137,6 +191,18 @@ object UsbFile {
                 } finally {
                     c.releaseInterface(intf)
                     c.close()
+                }
+                }
+                var tries = 0
+                while (true) {
+                    try {
+                        attempt(restart = tries > 0)
+                        break
+                    } catch (e: Exception) {
+                        if (++tries >= 3) throw e
+                        say(R.string.uf_retry, tries + 1)
+                        Thread.sleep(2_000)
+                    }
                 }
             } catch (e: Exception) {
                 status.value = e.message ?: e.javaClass.simpleName
@@ -176,7 +242,23 @@ object UsbFile {
                     while (true) {
                         packet()
                         val head = ByteBuffer.wrap(buf)
-                        check(head.int == MAGIC)
+                        val magic = head.int
+                        if (magic == CableRelay.MAGIC) {
+                            // Máy chủ muốn nối cả app qua cáp.
+                            val r = newRelay(ctx, { b ->
+                                var n = 0
+                                while (n < CHUNK) {
+                                    val got = input.read(b, n, CHUNK - n)
+                                    check(got > 0)
+                                    n += got
+                                }
+                            }, { b -> output.write(b) })
+                            relay = r
+                            try { r.run(buf.copyOf()) } finally { relay = null }
+                            break
+                        }
+                        // Bỏ qua phần còn sót của lần gửi hỏng cho tới đầu tệp tiếp theo.
+                        if (magic != MAGIC) continue
                         val size = head.long
                         val length = head.int
                         check(size >= 0 && length in 1..800)

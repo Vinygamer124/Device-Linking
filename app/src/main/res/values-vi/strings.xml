@@ -763,10 +763,10 @@
     <string name="app_icon_hint">Đổi biểu tượng có thể làm lối tắt trên màn hình chính biến mất; hãy thêm lại từ danh sách ứng dụng.</string>
     <string name="usbg_open">Hướng dẫn và kiểm tra</string>
     <string name="usbg_title">Kết nối USB</string>
-    <string name="usbg_why">Chỉ cắm cáp thì máy chỉ sạc hoặc hiện tên máy kia. App cần có mạng qua dây: bật Chia sẻ Internet qua USB trên MỘT máy.</string>
+    <string name="usbg_why">App truyền thẳng qua cáp. Không cần Chia sẻ Internet qua USB; hãy tắt nó.</string>
     <string name="usbg_s1">1. Dùng cáp truyền dữ liệu (C sang C, hoặc đầu OTG).</string>
-    <string name="usbg_s2">2. Trên máy KHÔNG hiện tên máy kia, mở Chia sẻ Internet và bật Chia sẻ qua USB. Nếu nút bị mờ, đảo hai đầu cáp hoặc đổi vai trò trong thông báo USB.</string>
-    <string name="usbg_s3">3. Mở app trên cả hai máy và ghép nối. Nếu vẫn không được, tắt Wi-Fi trên cả hai.</string>
+    <string name="usbg_s2">Trên máy có hiện tên máy kia, bấm Kết nối qua cáp này.</string>
+    <string name="usbg_s3">Trên máy còn lại, cho phép Device Linking mở phụ kiện USB. Hai máy phải ghép nối từ trước (ghép một lần qua Wi-Fi).</string>
     <string name="usbg_tether">Mở cài đặt chia sẻ Internet</string>
     <string name="usbg_check">Kiểm tra trực tiếp</string>
     <string name="usbg_cable">Đã nhận cáp</string>
@@ -774,8 +774,8 @@
     <string name="usbg_peer">Máy kia phản hồi</string>
     <string name="usbg_paired">Đã ghép nối</string>
     <string name="usbg_next_cable">Cần làm: kiểm tra cáp hoặc đầu chuyển.</string>
-    <string name="usbg_next_net">Cần làm: bật chia sẻ qua USB (bước 2).</string>
-    <string name="usbg_next_peer">Cần làm: mở app ở máy kia, tắt Wi-Fi.</string>
+    <string name="usbg_next_net">Cần làm: bấm Kết nối qua cáp này (trên máy hiện tên máy kia).</string>
+    <string name="usbg_next_peer">Cần làm: mở app ở máy kia và cho phép phụ kiện USB.</string>
     <string name="usbg_next_pair">Cần làm: ghép nối hai máy.</string>
     <string name="usbg_ok">Liên kết USB đã sẵn sàng.</string>
     <string name="usbg_close">Đóng</string>
@@ -821,7 +821,10 @@
     <string name="uf_received">✅ Đã lưu vào Tải xuống: %1$s</string>
     <string name="uf_no_device">Không thấy máy kia trên cáp. Hãy gửi từ máy còn lại hoặc đảo đầu cáp.</string>
     <string name="uf_denied">Chưa được cấp quyền USB.</string>
-    <string name="uf_unsupported">Máy kia không chuyển sang chế độ phụ kiện.</string>
+    <string name="uf_unsupported">Không chuyển được máy kia. Hãy TẮT chia sẻ Internet qua USB trên cả hai máy, rút cáp rồi cắm lại.</string>
     <string name="uf_broken">Truyền bị ngắt. Rút cáp, cắm lại rồi thử lại.</string>
     <string name="uf_no_size">Không đọc được dung lượng tệp.</string>
+    <string name="uf_retry">Đang thử lại (lần %1$d)…</string>
+    <string name="usbg_connect">Kết nối qua cáp này</string>
+    <string name="uf_linked">✅ Đã nối qua cáp</string>
 </resources>

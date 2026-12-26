@@ -763,10 +763,10 @@
     <string name="app_icon_hint">Changing the icon may remove the shortcut from your home screen; add it again from the app list.</string>
     <string name="usbg_open">Guide and check</string>
     <string name="usbg_title">USB connection</string>
-    <string name="usbg_why">A cable alone only charges or shows the other phone name. The app needs a network over the cable: turn on USB tethering on ONE phone.</string>
+    <string name="usbg_why">The app talks directly over the cable. USB tethering is not needed; turn it off.</string>
     <string name="usbg_s1">1. Use a data cable (USB-C to USB-C, or OTG adapter).</string>
-    <string name="usbg_s2">2. On the phone that does NOT show the other phone name, open tethering and enable USB tethering. If the option is greyed out, swap the cable ends or change the USB role in the USB notification.</string>
-    <string name="usbg_s3">3. Keep the app open on both phones and pair them. If it still fails, turn Wi-Fi off on both.</string>
+    <string name="usbg_s2">On the phone that shows the other phone\'s name, tap Connect over this cable.</string>
+    <string name="usbg_s3">On the other phone, allow Device Linking to open the USB accessory. Both phones must already be paired (pair once over Wi-Fi).</string>
     <string name="usbg_tether">Open tethering settings</string>
     <string name="usbg_check">Live check</string>
     <string name="usbg_cable">Cable detected</string>
@@ -774,8 +774,8 @@
     <string name="usbg_peer">Other phone replies</string>
     <string name="usbg_paired">Paired</string>
     <string name="usbg_next_cable">Next: check the cable or adapter.</string>
-    <string name="usbg_next_net">Next: enable USB tethering (step 2).</string>
-    <string name="usbg_next_peer">Next: open the app on the other phone, turn Wi-Fi off.</string>
+    <string name="usbg_next_net">Next: tap Connect over this cable (on the phone that shows the other phone\'s name).</string>
+    <string name="usbg_next_peer">Next: open the app on the other phone and allow the USB accessory.</string>
     <string name="usbg_next_pair">Next: pair the two phones.</string>
     <string name="usbg_ok">USB link is ready.</string>
     <string name="usbg_close">Close</string>
@@ -821,7 +821,10 @@
     <string name="uf_received">✅ Saved to Downloads: %1$s</string>
     <string name="uf_no_device">No phone on the cable. Send from the other phone or swap the cable ends.</string>
     <string name="uf_denied">USB permission was not granted.</string>
-    <string name="uf_unsupported">The other phone did not switch to accessory mode.</string>
+    <string name="uf_unsupported">Could not switch the other phone. Turn OFF USB tethering on both phones, unplug and plug in again.</string>
     <string name="uf_broken">Transfer stopped. Unplug, plug in again and retry.</string>
     <string name="uf_no_size">Cannot read the file size.</string>
+    <string name="uf_retry">Retrying (attempt %1$d)…</string>
+    <string name="usbg_connect">Connect over this cable</string>
+    <string name="uf_linked">✅ Connected over the cable</string>
 </resources>

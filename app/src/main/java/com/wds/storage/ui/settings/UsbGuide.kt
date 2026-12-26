@@ -1,11 +1,9 @@
 package com.wds.storage.ui.settings
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
-import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,15 +32,9 @@ private fun readUsb(ctx: Context): UsbCheck {
     val usb = (ctx.applicationContext as WdsApplication).container.usb
     val net = UsbLink.interfaces().joinToString { "${it.name} ${it.address}" }
     val heard = System.currentTimeMillis() - usb.lastHeard < 10_000
-    val cable = state?.getBooleanExtra("connected", false) == true || dev != null || net.isNotEmpty()
-    return UsbCheck(cable, dev?.productName.orEmpty(), net, heard, heard && usb.lastHeardPaired)
-}
-
-private fun openTether(ctx: Context) {
-    val direct = Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.TetherSettings"))
-    runCatching { ctx.startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
-        runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+    val linked = com.wds.storage.usb.UsbFile.relay != null
+    val cable = linked || state?.getBooleanExtra("connected", false) == true || dev != null || net.isNotEmpty()
+    return UsbCheck(cable, dev?.productName.orEmpty(), if (linked) "USB" else net, heard, heard && usb.lastHeardPaired)
 }
 
 @Composable
@@ -61,9 +53,14 @@ fun UsbGuidePage(onClose: () -> Unit) {
         GlassGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (id in listOf(R.string.usbg_why, R.string.usbg_s1, R.string.usbg_s2, R.string.usbg_s3)) Text(Loc.t(id))
-                GlassButton(onClick = { openTether(ctx) }) { Text(Loc.t(R.string.usbg_tether)) }
             }
         }
+        val status by com.wds.storage.usb.UsbFile.status.collectAsState()
+        // Chỉ máy thấy tên máy kia mới bấm được; máy còn lại tự nhận.
+        if (check?.peerName?.isNotEmpty() == true) {
+            GlassButton(onClick = { com.wds.storage.usb.UsbFile.connect(ctx) }) { Text(Loc.t(R.string.usbg_connect)) }
+        }
+        if (status.isNotEmpty()) Text(status)
         GlassButton(onClick = { ctx.startActivity(Intent(ctx, com.wds.storage.UsbFileActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
             Text(Loc.t(R.string.uf_title))
         }

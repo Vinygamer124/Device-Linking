@@ -28,6 +28,9 @@ import java.util.concurrent.ConcurrentHashMap
 object UsbLink {
     data class Iface(val name: String, val address: String, val prefix: Int, val broadcast: String)
 
+    /** Địa chỉ của máy kia khi nối thẳng qua cáp (xem CableRelay). */
+    const val CABLE_HOST = "127.0.0.1"
+
     private val USB_NAME = Regex("^(rndis|usb|ncm|eth|enx)\\d*.*")
 
     fun interfaces(): List<Iface> = try {
@@ -47,6 +50,7 @@ object UsbLink {
 
     /** host có nằm trong mạng con của một giao diện USB đang hoạt động không. */
     fun isUsbAddress(host: String): Boolean {
+        if (host == CABLE_HOST) return com.wds.storage.usb.UsbFile.relay != null
         val h = runCatching { InetAddress.getByName(host) }.getOrNull() as? Inet4Address ?: return false
         val ip = toInt(h.address)
         return interfaces().any { f ->
@@ -92,6 +96,11 @@ class UsbDiscovery(
         private set
     @Volatile var lastHeardPaired = false
         private set
+
+    /** Máy kia chào qua cáp: trỏ địa chỉ của nó vào cổng chuyển tiếp cục bộ. */
+    fun onCable(id: String, proxyPort: Int) {
+        scope.launch(Dispatchers.IO) { handle("WDS1;$id;$proxyPort", UsbLink.CABLE_HOST) }
+    }
 
     fun start() {
         scope.launch(Dispatchers.IO) { listen() }

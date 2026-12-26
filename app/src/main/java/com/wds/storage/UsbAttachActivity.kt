@@ -10,6 +10,8 @@ import com.wds.storage.ui.theme.WdsTheme
 class UsbAttachActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Đang gửi tệp thì máy kia "cắm lại" khi đổi chế độ: đừng mở trang đè lên.
+        if (com.wds.storage.usb.UsbFile.busy) return finish()
         setContent { WdsTheme { UsbGuidePage { finish() } } }
     }
 }

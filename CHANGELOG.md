@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.1
+**Tiếng Việt**
+
+*USB*
+- Kết nối cả app thẳng qua cáp (Android Open Accessory), không cần Chia sẻ Internet qua USB. Sửa lỗi có cáp nhưng không có mạng nên hai máy không nối được.
+- Trang Kết nối USB có nút "Kết nối qua cáp này" trên máy hiện tên máy kia; bỏ nút mở cài đặt chia sẻ Internet.
+- Hai máy cần ghép nối từ trước. Khi đang nối cáp thì gửi tệp trong app như thường, không dùng "Gửi tệp qua cáp".
+
+**English**
+
+*USB*
+- The whole app now connects directly over the cable (Android Open Accessory), without USB tethering. Fixes phones that saw the cable but got no network and could not connect.
+- The USB page has a "Connect over this cable" button on the phone that shows the other phone's name; the tethering settings button is gone.
+- Phones must be paired beforehand. While connected, send files inside the app as usual rather than with "Send files over the cable".
+
 ## 1.7.0
 **Tiếng Việt**
 
