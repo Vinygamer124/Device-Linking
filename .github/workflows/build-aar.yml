@@ -1,10 +1,18 @@
 name: Build AAR
-on: workflow_dispatch
+on:
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
+  workflow_dispatch:
 jobs:
   aar:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Build đúng commit mà APK vừa build.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -12,6 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - run: python3 iosui/sync.py
       - run: gradle :iosui:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
