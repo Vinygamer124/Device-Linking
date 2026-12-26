@@ -128,7 +128,7 @@ class UpdateChecker(private val app: Context, private val repo: String) {
             val url = o.optString("html_url")
             if (tag.isEmpty() || !url.startsWith("https://github.com/")) throw IOException(Loc.t(R.string.invalid_response_from_github))
             val name = o.optString("name").ifBlank { tag }
-            return UpdateInfo(tag, name, url, o.optString("body").take(2_000))
+            return UpdateInfo(tag, name, url, o.optString("body").take(12_000))
         } finally {
             conn.disconnect()
         }

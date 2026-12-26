@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.7.0
+**Tiếng Việt**
+
+*USB*
+- Trang Hướng dẫn và kiểm tra USB; dò máy kia qua cáp tốt hơn.
+- Device Linking xuất hiện trong bảng chọn ứng dụng khi cắm thiết bị USB.
+
+*Hotspot và phát lại Wi-Fi*
+- Hotspot nội bộ, vào bằng mã QR; công tắc cho máy chưa cài app.
+- Phát lại Wi-Fi qua proxy (máy kia đặt proxy thủ công): mã QR, tên và mật khẩu, băng tần, giới hạn số máy, tự tắt.
+- Xem thiết bị và dung lượng đã dùng.
+
+*Cập nhật*
+- Mục Cập nhật hiện luôn nội dung thay đổi.
+
+**English**
+
+*USB*
+- USB guide and check page; better discovery over cable.
+- Device Linking appears in the USB app chooser.
+
+*Hotspot and Wi-Fi repeater*
+- Local hotspot with QR joining; switch for phones without the app.
+- Wi-Fi repeater through a proxy (set manually on the client): QR, name and password, band, device limit, auto off.
+- Connected devices and data usage.
+
+*Updates*
+- The Update section now shows what changed.
+
 ## 1.6.2
 **Tiếng Việt**
 

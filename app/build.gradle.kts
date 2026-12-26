@@ -43,7 +43,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Tăng theo số lần chạy CI để máy nào cũng coi là bản mới hơn; build trên máy giữ mức tối thiểu 3.
         versionCode = maxOf(11, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "1.6.2"
+        versionName = "1.7.0"
         // Kho GitHub để hỏi Releases API ("owner/repo"). Trên GitHub Actions lấy tự động từ GITHUB_REPOSITORY; build cục bộ thì
         // đặt wds.updateRepo trong gradle.properties (hoặc ~/.gradle/gradle.properties). Trống = tắt kiểm tra cập nhật.
         val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("wds.updateRepo") as String?) ?: ""
@@ -90,6 +90,14 @@ android {
         unitTests.isReturnDefaultValues = true // lớp Android chưa được mock trả giá trị mặc định thay vì ném lỗi
     }
 }
+
+// Đóng gói CHANGELOG.md vào APK để mục Cập nhật hiện thay đổi của bản đang cài.
+val copyChangelog = tasks.register<Copy>("copyChangelog") {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/changelog"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/changelog"))
+tasks.named("preBuild") { dependsOn(copyChangelog) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")

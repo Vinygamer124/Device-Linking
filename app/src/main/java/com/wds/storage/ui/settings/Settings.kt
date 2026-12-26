@@ -650,7 +650,10 @@ private fun UpdateSection(vm: SettingsViewModel) {
             },
             style = MaterialTheme.typography.bodySmall,
         )
-        (st as? UpdateStatus.Available)?.let { UpdateBanner(it.info, onDismiss = null) }
+        val newer = (st as? UpdateStatus.Available)?.info
+        newer?.let { UpdateBanner(it, onDismiss = null) }
+        // Có bản mới: thay đổi của bản mới. Đang mới nhất hoặc chưa kiểm tra được: thay đổi của bản đang cài.
+        ChangelogView(newer?.notes, version)
         GlassTonalButton(onClick = vm::checkUpdate, enabled = vm.updatesEnabled && st !is UpdateStatus.Checking) { Text(Loc.t(R.string.check_now)) }
     }
 }

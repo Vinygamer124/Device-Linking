@@ -808,4 +808,6 @@
     <string name="rp_idle">Auto off when idle (minutes): %1$s</string>
     <string name="rp_proxy_hint">The QR only joins Wi-Fi. “No Internet” stays until you set the manual proxy above on that device.</string>
     <string name="rp_devices">Connected devices: %1$s</string>
+    <string name="cl_new">New in the new version</string>
+    <string name="cl_current">Changes in this version</string>
 </resources>

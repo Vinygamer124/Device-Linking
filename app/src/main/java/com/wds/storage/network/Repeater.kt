@@ -116,7 +116,7 @@ object Repeater {
                 val client = s.accept()
                 val ip = client.inetAddress.hostAddress.orEmpty()
                 // Giới hạn số máy được dùng Internet qua proxy (không chặn được việc vào Wi-Fi).
-                if (ip !in bytes && bytes.size >= options.maxClients) {
+                if (!bytes.containsKey(ip) && bytes.size >= options.maxClients) {
                     client.close()
                     continue
                 }

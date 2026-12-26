@@ -808,4 +808,6 @@
     <string name="rp_idle">Tự tắt khi không ai dùng (phút): %1$s</string>
     <string name="rp_proxy_hint">QR chỉ giúp vào Wi-Fi. Máy kia còn báo không có Internet cho tới khi đặt proxy thủ công như trên.</string>
     <string name="rp_devices">Thiết bị đang kết nối: %1$s</string>
+    <string name="cl_new">Có gì mới ở bản mới</string>
+    <string name="cl_current">Thay đổi ở phiên bản hiện tại</string>
 </resources>

@@ -1,21 +1,14 @@
 name: Build AAR
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Build APK"]
-    types: [completed]
-    branches: [main]
 permissions:
   contents: read
   packages: write
 jobs:
   aar:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
