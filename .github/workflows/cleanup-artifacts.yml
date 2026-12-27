@@ -22,6 +22,10 @@ on:
         description: "Xoá Release có file trùng hash (giữ bản mới nhất)"
         type: boolean
         default: false
+      delete_failed:
+        description: "Xoá lượt chạy bị lỗi hoặc bị huỷ (cũ hơn N ngày)"
+        type: boolean
+        default: false
       delete_tags:
         description: "Xoá luôn tag của Release trùng"
         type: boolean
@@ -155,4 +159,52 @@ jobs:
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write(f"### Release trùng: {count} bản, {size:.1f} MB (chạy thử={str(dry).lower()})\n")
+          sys.exit(fail)
+
+      - name: Xoá lượt chạy lỗi hoặc bị huỷ
+        if: ${{ !cancelled() && inputs.delete_failed }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY: ${{ inputs.dry_run }}
+          DAYS: ${{ inputs.older_than_days }}
+        shell: python
+        run: |
+          import os, subprocess, sys
+          from datetime import datetime, timedelta, timezone
+
+          repo, dry = os.environ["REPO"], os.environ["DRY"] != "false"
+          cut = datetime.now(timezone.utc) - timedelta(days=int(os.environ["DAYS"]))
+
+          def gh(*args):
+              return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
+
+          # Lấy hết danh sách trước rồi mới xoá, để phân trang không bị lệch
+          runs = []
+          for status in ("failure", "cancelled", "timed_out", "startup_failure"):
+              out = gh("--paginate", f"repos/{repo}/actions/runs?status={status}&per_page=100",
+                       "--jq", ".workflow_runs[] | [.id, .created_at, .conclusion, .name, .run_number] | @tsv")
+              runs += [line.split("\t") for line in out.splitlines() if line]
+
+          count, fail = 0, 0
+          for run_id, created, result, name, number in runs:
+              if datetime.fromisoformat(created.replace("Z", "+00:00")) > cut:
+                  continue
+              info = f"{name} #{number} ({result}, {created[:10]})"
+              if dry:
+                  print("[thử]", info)
+              else:
+                  try:
+                      gh("-X", "DELETE", f"repos/{repo}/actions/runs/{run_id}")
+                      print("Đã xoá", info)
+                  except subprocess.CalledProcessError as e:
+                      # 404: lượt này đã bị bước trước xoá
+                      if "404" not in e.stderr:
+                          print(f"::warning::Lỗi khi xoá {info}: {e.stderr}")
+                          fail = 1
+                      continue
+              count += 1
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### Lượt chạy lỗi/huỷ: {count} mục (chạy thử={str(dry).lower()})\n")
           sys.exit(fail)
