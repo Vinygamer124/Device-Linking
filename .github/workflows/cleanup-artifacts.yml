@@ -1,0 +1,90 @@
+name: Dọn artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "artifacts = chỉ xoá artifact | runs = xoá cả lượt chạy có artifact"
+        type: choice
+        options: [artifacts, runs]
+        default: artifacts
+      older_than_days:
+        description: "Chỉ xoá artifact cũ hơn N ngày (0 = mọi tuổi)"
+        default: "7"
+      keep_latest:
+        description: "Giữ lại N bản mới nhất của mỗi tên artifact"
+        default: "1"
+      dry_run:
+        description: "Chạy thử: chỉ liệt kê, không xoá"
+        type: boolean
+        default: true
+  # Muốn tự dọn mỗi tuần thì bỏ dấu # ở 2 dòng dưới (sẽ xoá thật, dùng giá trị mặc định)
+  # schedule:
+  #   - cron: "0 3 * * 0"
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-artifacts
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dọn dẹp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ inputs.mode || 'artifacts' }}
+          DAYS: ${{ inputs.older_than_days || '7' }}
+          KEEP: ${{ inputs.keep_latest || '1' }}
+          DRY: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          [[ "$DAYS" =~ ^[0-9]+$ && "$KEEP" =~ ^[0-9]+$ ]] || { echo "::error::N phải là số nguyên >= 0"; exit 1; }
+
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" --jq '.artifacts[]' > all.ndjson
+
+          # Đánh dấu artifact nào được xoá (giữ N bản mới nhất theo từng tên, còn hạn)
+          jq -s --argjson days "$DAYS" --argjson keep "$KEEP" '
+            (now - $days * 86400) as $cut
+            | group_by(.name)
+            | map(
+                (map(select(.expired | not)) | sort_by(.created_at) | reverse | .[:$keep] | map(.id)) as $kept
+                | map(. + {del: ((.id as $i | $kept | index($i) | not)
+                                 and (.created_at | fromdateiso8601) <= $cut)})
+              )
+            | add // []' all.ndjson > marked.json
+
+          fail=0
+          remove() { # $1 = đường dẫn API, $2 = mô tả
+            if [ "$DRY" = "true" ]; then echo "[thử] $2"; return; fi
+            if gh api -X DELETE "$1" --silent; then echo "Đã xoá $2"; else echo "::warning::Lỗi khi xoá $2"; fail=1; fi
+          }
+
+          if [ "$MODE" = "artifacts" ]; then
+            jq -r '.[] | select(.del and (.expired | not))
+              | [.id, .size_in_bytes, .name, .created_at] | @tsv' marked.json > todo.tsv
+            while IFS=$'\t' read -r id size name date; do
+              remove "repos/$REPO/actions/artifacts/$id" "artifact $name ($((size / 1048576)) MB, $date)"
+            done < todo.tsv
+            total=$(awk -F'\t' '{s+=$2} END {printf "%.1f", s/1048576}' todo.tsv)
+          else
+            # Chỉ xoá lượt chạy khi TẤT CẢ artifact của nó đều được phép xoá
+            jq -r 'group_by(.workflow_run.id)[]
+              | select(.[0].workflow_run.id != null and all(.del))
+              | [.[0].workflow_run.id, (map(select(.expired | not).size_in_bytes) | add // 0)] | @tsv' marked.json > todo.tsv
+            : > done.tsv
+            while IFS=$'\t' read -r run size; do
+              status=$(gh api "repos/$REPO/actions/runs/$run" --jq .status) || continue
+              [ "$status" = "completed" ] || continue
+              remove "repos/$REPO/actions/runs/$run" "lượt chạy #$run ($((size / 1048576)) MB)"
+              echo -e "$run\t$size" >> done.tsv
+            done < todo.tsv
+            mv done.tsv todo.tsv
+            total=$(awk -F'\t' '{s+=$2} END {printf "%.1f", s/1048576}' todo.tsv)
+          fi
+
+          echo "### Dọn artifact: $(wc -l < todo.tsv) mục, ${total} MB (mode=$MODE, chạy thử=$DRY)" >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
