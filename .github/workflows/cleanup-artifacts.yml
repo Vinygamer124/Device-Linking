@@ -18,12 +18,21 @@ on:
         description: "Chạy thử: chỉ liệt kê, không xoá"
         type: boolean
         default: true
+      dedupe_releases:
+        description: "Xoá Release có file trùng hash (giữ bản mới nhất)"
+        type: boolean
+        default: false
+      delete_tags:
+        description: "Xoá luôn tag của Release trùng"
+        type: boolean
+        default: false
   # Muốn tự dọn mỗi tuần thì bỏ dấu # ở 2 dòng dưới (sẽ xoá thật, dùng giá trị mặc định)
   # schedule:
   #   - cron: "0 3 * * 0"
 
 permissions:
   actions: write
+  contents: write # để xoá Release và tag
 
 concurrency:
   group: cleanup-artifacts
@@ -88,3 +97,62 @@ jobs:
 
           echo "### Dọn artifact: $(wc -l < todo.tsv) mục, ${total} MB (mode=$MODE, chạy thử=$DRY)" >> "$GITHUB_STEP_SUMMARY"
           exit $fail
+
+      - name: Xoá Release trùng hash
+        if: ${{ !cancelled() && inputs.dedupe_releases }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY: ${{ inputs.dry_run }}
+          TAGS: ${{ inputs.delete_tags }}
+        shell: python
+        run: |
+          import hashlib, json, os, subprocess, sys, urllib.parse
+
+          repo, dry = os.environ["REPO"], os.environ["DRY"] != "false"
+
+          def gh(*args):
+              return subprocess.run(["gh", "api", *args], check=True, capture_output=True).stdout
+
+          def digest(a):
+              if a.get("digest"):
+                  return a["digest"]
+              # Asset cũ không có sẵn digest: tải về để tính
+              data = gh("-H", "Accept: application/octet-stream", f"repos/{repo}/releases/assets/{a['id']}")
+              return "sha256:" + hashlib.sha256(data).hexdigest()
+
+          out = gh("--paginate", f"repos/{repo}/releases?per_page=100", "--jq", ".[]")
+          releases = [json.loads(line) for line in out.splitlines() if line.strip()]
+          releases.sort(key=lambda r: r["created_at"] if not r["published_at"] else r["published_at"], reverse=True)
+
+          seen, count, size, fail = {}, 0, 0, 0
+          for r in releases:
+              assets = r["assets"]
+              # Bỏ qua bản nháp, Release không có file hoặc file đang tải dở
+              if r["draft"] or not assets or any(a["state"] != "uploaded" for a in assets):
+                  continue
+              # Trùng = toàn bộ file giống nhau; beta và bản chính thức xét riêng
+              key = (r["prerelease"], tuple(sorted(digest(a) for a in assets)))
+              if key not in seen:
+                  seen[key] = r["tag_name"]
+                  continue
+              mb = sum(a["size"] for a in assets) / 1048576
+              info = f"{r['tag_name']} ({mb:.1f} MB), trùng với {seen[key]}"
+              if dry:
+                  print("[thử]", info)
+              else:
+                  try:
+                      gh("-X", "DELETE", f"repos/{repo}/releases/{r['id']}")
+                      if os.environ["TAGS"] == "true":
+                          gh("-X", "DELETE", f"repos/{repo}/git/refs/tags/{urllib.parse.quote(r['tag_name'])}")
+                      print("Đã xoá", info)
+                  except subprocess.CalledProcessError as e:
+                      print(f"::warning::Lỗi khi xoá {info}: {e.stderr.decode()}")
+                      fail = 1
+                      continue
+              count += 1
+              size += mb
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### Release trùng: {count} bản, {size:.1f} MB (chạy thử={str(dry).lower()})\n")
+          sys.exit(fail)
