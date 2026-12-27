@@ -23,9 +23,12 @@ on:
         type: boolean
         default: false
       delete_failed:
-        description: "Xoá lượt chạy bị lỗi hoặc bị huỷ (cũ hơn N ngày)"
+        description: "Xoá lượt chạy bị lỗi hoặc bị huỷ (vẫn giữ các bản mới nhất)"
         type: boolean
         default: false
+      keep_failed:
+        description: "Giữ N lượt lỗi/huỷ mới nhất của mỗi workflow + nhánh"
+        default: "1"
       delete_tags:
         description: "Xoá luôn tag của Release trùng"
         type: boolean
@@ -167,14 +170,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DRY: ${{ inputs.dry_run }}
-          DAYS: ${{ inputs.older_than_days }}
+          KEEP: ${{ inputs.keep_failed }}
         shell: python
         run: |
           import os, subprocess, sys
-          from datetime import datetime, timedelta, timezone
 
           repo, dry = os.environ["REPO"], os.environ["DRY"] != "false"
-          cut = datetime.now(timezone.utc) - timedelta(days=int(os.environ["DAYS"]))
+          keep = int(os.environ["KEEP"])
 
           def gh(*args):
               return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
@@ -183,12 +185,18 @@ jobs:
           runs = []
           for status in ("failure", "cancelled", "timed_out", "startup_failure"):
               out = gh("--paginate", f"repos/{repo}/actions/runs?status={status}&per_page=100",
-                       "--jq", ".workflow_runs[] | [.id, .created_at, .conclusion, .name, .run_number] | @tsv")
+                       "--jq", ".workflow_runs[] | [.id, .created_at, .conclusion, .name, .run_number, .workflow_id, .head_branch] | @tsv")
               runs += [line.split("\t") for line in out.splitlines() if line]
 
-          count, fail = 0, 0
-          for run_id, created, result, name, number in runs:
-              if datetime.fromisoformat(created.replace("Z", "+00:00")) > cut:
+          # Mới nhất trước; đếm riêng theo workflow, nhánh và kết quả,
+          # nên một lượt bị huỷ không đẩy mất log của lượt lỗi
+          runs.sort(key=lambda r: (r[1], int(r[0])), reverse=True)
+          seen, count, fail = {}, 0, 0
+          for run_id, created, result, name, number, workflow, branch in runs:
+              key = (workflow, branch, result)
+              seen[key] = seen.get(key, 0) + 1
+              if seen[key] <= keep:
+                  print(f"[giữ] {name} #{number} ({result}, {branch})")
                   continue
               info = f"{name} #{number} ({result}, {created[:10]})"
               if dry:
